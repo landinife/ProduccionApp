@@ -96,11 +96,11 @@ function enterGuarda(e) {
   const b = f.querySelector('button[data-enter]:not(:disabled)') || [...f.querySelectorAll('button.pri-b:not(:disabled), button.terc-b:not(:disabled), button.warn-b:not(:disabled)')].pop();
   if (!b) return; e.preventDefault(); e.stopPropagation(); if (el.blur) el.blur(); setTimeout(() => b.click(), 0);   // blur primero: los campos que guardan al salir llegan a guardar
 }
-function Modal({ title, onClose, children, wide, foot, arriba, footCls }) {
+function Modal({ title, onClose, children, wide, full, foot, arriba, footCls }) {
   // arriba: ventana que se abre encima de otra (por ejemplo la ficha sobre el editor); Esc cierra solo esta
   useEffect(() => { const k = e => { if (e.key === 'Escape') { if (arriba) e.stopImmediatePropagation(); onClose(); } }; window.addEventListener('keydown', k, !!arriba); return () => window.removeEventListener('keydown', k, !!arriba); }, [onClose]);
   return <div className={'ovl' + (arriba ? ' ovl-arriba' : '')} onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
-    <div className={'modal' + (wide ? ' wide' : '')} role="dialog" aria-label={title} onKeyDown={enterGuarda}>
+    <div className={'modal' + (wide ? ' wide' : '') + (full ? ' full' : '')} role="dialog" aria-label={title} onKeyDown={enterGuarda}>
       <header><h2>{title}</h2><button className="btn ghost" onClick={onClose} aria-label="Cerrar">Cerrar</button></header>
       <div className="modal-b">{children}</div>
       {foot && <footer className={footCls}>{foot}</footer>}
@@ -1790,9 +1790,9 @@ function TaskEditor({ id, draft, onClose }) {
             const hueco = E.primerHueco(S, tt);
             return <div className="pisa"><span>⚠ {p.slice(0, 2).map(x => <span key={x.tarea.id + x.op}><b>{opName(S, x.op)}</b> está ocupado con <b>{x.tarea.nombre}</b> hasta {fDT(x.fin)}. </span>)}{p.length > 2 && <span className="mut">y {p.length - 2} más. </span>}</span>
               <button type="button" className="btn sm pri-b" onClick={() => set('inicio', hueco)}>Empezar cuando se libere: {fDT(hueco)}</button></div>; })()}</label>
-        <label className="hh-ch">Horas-hombre (trabajo total)<span className="incalc"><input id="te-hh" type="number" min="0" step="0.5" value={t.hh} onChange={e => { setHhTocado(true); set('hh', e.target.value); }} /><CalcBtn cant={E.unidadesDe(t)} titulo={(t.nombre || 'Pieza') + ' · duración'} onUse={v => { setHhTocado(true); set('hh', Math.round(v * 100) / 100); }} /></span>
+        <label className="hh-ch">Horas-hombre (trabajo total)<span className="incalc"><input id="te-hh" type="number" min="0" step="0.5" value={t.hh} onChange={e => { setHhTocado(true); set('hh', e.target.value); }} /><CalcBtn cant={E.unidadesDe(t)} titulo={(t.nombre || 'Pieza') + ' · duración'} onUse={v => { setHhTocado(true); set('hh', Math.round(v * 100) / 100); }} /></span>{(() => { const sg = !parent && !t.corte ? E.sugerirHoras(S, t) : null; return sg && Math.abs(sg.hh - hh) > 0.01 ? <button type="button" className="btn sm sug-b" title="La sugerencia no se aplica sola" onClick={() => { setHhTocado(true); set('hh', sg.hh); }}>Sugerir {fN(sg.hh)} h ({sg.fuente === 'familia' ? 'familia' : 'promedio'})</button> : null; })()}
           {!hist && !parent && !t.corte && <SugFam k={E.claveCod(t.nombre)} nombre={t.nombre} />}
-          {hist && <small className="hint">{hist.n ? <>Se hizo {hist.n} {hist.n === 1 ? 'vez' : 'veces'}</> : 'Base medida, sin fabricaciones todavía'}{hist.fam ? <> <span className="tag fam">familia {hist.fam.nombre}</span>{hist.nPiezas > 1 ? ` (${hist.nPiezas} piezas)` : ''}</> : ''}: {fHM(hist.porUnidad)} reales por unidad{unTxt(hist)}{(() => { const sug = Math.max(0.5, Math.round(hist.porUnidad * Math.max(1, Number(t.cant) || 1) * 2) / 2); return Math.abs(sug - hh) > 0.01 ? <> → <button type="button" className="lnk sm" onClick={() => { setHhTocado(true); set('hh', sug); }}>usar {fN(sug)} h</button></> : ' (ya aplicado)'; })()}</small>}</label></div>
+          {hist && <small className="hint">{hist.n ? <>Se hizo {hist.n} {hist.n === 1 ? 'vez' : 'veces'}</> : 'Base medida, sin fabricaciones todavía'}{hist.fam ? <> <span className="tag fam">familia {hist.fam.nombre}</span>{hist.nPiezas > 1 ? ` (${hist.nPiezas} piezas)` : ''}</> : ''}: {fHM(hist.porUnidad)} reales por unidad{unTxt(hist)}{(() => { const sug = Math.max(0.5, Math.round(hist.porUnidad * Math.max(1, Number(t.cant) || 1) * 2) / 2); return Math.abs(sug - hh) > 0.01 ? '' : ' (ya aplicado)'; })()}</small>}</label></div>
         <label>{t.estado === 'terminada' ? 'Fin planificado' : 'Fin'}<input id="te-fin" type="datetime-local" value={w ? w.end : ''} disabled={!t.inicio} onChange={e => setFin(e.target.value)} /></label>
         <div className="fld"><span>Duración en calendario</span><b className="big">{fH(hh / n)}</b><small className="mut">{fN(hh)} HH ÷ {n} operario{n > 1 ? 's' : ''}</small></div>
         {w && !w.ok && <p className="note bad g2">Faltan {fN(w.falta)} h extra por habilitar en el calendario para poder calcular el fin.</p>}
@@ -2201,6 +2201,7 @@ function ProgramarOpDlg({ onClose }) {
         {!h && <span className="tag">sin horas</span>}
         {sug && <button className="lnk" onClick={() => setHs({ ...hs, [t.id]: String(sug.hh) })}>Sugerir {fHM(sug.hh)} ({sug.fuente === 'familia' ? 'familia' : 'promedio'})</button>}</span>
       </div>; })}</div>
+    {r.avisos && r.avisos.length > 0 && <div className="aviso-b"><b>Ojo con las dependencias</b>{r.avisos.map((x, i) => <p key={i} className="mut">• {x.nombre} depende de «{x.pred}», que todavía no tiene fecha: no se la espera. Sumala a la lista para que vaya primero.</p>)}</div>}
     {r.noPudo.length > 0 && <div className="aviso-b"><b>No se programan:</b>{r.noPudo.map((x, i) => <p key={i} className="mut">• {x.nombre ? x.nombre + ': ' : ''}{x.motivo}</p>)}</div>}
     {r.plan.length > 0 && <div className="tbl-w"><table className="tbl"><thead><tr><th>Operario</th>{dias.map(d => <th key={d}>{d.slice(8)}/{d.slice(5, 7)}</th>)}</tr></thead>
       <tbody>{opsSel.map(o => <tr key={o.id}><td>{o.nombre}</td>{dias.map(d => <td key={d}>{r.plan.filter(x => x.op === o.id && x.ini.slice(0, 10) <= d && x.fin.slice(0, 10) >= d).map(x => <div key={x.id} className="mut" style={{ fontSize: '.8em' }}>{x.nombre}</div>)}</td>)}</tr>)}</tbody></table></div>}
@@ -3503,27 +3504,38 @@ function PlanificarDlg({ proyId, alcance, onClose, sel, opsIni }) {
   const orig = { cargada: 'cargada ahora', manual: 'cargada', promedio: 'promedio' };
   // calendario a la derecha: el operario elegido (o el primero del plan), con su estado planificado en vivo
   const Vplan = useMemo(() => E.derive(r.S), [r]);
-  const calOp = (calSel && opsSel.includes(calSel) ? calSel : null) || opsSel[0] || (r.plan[0] ? r.plan[0].op : null);
+  const calOp = calSel || opsSel[0] || (r.plan[0] ? r.plan[0].op : null);
   const mesPlan = r.plan.length ? r.plan.reduce((a, x) => x.ini.slice(0, 10) < a ? x.ini.slice(0, 10) : a, '9999').slice(0, 7) : undefined;
-  return <Modal title={alcance === 'rep' ? 'Planificar repuestos' : alcance === 'pv' ? 'Planificar todos los casos de Post Venta' : alcance === 'tl' ? 'Planificar todos los trabajos de Taller' : alcance === 'todo' ? 'Planificar todo' : alcance === 'sel' ? 'Planificar los elegidos' : 'Planificar proyecto' + (p ? ' · ' + p.nombre : '')} onClose={onClose} wide foot={<><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" disabled={!r.plan.length || r.faltan.length > 0} onClick={aplicar}>Aplicar plan</button></>}>
-    <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}><div style={{ flex: calOp ? '0 0 440px' : '1 1 100%', minWidth: 0 }}>
-    <label className="row">Operación<select value={op} onChange={e => setOp(e.target.value)} aria-label="Operación a planificar"><option value="">Todas las operaciones</option>{S.operaciones.map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select></label>
-    <div className="row wrap"><span className="mut">Solo estos operarios (si no marcás ninguno, van todos)</span>{S.operarios.filter(o => o.activo).map(o => <button key={o.id} className={'togb' + (opsSel.includes(o.id) ? ' on' : '')} onClick={() => setOpsSel(opsSel.includes(o.id) ? opsSel.filter(x => x !== o.id) : [...opsSel, o.id])}>{o.nombre}</button>)}</div>
-    <label className="row"><input type="checkbox" checked={todas} onChange={e => setTodas(e.target.checked)} /> Volver a planificar también las piezas que ya tienen día y operario</label>
-    {r.avisos && r.avisos.length > 0 && <div className="aviso-b"><b>Ojo con las dependencias</b>{r.avisos.map((x, i) => <p key={i} className="mut">• {x.nombre} depende de «{x.pred}», que todavía no está planificada: el plan no la espera.</p>)}</div>}
-    {r.faltan.length > 0 && <div className="aviso-b"><b>Piezas nuevas: cargales el tiempo antes de planificar</b>
-      <p className="mut">No hay historial de estas piezas. Poné las horas-hombre (h) de cada una.</p>
-      {r.faltan.map(f => <label key={f.id} className="row">{f.nombre}{f.cant > 1 ? ` (x${f.cant})` : ''}<input inputMode="decimal" style={{ width: 80 }} placeholder="horas" value={hs[f.id] || ''} onChange={e => setHs({ ...hs, [f.id]: e.target.value })} /></label>)}</div>}
-    {r.noPudo.length > 0 && <div className="aviso-b"><b>{r.plan.length ? 'No se planificaron (el resto sí se puede aplicar):' : 'No se pueden planificar:'}</b>{r.noPudo.map(x => <p key={x.id} className="mut">• {x.nombre}: {x.motivo}</p>)}</div>}
-    {r.plan.length > 0 && <><p className="mut">Cada pieza va al operario que la termine antes (operación principal o secundaria), detrás de lo que ya tiene en marcha. Termina el {fDT(r.fin)}. Podés cambiar el operario de una pieza y el resto se recalcula.</p>{Object.keys(forz).length > 0 && <p><button className="btn" onClick={() => setForz({})}>Volver a lo que sugiere el plan</button></p>}
-      <div className="tbl-w"><table className="tbl"><thead><tr><th>Pieza</th><th>Operario</th><th>Inicio</th><th>Fin</th><th>Horas</th></tr></thead>
-        <tbody>{r.plan.map(x => <tr key={x.id}><td>{x.nombre}</td><td><select value={x.op} onChange={e => setForz({ ...forz, [x.id]: e.target.value })} aria-label={'Operario de ' + x.nombre}>{lista(x).map(({ o, n }) => <option key={o.id} value={o.id}>{o.nombre}{n === 2 ? ' (sec.)' : n === 3 ? ' · sin esa operación' : ''}</option>)}</select>{forz[x.id] && <small className="mut"> a mano</small>}</td><td>{fDT(x.ini)}</td><td>{fDT(x.fin)}</td><td>{fN(x.hh)} <small className="mut">{orig[x.origen]}</small></td></tr>)}</tbody></table></div></>}
-    {!r.plan.length && !r.faltan.length && !r.noPudo.length && <p className="mut">No hay piezas pendientes sin planificar{op ? ' de esa operación' : ''}{todas ? '' : ' (las que ya tienen día y operario no se tocan)'}.</p>}
-    </div>
-    {calOp && <div className="plan-cal" style={{ flex: '1 1 0', minWidth: 0, maxHeight: '72vh', overflow: 'auto' }}>
-      {opsSel.length > 1 && <div className="row wrap">{opsSel.map(id => <button key={id} className={'togb' + (id === calOp ? ' on' : '')} onClick={() => setCalSel(id)}>{(S.operarios.find(x => x.id === id) || {}).nombre}</button>)}</div>}
-      <CalOperarios compacto cab={null} S={r.S} V={Vplan} opFija={calOp} mesIni={mesPlan} />
-    </div>}
+  return <Modal title={alcance === 'rep' ? 'Planificar repuestos' : alcance === 'pv' ? 'Planificar todos los casos de Post Venta' : alcance === 'tl' ? 'Planificar todos los trabajos de Taller' : alcance === 'todo' ? 'Planificar todo' : alcance === 'sel' ? 'Planificar los elegidos' : 'Planificar proyecto' + (p ? ' · ' + p.nombre : '')} onClose={onClose} full foot={<><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" disabled={!r.plan.length || r.faltan.length > 0} onClick={aplicar}>Aplicar plan</button></>}>
+    <div className="plan3">
+      {/* 1) Piezas: filtros, avisos y la lista con su operario, inicio, fin y horas */}
+      <section className="plan3-c plan3-piezas"><h3>Piezas</h3>
+        <label className="row">Operación<select value={op} onChange={e => setOp(e.target.value)} aria-label="Operación a planificar"><option value="">Todas las operaciones</option>{S.operaciones.map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select></label>
+        <label className="row"><input type="checkbox" checked={todas} onChange={e => setTodas(e.target.checked)} /> Volver a planificar también las piezas que ya tienen día y operario</label>
+        {r.avisos && r.avisos.length > 0 && <div className="aviso-b"><b>Ojo con las dependencias</b>{r.avisos.map((x, i) => <p key={i} className="mut">• {x.nombre} depende de «{x.pred}», que todavía no está planificada: el plan no la espera.</p>)}</div>}
+        {r.faltan.length > 0 && <div className="aviso-b"><b>Piezas nuevas: cargales el tiempo antes de planificar</b>
+          <p className="mut">No hay historial de estas piezas. Poné las horas-hombre (h) de cada una.</p>
+          {r.faltan.map(f => <label key={f.id} className="row">{f.nombre}{f.cant > 1 ? ` (x${f.cant})` : ''}<input inputMode="decimal" style={{ width: 80 }} placeholder="horas" value={hs[f.id] || ''} onChange={e => setHs({ ...hs, [f.id]: e.target.value })} /></label>)}</div>}
+        {r.noPudo.length > 0 && <div className="aviso-b"><b>{r.plan.length ? 'No se planificaron (el resto sí se puede aplicar):' : 'No se pueden planificar:'}</b>{r.noPudo.map(x => <p key={x.id} className="mut">• {x.nombre}: {x.motivo}</p>)}</div>}
+        {r.plan.length > 0 && <><p className="mut">Cada pieza va al operario que la termine antes, detrás de lo que ya tiene y después de las piezas de las que depende. Termina el <b>{fDT(r.fin)}</b>. Si cambiás el operario de una pieza, el resto se recalcula.</p>{Object.keys(forz).length > 0 && <p><button className="btn" onClick={() => setForz({})}>Volver a lo que sugiere el plan</button></p>}
+          <div className="plan3-lista">{r.plan.map(x => <div key={x.id} className={'plan3-p' + (x.op === calOp ? ' on' : '')} onClick={() => setCalSel(x.op)}>
+            <div className="plan3-pn" title={x.nombre}>{x.nombre}</div>
+            <div className="plan3-pd">
+              <select value={x.op} onClick={e => e.stopPropagation()} onChange={e => setForz({ ...forz, [x.id]: e.target.value })} aria-label={'Operario de ' + x.nombre}>{lista(x).map(({ o, n }) => <option key={o.id} value={o.id}>{o.nombre}{n === 2 ? ' (sec.)' : n === 3 ? ' · sin esa operación' : ''}</option>)}</select>{forz[x.id] && <small className="mut">a mano</small>}
+              <span className="plan3-f">{fDT(x.ini)} → {fDT(x.fin)}</span>
+              <b className="plan3-h">{fN(x.hh)} h <small className="mut">{orig[x.origen]}</small></b></div></div>)}</div></>}
+        {!r.plan.length && !r.faltan.length && !r.noPudo.length && <p className="mut">No hay piezas pendientes sin planificar{op ? ' de esa operación' : ''}{todas ? '' : ' (las que ya tienen día y operario no se tocan)'}.</p>}
+      </section>
+      {/* 2) Operarios: filtro (casilla) y resumen del plan de cada uno; tocar el nombre muestra su calendario */}
+      <section className="plan3-c plan3-ops"><h3>Operarios</h3>
+        <p className="mut">Tildá para usar solo esos operarios (sin tildar, van todos). Tocá un nombre para ver su calendario.</p>
+        {S.operarios.filter(o => o.activo).map(o => { const mios = r.plan.filter(x => x.op === o.id), h = mios.reduce((a, x) => a + (Number(x.hh) || 0), 0), f = mios.reduce((a, x) => x.fin > a ? x.fin : a, '');
+          return <div key={o.id} className={'plan3-o' + (o.id === calOp ? ' on' : '') + (mios.length ? '' : ' vacio')}>
+            <input type="checkbox" checked={opsSel.includes(o.id)} onChange={() => setOpsSel(opsSel.includes(o.id) ? opsSel.filter(x => x !== o.id) : [...opsSel, o.id])} aria-label={'Usar a ' + o.nombre} />
+            <button type="button" className="plan3-on" onClick={() => setCalSel(o.id)}><b>{o.nombre}</b><small className="mut">{mios.length ? `${mios.length} ${mios.length === 1 ? 'pieza' : 'piezas'} · ${fN(h)} h · hasta ${fDT(f)}` : 'sin piezas en este plan'}</small></button></div>; })}
+      </section>
+      {/* 3) Calendario mensual del operario elegido, con el plan en vivo */}
+      <section className="plan3-c plan3-cal">{calOp ? <><h3>Calendario · {(S.operarios.find(x => x.id === calOp) || {}).nombre}</h3><CalOperarios compacto cab={null} S={r.S} V={Vplan} opFija={calOp} mesIni={mesPlan} /></> : <p className="mut">Elegí un operario para ver su calendario.</p>}</section>
     </div>
   </Modal>;
 }

@@ -700,6 +700,9 @@ export function agregarProceso(S, id, { operacionId = '', ops = [], hh = 0, inic
   } else if (ops.length) {
     if (inicio) c.inicio = normStart(S1, inicio, turno, ops);
     else { const pg = pegadoA(S1, ops, turno, null, c); c.inicio = pg ? pg.ini : nextFree(S1, ops[0], turno, ops, c); }
+    // 29/11: nunca antes de que termine la parte anterior
+    const pv = prevId && S1.tareas.find(x => x.id === prevId), fp = pv && pv.estado !== 'terminada' && pv.inicio ? finOf(S1, pv) : null;
+    if (fp && c.inicio && fp > c.inicio) c.inicio = normStart(S1, fp, turno, ops);
   }
   const S2 = { ...S1, tareas: S1.tareas.concat(c) };
   return c.inicio && c.estado !== 'terminada' ? reflow(S2, cid) : S2;
@@ -1217,6 +1220,18 @@ export function sostener(S) {
   return { S: n ? S2 : S, n };
 }
 
+// Predecesoras de una tarea llevadas a piezas reales (29/11): si depende de un grupo o de una pieza partida en procesos,
+// espera a todas sus partes (no al padre, que no se planifica).
+export function predHojas(S, t) {
+  const out = [], vis = new Set();
+  const go = id => { if (vis.has(id)) return; vis.add(id); if (isLeaf(S, id)) { out.push(id); return; } S.tareas.filter(x => x.parentId === id).forEach(x => go(x.id)); };
+  predsDe(S, t).forEach(go);
+  // una parte también espera a lo que espera su pieza (las dependencias se cargan en la pieza, no en cada parte)
+  let x = t; while (x && x.parte && x.parentId) { const pa = S.tareas.find(y => y.id === x.parentId); if (!pa) break; (pa.preds || []).forEach(go); x = pa; }
+  return out.filter(id => id !== t.id);
+}
+// Hasta cuándo hay que esperar a las predecesoras (null si no hay que esperar)
+const finPreds = (S, ids) => ids.reduce((a, p) => { const pt = S.tareas.find(x => x.id === p); if (!pt) return a; const f = pt.estado !== 'terminada' ? (pt.inicio ? finOf(S, pt) : null) : finTerc(pt); return f && (!a || f > a) ? f : a; }, null);
 // ---- Planificar un proyecto completo ----
 // Toma las piezas pendientes del proyecto, respeta las dependencias (preds, etapas y piezas hijas) y le da cada una
 // al operario (con esa operación como principal o secundaria) que la termine antes, detrás de lo que ya tiene en marcha.
@@ -1259,7 +1274,7 @@ export function planificarGrupo(S, filtro, horas = {}, opts = {}) {
   const bloq = new Set(noPudo.map(x => x.id));
   const ids = new Set(pend.filter(t => !bloq.has(t.id)).map(t => t.id));
   let W = { ...S, tareas: S.tareas.map(t => ids.has(t.id) ? { ...t, ops: [], inicio: null, empuje: null, hh: hhDe[t.id], operacionId: opDe[t.id] } : t) };
-  const PR = {}; pend.filter(t => ids.has(t.id)).forEach(t => { PR[t.id] = predsDe(W, W.tareas.find(x => x.id === t.id)); });
+  const PR = {}; pend.filter(t => ids.has(t.id)).forEach(t => { PR[t.id] = predHojas(W, W.tareas.find(x => x.id === t.id)); });
   const rest = new Set(ids), plan = [], avisos = [];
   const clave = t => `${c.root(t).entrega || '9999-99-99'}|${String(c.et[opDe[t.id]] || 0).padStart(3, '0')}|${t.nombre}`;
   while (rest.size) {
@@ -1267,7 +1282,7 @@ export function planificarGrupo(S, filtro, horas = {}, opts = {}) {
     if (!listos.length) break;
     const t = listos[0], tu = t.turno || 'normal', h = hhDe[t.id];
     let minIni = nowDT();
-    PR[t.id].forEach(p => { const pt = W.tareas.find(x => x.id === p); if (!pt) return; const f = pt.estado !== 'terminada' ? finOf(W, pt) : finTerc(pt); if (f && f > minIni) minIni = f; });
+    const fp = finPreds(W, PR[t.id]); if (fp && fp > minIni) minIni = fp;
     let best = null;
     elig[t.id].forEach(({ o, nivel }) => {
       let ini = nextFree(W, o.id, tu, [o.id], t); if (minIni > ini) ini = normStart(W, minIni, tu, [o.id]);
@@ -1297,21 +1312,33 @@ export function sugerirHoras(S, t) {
 // Cada tarea va al operario que la termina antes (detrás de lo que ya tiene abierto). Una tarea sin horas no se programa.
 export function programarOperarios(S, ids, opIds, turno) {
   const ops = (opIds || []).filter(o => S.operarios.some(x => x.id === o && x.activo));
-  const plan = [], noPudo = []; let W = S;
-  if (!ops.length) return { ok: false, S, plan, noPudo: [{ id: null, nombre: '', motivo: 'Elegí al menos un operario' }], fin: null };
+  const plan = [], noPudo = [], avisos = []; let W = S;
+  if (!ops.length) return { ok: false, S, plan, noPudo: [{ id: null, nombre: '', motivo: 'Elegí al menos un operario' }], avisos, fin: null };
+  const ok = [];
   (ids || []).forEach(id => {
     const t0 = W.tareas.find(x => x.id === id); if (!t0) return;
     if (!isLeaf(W, id) || !esPend(t0) || t0.tercerizada || estaFrenada(t0)) { noPudo.push({ id, nombre: t0.nombre, motivo: 'no está pendiente o es un grupo' }); return; }
-    const h = Number(t0.hh) || 0;
-    if (!(h > 0)) { noPudo.push({ id, nombre: t0.nombre, motivo: 'no tiene horas: cargalas o aplicá la sugerencia' }); return; }
-    const tu = turno || t0.turno || 'normal'; let best = null;
-    ops.forEach(o => { const ini = nextFree(W, o, tu, [o], t0); const w = addWork(W, ini, h, tu, [o]); if (!w.ok) return; if (!best || w.end < best.fin) best = { o, ini, fin: w.end }; });
-    if (!best) { noPudo.push({ id, nombre: t0.nombre, motivo: 'no entra en el calendario de esos operarios' }); return; }
-    W = { ...W, tareas: W.tareas.map(x => x.id === id ? { ...x, ops: [best.o], inicio: best.ini, turno: tu } : x) };
-    plan.push({ id, nombre: t0.nombre, op: best.o, opNombre: (S.operarios.find(x => x.id === best.o) || {}).nombre || '', ini: best.ini, fin: best.fin, hh: h });
+    if (!((Number(t0.hh) || 0) > 0)) { noPudo.push({ id, nombre: t0.nombre, motivo: 'no tiene horas: cargalas o aplicá la sugerencia' }); return; }
+    ok.push(id);
   });
+  // Dependencias (29/11): una tarea espera a que terminen sus predecesoras (y, si son piezas partidas, todas sus partes).
+  // Si la predecesora también se programa ahora, va primero; si no tiene fecha y no se programa, se avisa.
+  const rest = new Set(ok), PR = {}; ok.forEach(id => { PR[id] = predHojas(W, W.tareas.find(x => x.id === id)); });
+  const orden = id => ok.indexOf(id);
+  while (rest.size) {
+    const listos = [...rest].filter(id => PR[id].every(p => !rest.has(p))).sort((a, b) => orden(a) - orden(b));
+    if (!listos.length) { rest.forEach(id => noPudo.push({ id, nombre: W.tareas.find(x => x.id === id).nombre, motivo: 'hay un ciclo de dependencias' })); break; }
+    const id = listos[0]; rest.delete(id);
+    const t0 = W.tareas.find(x => x.id === id), h = Number(t0.hh) || 0, tu = turno || t0.turno || 'normal';
+    PR[id].forEach(p => { const pt = W.tareas.find(x => x.id === p); if (pt && pt.estado !== 'terminada' && !pt.tercerizada && !pt.inicio) avisos.push({ id, nombre: t0.nombre, pred: pt.nombre }); });
+    const fp = finPreds(W, PR[id]); let best = null;
+    ops.forEach(o => { let ini = nextFree(W, o, tu, [o], t0); if (fp && fp > ini) ini = normStart(W, fp, tu, [o]); const w = addWork(W, ini, h, tu, [o]); if (!w.ok) return; if (!best || w.end < best.fin) best = { o, ini, fin: w.end }; });
+    if (!best) { noPudo.push({ id, nombre: t0.nombre, motivo: 'no entra en el calendario de esos operarios' }); continue; }
+    W = { ...W, tareas: W.tareas.map(x => x.id === id ? { ...x, ops: [best.o], inicio: best.ini, turno: tu } : x) };
+    plan.push({ id, nombre: t0.nombre, op: best.o, opNombre: (S.operarios.find(x => x.id === best.o) || {}).nombre || '', ini: best.ini, fin: best.fin, hh: h, espera: !!(fp && fp > nowDT()) });
+  }
   const fin = plan.reduce((a, x) => x.fin > a ? x.fin : a, '') || null;
-  return { ok: !noPudo.length, S: W, plan, noPudo, fin };
+  return { ok: !noPudo.length, S: W, plan, noPudo, avisos, fin };
 }
 
 // ---- Métricas ----

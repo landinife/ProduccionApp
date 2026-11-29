@@ -1596,3 +1596,30 @@ button.pproc-at:hover, button.pproc-at[aria-pressed="true"] { background: color-
 .pgo-f .pgo-n { min-width: 0; } .pgo-f .pgo-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .pgo-f .pgo-h { display: flex; gap: 8px; align-items: center; justify-content: flex-end; white-space: nowrap; }
 @media (max-width: 640px) { .pgo-f { grid-template-columns: 1fr; } .pgo-f .pgo-n { white-space: normal; } .pgo-f .pgo-h { justify-content: flex-start; } }
+
+/* Sugerir horas en el editor (29/11) */
+.hh-ch .sug-b { align-self: flex-start; margin-top: 4px; white-space: nowrap; color: var(--accent); }
+
+/* Planificar a 3 columnas a pantalla completa (29/11): piezas | operarios | calendario */
+.modal.full { width: min(100%, 98vw); height: 94vh; max-height: 94vh; }
+.modal.full .modal-b { flex: 1; min-height: 0; overflow: hidden; }
+.plan3 { display: grid; grid-template-columns: minmax(360px, 1.15fr) minmax(220px, .55fr) minmax(420px, 1.5fr); gap: 14px; height: 100%; min-height: 0; }
+.plan3-c { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; overflow: auto; padding-right: 4px; }
+.plan3-c + .plan3-c { border-left: 1px solid var(--line); padding-left: 14px; }
+.plan3-c h3 { margin: 0; font: 600 13px var(--f-d); text-transform: uppercase; letter-spacing: .07em; color: var(--mut); position: sticky; top: 0; background: var(--panel); padding: 2px 0 4px; z-index: 1; }
+.plan3-lista { display: flex; flex-direction: column; gap: 6px; }
+.plan3-p { border: 1px solid var(--line); border-radius: 8px; padding: 7px 9px; cursor: pointer; }
+.plan3-p.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.plan3-pn { font-weight: 600; overflow-wrap: anywhere; }
+.plan3-pd { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 4px; font-size: 13px; }
+.plan3-pd select { max-width: 190px; }
+.plan3-f { color: var(--mut); white-space: nowrap; } .plan3-h { margin-left: auto; white-space: nowrap; }
+.plan3-o { display: flex; align-items: center; gap: 8px; padding: 5px 6px; border-radius: 8px; }
+.plan3-o.on { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.plan3-o.vacio .plan3-on b { color: var(--mut); }
+.plan3-on { all: unset; cursor: pointer; display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.plan3-on small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1100px) {
+  .modal.full { height: auto; max-height: none; } .modal.full .modal-b { overflow: visible; }
+  .plan3 { grid-template-columns: 1fr; height: auto; } .plan3-c { overflow: visible; } .plan3-c + .plan3-c { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 12px; }
+}
