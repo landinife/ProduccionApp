@@ -704,6 +704,21 @@ export function agregarProceso(S, id, { operacionId = '', ops = [], hh = 0, inic
   const S2 = { ...S1, tareas: S1.tareas.concat(c) };
   return c.inicio && c.estado !== 'terminada' ? reflow(S2, cid) : S2;
 }
+// Resumen de horas de una pieza hecha en partes (28/11): el total y las horas de cada proceso. Las partes del mismo proceso se suman
+// (por ejemplo, las que salen de una pausa). Devuelve null si la pieza no tiene partes. El orden es el de aparición (tornería, fresado…).
+export function procesosDe(S, t) {
+  if (!t || !t.partes) return null;
+  const ps = S.tareas.filter(x => x.parentId === t.id && x.parte); if (!ps.length) return null;
+  const g = [];
+  ps.forEach(p => {
+    const k = p.corte ? 'corte' : (p.operacionId || ''); let x = g.find(y => y.k === k);
+    if (!x) { x = { k, nombre: p.corte ? 'Corte' : ((S.operaciones.find(o => o.id === p.operacionId) || {}).nombre || 'Sin operación'), hh: 0, hhReal: 0, ops: [], abiertas: 0 }; g.push(x); }
+    x.hh += Number(p.hh) || 0; x.hhReal += Number(p.hhReal) || 0; if (p.estado !== 'terminada') x.abiertas++;
+    (p.ops || []).forEach(o => { if (!x.ops.includes(o)) x.ops.push(o); });
+  });
+  g.forEach(x => { x.hh = r2(x.hh); x.hhReal = r2(x.hhReal); });
+  return { procesos: g, hh: r2(g.reduce((a, x) => a + x.hh, 0)), hhReal: r2(g.reduce((a, x) => a + x.hhReal, 0)) };
+}
 // En qué turno está trabajando ahora ese grupo de operarios (null si están fuera de horario)
 export function turnoAhora(S, ops, dt) {
   const [d, m] = split(dt || nowDT());

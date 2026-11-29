@@ -1578,3 +1578,15 @@ button.pproc-at:hover, button.pproc-at[aria-pressed="true"] { background: color-
 .hxtot .hxl{font-size:13px;opacity:.85}
 .hxval{box-sizing:border-box;height:40px;display:flex;align-items:center;padding:0 12px;border-radius:8px;border:1px solid var(--line,rgba(255,255,255,.12));background:var(--card2,rgba(255,255,255,.06));font-size:16px;font-weight:600}
 @media (max-width:560px){.hx4{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Horas por proceso debajo del total de una pieza hecha en partes (28/11) */
+.phs { display: flex; flex-direction: column; gap: 1px; padding: 0 6px 4px; font-size: 12px; line-height: 1.3; color: var(--mut); }
+.phs .ph { display: flex; justify-content: space-between; gap: 8px; white-space: nowrap; }
+.phs .ph i { font-style: normal; overflow: hidden; text-overflow: ellipsis; }
+.phs .ph b { font-weight: 600; color: var(--ink); }
+.phs .ph.ok { opacity: .6; }
+.phs.phs-g { padding: 6px 10px; font-size: 13px; border: 1px solid var(--line); border-radius: 8px; max-width: 320px; }
+
+/* Pieza nueva con varios procesos (29/11) */
+.nprocs .nproc { display: grid; grid-template-columns: 22px 1fr 1fr 80px auto; gap: 6px; align-items: center; margin: 4px 0; }
+@media (max-width: 640px) { .nprocs .nproc { grid-template-columns: 22px 1fr 1fr; } .nprocs .nproc input, .nprocs .nproc .btn { grid-column: span 1; } }
