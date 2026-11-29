@@ -1590,3 +1590,9 @@ button.pproc-at:hover, button.pproc-at[aria-pressed="true"] { background: color-
 /* Pieza nueva con varios procesos (29/11) */
 .nprocs .nproc { display: grid; grid-template-columns: 22px 1fr 1fr 80px auto; gap: 6px; align-items: center; margin: 4px 0; }
 @media (max-width: 640px) { .nprocs .nproc { grid-template-columns: 22px 1fr 1fr; } .nprocs .nproc input, .nprocs .nproc .btn { grid-column: span 1; } }
+
+/* Programar operarios (29/11): nombre a la izquierda; horas, "sin horas" y Sugerir juntos a la derecha */
+.pgo-f { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: center; padding: 3px 0; border-bottom: 1px solid var(--line); }
+.pgo-f .pgo-n { min-width: 0; } .pgo-f .pgo-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.pgo-f .pgo-h { display: flex; gap: 8px; align-items: center; justify-content: flex-end; white-space: nowrap; }
+@media (max-width: 640px) { .pgo-f { grid-template-columns: 1fr; } .pgo-f .pgo-n { white-space: normal; } .pgo-f .pgo-h { justify-content: flex-start; } }

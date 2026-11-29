@@ -2195,11 +2195,11 @@ function ProgramarOpDlg({ onClose }) {
     <div className="row wrap"><span className="mut">Operarios</span>{ops.map(o => <button key={o.id} className={'togb' + (opIds.includes(o.id) ? ' on' : '')} onClick={() => togg(opIds, setOpIds, o.id)}>{o.nombre}</button>)}</div>
     <label className="row">Turno<select value={turno} onChange={e => setTurno(e.target.value)} aria-label="Turno"><option value="normal">Normal</option><option value="extra">Horas extra</option><option value="ambos">Normal + extras</option></select></label>
     <div className="tbl-w" style={{ maxHeight: 280, overflow: 'auto' }}>{cands.length === 0 && <p className="mut">No hay tareas pendientes para programar.</p>}
-      {cands.map(t => { const h = hhOf(t), sug = E.sugerirHoras(S, t); return <div key={t.id} className="row wrap">
-        <label className="row"><input type="checkbox" checked={sel.includes(t.id)} onChange={() => togg(sel, setSel, t.id)} /> {t.nombre}{t.cant > 1 ? ` (x${t.cant})` : ''}</label>
-        <input inputMode="decimal" style={{ width: 80 }} placeholder="horas" aria-label={'Horas de ' + t.nombre} value={hs[t.id] !== undefined ? hs[t.id] : (Number(t.hh) > 0 ? t.hh : '')} onChange={e => setHs({ ...hs, [t.id]: e.target.value })} />
+      {cands.map(t => { const h = hhOf(t), sug = E.sugerirHoras(S, t); return <div key={t.id} className="pgo-f">
+        <label className="row pgo-n" title={t.nombre}><input type="checkbox" checked={sel.includes(t.id)} onChange={() => togg(sel, setSel, t.id)} /> {t.nombre}{t.cant > 1 ? ` (x${t.cant})` : ''}</label>
+        <span className="pgo-h"><input inputMode="decimal" style={{ width: 80 }} placeholder="horas" aria-label={'Horas de ' + t.nombre} value={hs[t.id] !== undefined ? hs[t.id] : (Number(t.hh) > 0 ? t.hh : '')} onChange={e => setHs({ ...hs, [t.id]: e.target.value })} />
         {!h && <span className="tag">sin horas</span>}
-        {sug && <button className="lnk" onClick={() => setHs({ ...hs, [t.id]: String(sug.hh) })}>Sugerir {fHM(sug.hh)} ({sug.fuente === 'familia' ? 'familia' : 'promedio'})</button>}
+        {sug && <button className="lnk" onClick={() => setHs({ ...hs, [t.id]: String(sug.hh) })}>Sugerir {fHM(sug.hh)} ({sug.fuente === 'familia' ? 'familia' : 'promedio'})</button>}</span>
       </div>; })}</div>
     {r.noPudo.length > 0 && <div className="aviso-b"><b>No se programan:</b>{r.noPudo.map((x, i) => <p key={i} className="mut">• {x.nombre ? x.nombre + ': ' : ''}{x.motivo}</p>)}</div>}
     {r.plan.length > 0 && <div className="tbl-w"><table className="tbl"><thead><tr><th>Operario</th>{dias.map(d => <th key={d}>{d.slice(8)}/{d.slice(5, 7)}</th>)}</tr></thead>
