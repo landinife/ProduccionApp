@@ -214,10 +214,30 @@ export const finOf = (S, t) => {
   return t.inicio ? addWork(S, t.inicio, durDe(S, t), t.turno, t.ops).end : null;
 };
 
+// Con qué tramos ocupa una pieza a sus operarios en la grilla de Producción y en el calendario mensual (misma fuente para los dos):
+// - sin finalizar: lo planificado (r.segs);
+// - finalizada con fin real: lo que realmente duró, de su inicio a su fin real (r.segs ya lo trae: días completos y el último hasta la hora de fin);
+// - finalizada sin fin real: sus HH reales seguidas desde el inicio (sin repartirlas en partes iguales entre los días).
+export function segsCarga(S, t, r) {
+  if (t.estado !== 'terminada' || t.sinFecha || t.tercerizada || conFinReal(t)) return r.segs;
+  const real = Math.max(0, Number(t.hhReal) || 0), n = (t.ops || []).length;
+  if (!n || !t.inicio) return r.segs;
+  return real > 0 ? addWork(S, t.inicio, real / n, t.turno, t.ops).segs : [];   // finalizada sin HH reales ni fin real: no ocupó nada real
+}
+
 // ---- Datos derivados de todas las tareas ----
 // Estado de un padre: las piezas de 0 h sin nada cargado no frenan el "terminado" (no tienen trabajo que hacer)
 // (si quedan piezas de 0 h sin finalizar, el padre igual se finaliza pero con aviso: sin0 = cuántas son)
 const sinTrabajo = c => !(c.hh > 0) && c.estado !== 'terminada';
+// Partes sin finalizar de una pieza partida (las de 0 h sin trabajo no cuentan): son las que dejan al padre "en pausa" (30/11).
+// id: la pieza partida o cualquiera de sus partes. Devuelve { padre, abiertas } o null si no es una pieza partida.
+export function partesAbiertas(S, id) {
+  let t = S.tareas.find(x => x.id === id); if (!t) return null;
+  if (!t.partes) { const p = t.parentId && S.tareas.find(x => x.id === t.parentId); if (!p || !p.partes) return null; t = p; }
+  const hojas = []; const rec = x => { if (esGrupo(S, x)) S.tareas.filter(y => y.parentId === x.id).forEach(rec); else hojas.push(x); };
+  rec(t);
+  return { padre: t, abiertas: hojas.filter(x => x.estado !== 'terminada' && !sinTrabajo(x)) };
+}
 // Sin empezar: pendiente o próximo a realizar (estado 'proximo', 10/11). Para el motor (planificar, calendario, juntar) son lo mismo.
 export const esPend = t => !!t && (t.estado === 'pendiente' || t.estado === 'proximo');
 export const estadoDe = lst => { const l = lst.filter(c => !sinTrabajo(c)); const b = l.length ? l : lst;
@@ -253,7 +273,7 @@ export function derive(S) {
   S.tareas.forEach(t => {
     const r = D[t.id]; if (r.parent) return;
     const solp = opSolapa(S, t);
-    t.ops.forEach(op => r.segs.forEach(s => {
+    t.ops.forEach(op => segsCarga(S, t, r).forEach(s => {
       const add = (turno, h, sigue) => { if (h <= 0.001) return; const k = `${op}|${s.d}|${turno}`; const c = load[k] = load[k] || { h: 0, items: [] }; c.h += h; c.items.push({ id: t.id, h, sigue, ...(solp ? { sol: t.operacionId } : {}) }); };
       add(t.turno === 'ambos' ? 'normal' : t.turno, s.h, false);
       if (s.xe > 0 && t.turno === 'ambos') add('extra', s.xe, false);
@@ -1469,7 +1489,9 @@ export function diasAsig(S, a) {
   return out.length ? out : hab.length ? hab : [a.desde];
 }
 // Lo cargado a cada operario día por día (clave "op|día"): HH reales de las piezas y cargas globales, separado por tipo.
-// Una pieza de varios operarios reparte sus horas en partes iguales entre ellos; una pieza de varios días, entre sus días hábiles.
+// Las piezas finalizadas ocupan lo que realmente duraron (inicio → fin real; sin fin real, sus HH reales seguidas desde el inicio), tomado de V.load:
+// no se reparten en partes iguales entre los días. Lo que todavía no se finalizó (HH reales en curso) sí se reparte entre sus días hábiles.
+// Una pieza de varios operarios cuenta lo mismo para cada uno.
 // No entran: tercerizadas, finalizadas sin día puntual, piezas sin operario y el cronómetro que todavía corre.
 // soloFin: solo las piezas finalizadas (el calendario mensual muestra las demás con lo planificado, ver planDiaria).
 export function cargaDiaria(S, V, soloFin = false) {
@@ -1477,10 +1499,20 @@ export function cargaDiaria(S, V, soloFin = false) {
   const prs = new Map((S.proyectos || []).map(p => [p.id, p]));
   S.tareas.forEach(t => { const r = V.D[t.id]; if (!r || r.parent || t.tercerizada || t.sinFecha || (soloFin && t.estado !== 'terminada')) return;
     const real = Math.max(0, Number(t.hhReal) || 0), os = t.ops || []; if (!(real > 0) || !os.length) return;
+    if (t.estado === 'terminada') return;   // las finalizadas se toman de V.load (más abajo): ocupan lo que realmente duraron
     const ds_ = diasPieza(S, t, r); if (!ds_.length) return;
     const tipo = t.tipo === 'proy' ? claseP(prs.get(t.proyId)) : 'rep', h = real / ds_.length / os.length;
     const sol = opSolapa(S, t) ? t.operacionId : null;
     os.forEach(o => ds_.forEach(d => { const c = C(o, d); c[tipo] += h; c.total += h; c.items.push({ t: t.id, tipo, h, dias: ds_.length, real, ...(sol ? { sol } : {}) }); })); });
+  // Finalizadas: lo que realmente ocuparon (inicio → fin real, o sus HH reales seguidas desde el inicio si no tienen fin real), sin repartir en partes iguales.
+  // Sale de la misma carga que dibuja la grilla de Producción (V.load), así las dos pantallas muestran lo mismo.
+  const diasDe = {}; Object.keys(V.load || {}).forEach(k => { const [op, d] = k.split('|'); (V.load[k].items || []).forEach(i => { (diasDe[i.id + '|' + op] = diasDe[i.id + '|' + op] || new Set()).add(d); }); });
+  Object.entries(V.load || {}).forEach(([k, lc]) => { const [op, d] = k.split('|');
+    (lc.items || []).forEach(i => { const t = V.byId[i.id]; if (!t || t.estado !== 'terminada' || t.tercerizada || t.sinFecha) return;
+      const real = Math.max(0, Number(t.hhReal) || 0); if (!(real > 0) && !conFinReal(t)) return;
+      const tipo = t.tipo === 'proy' ? claseP(prs.get(t.proyId)) : 'rep', c = C(op, d); c[tipo] += i.h; c.total += i.h;
+      const ya = c.items.find(z => z.t === t.id);
+      if (ya) ya.h += i.h; else c.items.push({ t: t.id, tipo, h: i.h, dias: diasDe[t.id + '|' + op].size, real, ventana: true, sinFin: !conFinReal(t), ...(i.sol ? { sol: i.sol } : {}) }); }); });
   cargasTodas(S).forEach(a => { const h0 = Math.max(0, Number(a.horas) || 0); if (!(h0 > 0) || !a.opId || !a.desde) return;
     const ds_ = diasAsig(S, a), tipo = destinoTipo(S, a.destino), h = h0 / ds_.length;
       ds_.forEach(d => { const c = C(a.opId, d); c[tipo] += h; c.total += h; c.glob += h; c.items.push({ a: a.id, tipo, h, ...(a.salida ? { sal: a.salida } : {}) }); }); });

@@ -1544,6 +1544,7 @@ select.ci.est.e-proximo { background: transparent; }
 .tt.xl tbody tr.gj.done td { color: var(--mut); }
 .tjun { flex: none; margin-left: 4px; padding: 1px 7px; border-radius: 20px; font-size: 11px; white-space: nowrap; color: var(--ink); border: 1px solid var(--gc, var(--line)); background: color-mix(in srgb, var(--gc, var(--mut)) 22%, transparent); }
 .tjun.tjun-p { border-style: dashed; }
+.tjun.tjun-p.warn { color: var(--warn); border-color: var(--warn); }
 /* Anillos de Pendientes por proceso que se tocan (25/11): el centro, el título o un color abren la lista de abajo */
 button.pproc-at { background: none; border: 0; padding: 2px 4px; margin-left: -4px; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: 6px; }
 button.pproc-at:hover, button.pproc-at[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 12%, transparent); }
