@@ -86,6 +86,8 @@ export function Cargando({ txt = 'Cargando datos…' }) {
       <section><span className="esq esq-h" />{[0, 1, 2, 3, 4, 5].map(i => <span key={i} className="esq esq-fila" style={{ width: (96 - i * 7) + '%' }} />)}</section>
       <p className="mut esq-txt">{txt}</p></div></main></div>;
 }
+// Parte ya finalizada de una pieza partida que todavía tiene partes abiertas: se sigue viendo debajo del padre (2/12)
+function parteDePiezaAbierta(S, t) { if (!t.parte || t.estado !== 'terminada') return false; const pa = E.partesAbiertas(S, t.id); return !!pa && pa.abiertas.length > 0; }
 function etiqueta(V, t) { const p = t.parentId && V.byId[t.parentId]; return p && !p.partes ? `${t.nombre} · ${p.nombre}` : t.nombre; }
 // Enter en una ventana = el botón principal del pie (Guardar, Aplicar, Agregar…): el que tiene data-enter o, si no, el último pri-b / terc-b / warn-b habilitado.
 // También desde una lista (por ejemplo el ítem de StockApp en la ficha). No actúa en textos de varias líneas, botones, tablas ni cuando otro control ya usó el Enter.
@@ -465,12 +467,13 @@ function riesgos(S, V) {
   return out;
 }
 function flatten(roots, V, collapsed, vis, orden) {
-  const so = orden || (l => l);
+  const so = orden || (l => l.length > 1 && l.every(x => nParte(x) > 0) ? l.map((t, i) => [t, i]).sort((a, b) => nParte(a[0]) - nParte(b[0]) || a[1] - b[1]).map(x => x[0]) : l);
   const out = []; const go = (t, depth) => { if (vis && !vis(t)) return; const ch = V.kids[t.id] || []; out.push({ t, depth, hasKids: ch.length > 0 }); if (!collapsed.has(t.id)) so(ch).forEach(c => go(c, depth + 1)); };
   so(roots).forEach(r => go(r, 0)); return out;
 }
 // Orden de las piezas de un proyecto: el que fijaste a mano (▲▼) o, si no, por etapa de fabricación
-const ordenProy = S => l => l.map((t, i) => [t, i]).sort((a, b) => ((a[0].pos ?? 1e9) - (b[0].pos ?? 1e9)) || ((E.etapaDe(S, a[0]) ?? 999) - (E.etapaDe(S, b[0]) ?? 999)) || (a[1] - b[1])).map(x => x[0]);
+const nParte = t => t.parte ? Number((t.nombre.match(/\(parte (\d+)\)\s*$/) || [])[1]) || 0 : 0;   // las partes de una pieza partida van en orden: parte 1, 2, 3...
+const ordenProy = S => l => l.map((t, i) => [t, i]).sort((a, b) => ((a[0].pos ?? 1e9) - (b[0].pos ?? 1e9)) || ((E.etapaDe(S, a[0]) ?? 999) - (E.etapaDe(S, b[0]) ?? 999)) || (nParte(a[0]) - nParte(b[0])) || (a[1] - b[1])).map(x => x[0]);
 const useSet = () => { const [s, set] = useState(() => new Set()); const tog = id => set(p => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; }); return [s, tog, set]; };
 
 /* ================= RESUMEN ================= */
@@ -997,7 +1000,7 @@ function TaskTable({ roots, tipo, vis, collapsed, toggle, orden, universo }) {
   // con una barra de color a la izquierda que une sus filas y un fondo suave del mismo color; las partes dicen "parte 2 de 3".
   const GJ = {}; { let gi = -1, cur = null; rows.forEach(({ t, depth, hasKids }, i) => { if (depth === 0) cur = hasKids ? ++gi : null; if (cur === null) return;
     const sig = rows[i + 1]; GJ[t.id] = { c: GJ_PAL[cur % GJ_PAL.length], ini: depth === 0, fin: !sig || sig.depth === 0 }; }); }
-  const marcaJunta = t => { if (t.parte && t.parentId) { const ps = (V.kids[t.parentId] || []).filter(x => x.parte); const i = ps.findIndex(x => x.id === t.id);
+  const marcaJunta = t => { if (t.parte && t.parentId) { const nP = x => Number((x.nombre.match(/\(parte (\d+)\)\s*$/) || [])[1]) || 0, ps = (V.kids[t.parentId] || []).filter(x => x.parte).sort((x, y) => nP(x) - nP(y)); const i = ps.findIndex(x => x.id === t.id);
       return ps.length > 1 && i >= 0 ? <span className="tjun" title={`Parte ${i + 1} de ${ps.length} de la misma pieza: se suman para las horas, el promedio y el costo`}>{t.corte ? '✂ ' : ''}parte {i + 1} de {ps.length}</span> : null; }
     if (t.partes) { const n = (V.kids[t.id] || []).filter(x => x.parte).length; if (!n) return null;
       // Si ya se hizo alguna parte y ninguna de las que faltan está corriendo, el padre está en pausa: dice cuál lo deja así (30/11)
@@ -1104,7 +1107,7 @@ function Repuestos() {
   const mesTxt = `${E.MESES[Number(mes.slice(5)) - 1]} ${mes.slice(0, 4)}`;
   // Mismos números que la pestaña Estadísticas: HH reales de Repuestos del mes y horas disponibles (con ausencias y extras) hasta hoy
   const mm = useMemo(() => E.estadisticas(S, V), [S, V]).mes[mes] || {}, hh = mm.rep || 0, cap = mm.disp || 0;
-  const match = (t, e = f.e) => (!e || (e === 'activas' ? t.estado !== 'terminada' : e === 'proximo' ? E.esProximo(t) : e === 'pendiente' ? estDe(t) === 'pendiente' : t.estado === e)) && (!f.o || t.ops.includes(f.o)) && (!f.p || t.prioridad === f.p);
+  const match = (t, e = f.e) => (!e || (e === 'activas' ? t.estado !== 'terminada' || parteDePiezaAbierta(S, t) : e === 'proximo' ? E.esProximo(t) : e === 'pendiente' ? estDe(t) === 'pendiente' : t.estado === e)) && (!f.o || t.ops.includes(f.o)) && (!f.p || t.prioridad === f.p);
   const q = f.q.trim().toLowerCase();
   const vis = (t, e = f.e) => { const rt = V.rootOf(t); if (f.c && rt.cliente !== f.c) return false; if (q && !t.parentId && ![rt.orden, rt.cliente, rt.nombre, ...E.descendants(S, rt.id).map(i => V.byId[i].nombre)].join(' ').toLowerCase().includes(q)) return false; const ch = V.kids[t.id] || []; return ch.length ? ch.some(c => vis(c, e)) : match(t, e); };
   const clientes = [...new Set(roots.map(r => r.cliente).filter(Boolean))].sort();
@@ -1634,7 +1637,7 @@ function Proyectos({ pv = false, tl = false }) {
   const colV = qn ? new Set() : col; const ord = ordenProy(S); const rows = flatten(roots, V, colV, visQ, ord);
   const fin = id => V.D[id].estado === 'terminada';
   const conFin = id => fin(id) || (V.kids[id] || []).some(c => conFin(c.id));
-  const visAct = t => (!visQ || visQ(t)) && (!fin(t.id) || (V.kids[t.id] || []).length > 0), visFin = t => (!visQ || visQ(t)) && conFin(t.id);
+  const visAct = t => (!visQ || visQ(t)) && (!fin(t.id) || (V.kids[t.id] || []).length > 0 || parteDePiezaAbierta(S, t)), visFin = t => (!visQ || visQ(t)) && conFin(t.id);
   const nFin = i.ts.filter(t => !V.D[t.id].parent && fin(t.id)).length, nAct = i.ts.filter(t => !V.D[t.id].parent && !fin(t.id)).length;
   const meses = {}; i.ts.forEach(t => { const r = V.D[t.id]; if (r.parent) return; const n = Math.max(1, t.ops.length); r.segs.forEach(s => { const m = s.d.slice(0, 7); meses[m] = (meses[m] || 0) + (s.h + (s.xe || 0)) * n; }); });
   const mk = Object.keys(meses).sort(), mmax = Math.max(1, ...Object.values(meses));
