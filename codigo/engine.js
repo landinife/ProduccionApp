@@ -527,9 +527,16 @@ export function tramosDe(S, padre) {
     return { id: x.id, n: i + 1, nombre: x.nombre, estado: x.estado, cerrado, ops: x.ops || [], ini: x.inicio || null, fin: cerrado ? x.finReal || null : null, hh: r2(Number(x.hh) || 0), hhReal: r2(h), unidades: u,
       porPieza: cerrado && u > 0 && h > 0 ? Math.round(h / u * 1e4) / 1e4 : null, frenada: !!fa && x.estado !== 'terminada', motivo: pausa ? pausa.motivo : '', nota: pausa ? pausa.nota || '' : '', desdePausa: pausa ? pausa.desde || '' : '' };
   });
-  const cer = tr.filter(x => x.cerrado), conU = cer.filter(x => x.unidades > 0 && x.hhReal > 0);
-  const uTot = conU.reduce((a, x) => a + x.unidades, 0), hU = conU.reduce((a, x) => a + x.hhReal, 0);
-  return { tramos: tr, hhReal: r2(cer.reduce((a, x) => a + x.hhReal, 0)), hhFalta: r2(tr.filter(x => !x.cerrado).reduce((a, x) => a + x.hh, 0)), unidades: cer.reduce((a, x) => a + x.unidades, 0), porPieza: uTot > 0 ? Math.round(hU / uTot * 1e4) / 1e4 : null, cant: Number(padre.cant) || 0 };
+  const cant = Number(padre.cant) || 0, cer = tr.filter(x => x.cerrado), uTr = cer.reduce((a, x) => a + x.unidades, 0);
+  // Piezas hechas hasta ahora: las unidades cargadas en los tramos o, si no hay, cantidad − Restan (del repuesto o de su tramo abierto)
+  const abiertas = hs.filter(x => x.estado !== 'terminada' && conRestan(x));
+  const restX = conRestan(padre) ? restanDe(padre) : abiertas.length ? Math.min(...abiertas.map(restanDe)) : null;
+  const hechasR = restX != null && cant > 0 ? Math.min(cant, Math.max(0, cant - restX)) : 0;
+  const hechas = uTr > 0 ? uTr : hechasR, origen = uTr > 0 ? 'tramos' : hechasR > 0 ? 'restan' : '';
+  const hhTodo = r2(tr.reduce((a, x) => a + x.hhReal, 0));   // HH reales de lo cerrado más lo que lleva el tramo en curso
+  const conU = cer.filter(x => x.unidades > 0 && x.hhReal > 0);
+  const base = origen === 'restan' ? hhTodo : conU.reduce((a, x) => a + x.hhReal, 0), uProm = origen === 'restan' ? hechasR : conU.reduce((a, x) => a + x.unidades, 0);
+  return { tramos: tr, hhReal: hhTodo, hhFalta: r2(tr.filter(x => !x.cerrado).reduce((a, x) => a + x.hh, 0)), unidades: hechas, origen, restan: restX, porPieza: uProm > 0 && base > 0 ? Math.round(base / uProm * 1e4) / 1e4 : null, cant };
 }
 export const pausar = (S, id) => partir(S, id);
 // Tareas que están corriendo ahora y comparten algún operario con "ops" (para avisar antes de pisarlas)
