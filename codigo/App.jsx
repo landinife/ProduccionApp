@@ -1039,6 +1039,7 @@ function TaskTable({ roots, tipo, vis, collapsed, toggle, orden, universo }) {
   };
   return <>{vivos.length > 0 && <div className="bulk"><b>{vivos.length} {vivos.length === 1 ? 'seleccionada' : 'seleccionadas'}</b>
       <select value="" onChange={e => enBloque('op', e.target.value)} aria-label="Asignar operario"><option value="">Dar a operario…</option>{S.operarios.filter(o => o.activo).map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select>
+      <button className="btn sm" title="Mirar el calendario de los operarios (días y horas libres) antes de asignar" onClick={() => ui.modal({ k: 'calop' })}>📅 Calendario</button>
       <select value="" onChange={e => enBloque('operacion', e.target.value)} aria-label="Operación"><option value="">Operación…</option>{S.operaciones.map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select>
       <select value="" onChange={e => enBloque('prioridad', e.target.value)} aria-label="Prioridad"><option value="">Prioridad…</option><option>alta</option><option>media</option><option>baja</option></select>
       <select value="" onChange={e => enBloque('turno', e.target.value)} aria-label="Turno"><option value="">Turno…</option><option value="normal">Normal</option><option value="extra">Extra</option><option value="ambos">Normal + extra</option></select>
@@ -1728,7 +1729,7 @@ function Proyectos({ pv = false, tl = false }) {
 function TaskEditor({ id, draft, onClose }) {
   const { S, V, up, ui } = useApp();
   const orig = id ? S.tareas.find(t => t.id === id) : draft;
-  const [hhTocado, setHhTocado] = useState(!!id); const [t, setT] = useState(orig); const [procs, setProcs] = useState([]); /* pieza nueva (29/11): otros procesos que se suman como partes al guardar */ const [predOpen, setPredOpen] = useState(false); const [pq, setPq] = useState('');
+  const [hhTocado, setHhTocado] = useState(!!id); const [t, setT] = useState(orig); const [procs, setProcs] = useState([]); /* pieza nueva (29/11): otros procesos que se suman como partes al guardar */ const [predOpen, setPredOpen] = useState(false); const [pq, setPq] = useState(''); const [calOp, setCalOp] = useState(false);
   if (!orig || !t) return null;
   const isNew = !id, parent = !!id && !!V.D[id] && V.D[id].parent, root = !t.parentId;
   const set = (k, v) => setT(p => ({ ...p, [k]: v })); const pvT = t.tipo === 'proy' && !!(S.proyectos.find(x => x.id === t.proyId) || {}).pv;
@@ -1815,7 +1816,7 @@ function TaskEditor({ id, draft, onClose }) {
                 <b>{r.nombre}</b><span className={'tag' + (r.nivel === 1 ? ' ok' : '')}>{r.nivel === 1 ? 'principal' : 'secundaria'}</span>
                 <span className="mut">entra {fDT(r.ini)}{r.fin ? ` · termina ${fDT(r.fin)}` : ''}</span>
                 <button type="button" className="btn sm" onClick={() => setT(p => ({ ...p, ops: [r.op], inicio: r.ini }))}>{t.ops.length === 1 && t.ops[0] === r.op ? 'Elegido' : 'Dársela'}</button></div>)}</div>}</div>}
-        <div className="g2 fld"><span>Operarios</span><div className="togs">{S.operarios.filter(o => o.activo || t.ops.includes(o.id)).map(o => <button key={o.id} type="button" className={'togb' + (t.ops.includes(o.id) ? ' on' : '')} onClick={() => togOp(o.id)}>{o.nombre}</button>)}</div></div>
+        <div className="g2 fld"><span>Operarios</span><div className="togs">{S.operarios.filter(o => o.activo || t.ops.includes(o.id)).map(o => <button key={o.id} type="button" className={'togb' + (t.ops.includes(o.id) ? ' on' : '')} onClick={() => togOp(o.id)}>{o.nombre}</button>)}<button type="button" className="btn sm" title="Mirar el calendario de los operarios: días y horas libres. Al tocar un día, lo usa como inicio" onClick={() => setCalOp(true)}>📅 Ver calendario</button></div></div>
         <div className="g2 fila-ini"><label>{t.estado === 'terminada' ? 'Inicio (real)' : 'Inicio'}<span className="incalc ini-bts"><input id="te-ini" type="datetime-local" value={t.inicio || ''} onChange={e => set('inicio', e.target.value || null)} /><button type="button" className="btn sm" title="Poner la fecha y hora actual" onClick={() => set('inicio', E.nowDT())}>Ahora</button>{!parent && t.ops.length > 0 && <button type="button" className="btn sm" title="Pegarla detrás de la última tarea del operario: la que está en proceso o pendiente, o si no tiene ninguna, el fin de la última finalizada" onClick={() => { const pg = E.pegadoA(S, t.ops, t.turno, t.id); if (pg) set('inicio', pg.ini); }}>Pegar a la anterior</button>}</span>
           {!parent && t.estado !== 'terminada' && t.ops.length > 0 && (() => {
             if (!t.inicio) { const pg = E.pegadoA(S, t.ops, t.turno, t.id, t); return <small className="hint">Sin inicio: va a empezar {pg.tras ? <>pegada a «{pg.tras.nombre}», </> : 'cuando se libere, '}en {fDT(pg.ini)}.</small>; }
@@ -1877,6 +1878,7 @@ function TaskEditor({ id, draft, onClose }) {
                 {scope.filter(x => !(t.preds || []).includes(x.id) && (!pq.trim() || etiqueta(V, x).toLowerCase().includes(pq.trim().toLowerCase()))).length === 0 && <small className="mut">Ninguna pieza coincide con "{pq}".</small>}</div></>}
           </div>}</div></>}
     </div>
+    {calOp && <CalOpDlg opIni={t.ops[0]} asignados={t.ops} onElegir={(ini, op, solo) => setT(p => ({ ...p, ops: solo ? [op] : p.ops.includes(op) ? p.ops : [...p.ops, op], inicio: ini }))} onClose={() => setCalOp(false)} />}
   </Modal>;
 }
 
@@ -2262,15 +2264,16 @@ function diaOp(S, CD, op, d, hoy, PD = {}) {
   return { d, dp, c, p, fut, sin, exc, aus, fer, finde, motivo, alerta };
 }
 // Con S/V/opFija/mesIni (27/11) se usa dentro del diálogo Planificar: muestra el estado planificado de un operario, sin la barra de operarios
-function CalOperarios({ cab, S: S0, V: V0, opFija, mesIni, compacto }) {
+function CalOperarios({ cab, S: S0, V: V0, opFija, mesIni, compacto, opIni, onElegir, soloCal, asignados }) {   // opIni / onElegir / soloCal (2/12): calendario al asignar un operario (días y horas libres; tocar un día lo usa como inicio)
   const ctx = useApp(); const S = S0 || ctx.S, V = V0 || ctx.V, { ui, pm } = ctx; const hoy = E.today();
   const ops = S.operarios.filter(o => o.activo !== false);
-  const [oid, setOid] = useState(() => { try { return localStorage.getItem(KEY + '-calop') || ''; } catch (e) { return ''; } });
+  const [oid, setOid] = useState(() => { if (opIni) return opIni; try { return localStorage.getItem(KEY + '-calop') || ''; } catch (e) { return ''; } });
   const [mes, setMes] = useState((mesIni || hoy).slice(0, 7)); const [sel, setSel] = useState(null);
+  const btnRef = useRef(null); useEffect(() => { if (sel && onElegir && btnRef.current) btnRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [sel]);
   const CD = useMemo(() => E.cargaDiaria(S, V, true), [S, V]);
   const PD = useMemo(() => E.planDiaria(S, V), [S, V]);
   const o = opFija ? ops.find(x => x.id === opFija) : (ops.find(x => x.id === oid) || ops[0]);
-  const elegir = id => { setOid(id); setSel(null); try { localStorage.setItem(KEY + '-calop', id); } catch (e) { } };
+  const elegir = id => { setOid(id); setSel(null); if (onElegir) return; try { localStorage.setItem(KEY + '-calop', id); } catch (e) { } };
   const antes = k => { const [y, m] = k.split('-').map(Number); return m === 1 ? `${y - 1}-12` : `${y}-${E.pad(m - 1)}`; };
   const irMes = k => { setMes(k); setSel(null); };
   const d1 = mes + '-01', dUlt = E.addDays(E.mesSig(mes) + '-01', -1);
@@ -2296,29 +2299,46 @@ function CalOperarios({ cab, S: S0, V: V0, opFija, mesIni, compacto }) {
       {!vac && <span className="oc-l">{TIPOS.map(k => x.c[k] > 0.05 && <span key={k}><i style={{ background: COL_EST[k] }} />{ABR_EST[k]} <b>{fN(x.c[k])}</b></span>)}
         {TIPOS.map(k => x.p[k] > 0.05 && <span key={'p' + k} className="pl"><i className="oc-pl" style={{ '--c': COL_EST[k] }} />{ABR_EST[k]} plan. <b>{fN(x.p[k])}</b></span>)}
         {x.sin > 0.05 && <span className="sin"><i />Sin asig. <b>{fN(x.sin)}</b></span>}</span>}
+      {onElegir && !vac && !x.aus && x.dp > 0 && x.d >= hoy && (() => { const lib = Math.max(0, x.dp - x.c.total - x.p.total); return <span className="oc-l"><span style={{ color: lib > 0.05 ? 'var(--ok)' : 'var(--bad)' }}>{lib > 0.05 ? 'Libre' : 'Completo'} {lib > 0.05 && <b>{fN(lib)} h</b>}</span></span>; })()}
       {x.exc > 0.05 && <small className="oc-exc">+{fN(x.exc)} h de más</small>}
     </button>; };
   return <div className="view oc-view">{cab}{!compacto && tira}
     <section><div className="sec-h"><div className="row"><Av o={o} i={S.operarios.indexOf(o)} /><h2>{o.nombre}</h2></div>
       <div className="row"><button className="btn sm" onClick={() => irMes(antes(mes))} aria-label="Mes anterior">‹</button><input type="month" value={mes} onChange={e => e.target.value && irMes(e.target.value)} aria-label="Mes" /><button className="btn sm" onClick={() => irMes(E.mesSig(mes))} aria-label="Mes siguiente">›</button>{mes !== hoy.slice(0, 7) && <button className="btn sm" onClick={() => irMes(hoy.slice(0, 7))}>Este mes</button>}
-        {pm.admin && <button className="btn pri-b" onClick={nuevaAsig} title="Asignar horas a mano a un destino (viajes, vacaciones, datos sin cargar)">+ Carga global</button>}</div></div>
+        {pm.admin && !soloCal && <button className="btn pri-b" onClick={nuevaAsig} title="Asignar horas a mano a un destino (viajes, vacaciones, datos sin cargar)">+ Carga global</button>}</div></div>
+      {!soloCal && <>
       <div className="kpis oc-kpis">
         <div className="kpi"><span>Disponible</span><b>{fN(tot.disp)} h</b><em>{fN(tot.dispH)} h hasta hoy</em></div>
         {TIPOS.map(k => <div key={k} className="kpi"><span><i className="est-dot" style={{ background: COL_EST[k] }} />{NOM_EST[k]}</span><b>{fN(tot[k])} h</b><em>{pcE(tot.dispH > 0 ? tot[k] / tot.dispH * 100 : null)} de lo disponible</em></div>)}
         {tot.plan > 0.05 && <div className="kpi"><span><i className="est-dot oc-pl" style={{ '--c': 'var(--accent)' }} />Planificado</span><b>{fN(tot.plan)} h</b><em>piezas sin finalizar · {pcE(tot.disp > 0 ? tot.plan / tot.disp * 100 : null)} del mes</em></div>}
         <div className={'kpi' + (tot.sin > 0.05 ? ' warn' : '')}><span><i className="est-dot oc-sin" />Sin asignar</span><b>{fN(tot.sin)} h</b><em>hasta hoy{tot.exc > 0.05 ? ` · ${fN(tot.exc)} h cargadas de más` : ''}</em></div>
       </div>
+      </>}
       <p className="mut oc-ley"><span className="oc-k over" /> cargó más de lo disponible · <span className="oc-k falta" /> quedó un cuarto o más sin asignar · <span className="oc-k glob" /> incluye carga global · <i className="oc-k oc-pl" style={{ '--c': 'var(--accent)' }} /> planificado (sin finalizar) · {tot.rev ? <b className="c-bad">{tot.rev} {tot.rev === 1 ? 'día para revisar' : 'días para revisar'}</b> : <b className="c-ok">ningún día para revisar</b>}</p>
       <div className="oc-cal">{['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'].map(n => <span key={n} className="oc-dh">{n}</span>)}
         {Array.from({ length: lun }, (_, i) => <span key={'v' + i} className="oc-pad" />)}{dias.map(celda)}</div>
+      {xs && onElegir && <div ref={btnRef}>{xs.dp > 0 && !xs.aus
+        ? <div className="row">{!asignados || !asignados.length || asignados.includes(o.id)
+          ? <button className="btn pri-b" onClick={() => onElegir(xs.d, o.id, false)}>{o.nombre} empieza el {E.fDia(xs.d)}</button>
+          : <><button className="btn pri-b" onClick={() => onElegir(xs.d, o.id, true)}>Dársela solo a {o.nombre} · empieza el {E.fDia(xs.d)}</button><button className="btn" onClick={() => onElegir(xs.d, o.id, false)}>Sumar a {o.nombre} · empieza el {E.fDia(xs.d)}</button></>}<small className="mut">Se carga como Inicio de la tarea; después lo podés ajustar.</small></div>
+        : <p className="mut">{o.nombre} no trabaja ese día{xs.aus ? ` (${xs.aus.motivo})` : ''}.</p>}</div>}
       {xs && <DiaOpDet x={xs} o={o} cerrar={() => setSel(null)} />}
-      <p className="mut">Las horas de una pieza se reparten en partes iguales entre los días hábiles que duró y entre sus operarios: en piezas de varios días el reparto diario es aproximado (el total de la pieza es exacto). Una pieza sin finalizar cuenta con sus horas planificadas en los días que ocupa en la Semana de Producción (rayado, «plan.»); al finalizarla pasa a contar con sus HH reales. No entran las tercerizadas ni las finalizadas sin día puntual.</p>
+      {!soloCal && <p className="mut">Las horas de una pieza se reparten en partes iguales entre los días hábiles que duró y entre sus operarios: en piezas de varios días el reparto diario es aproximado (el total de la pieza es exacto). Una pieza sin finalizar cuenta con sus horas planificadas en los días que ocupa en la Semana de Producción (rayado, «plan.»); al finalizarla pasa a contar con sus HH reales. No entran las tercerizadas ni las finalizadas sin día puntual.</p>}
     </section>
-    <section><div className="sec-h"><h3>Cargas globales de {o.nombre} en el mes <span className="cnt">{asigs.length}</span></h3></div>
+    {!soloCal && <section><div className="sec-h"><h3>Cargas globales de {o.nombre} en el mes <span className="cnt">{asigs.length}</span></h3></div>
       {asigs.length === 0 ? <p className="mut">No hay cargas globales en este mes. Se usan cuando no se cargaron las tareas puntuales (viajes, vacaciones): elegís operario, fechas, destino y horas.</p>
         : <div className="al-l">{asigs.map(a => <div key={a.id} className="al-r"><div className="al-b"><b><i className="est-dot" style={{ background: COL_EST[E.destinoTipo(S, a.destino)] }} />{E.destinoNom(S, a.destino)} · {fN(Number(a.horas) || 0)} h</b><span className="mut">{fD(a.desde)} → {fD(a.hasta || a.desde)}{a.nota ? ' · ' + a.nota : ''}</span></div>
-          {pm.admin && <div className="al-a"><button className="btn sm" onClick={() => ui.modal({ k: 'asig', id: a.id })}>Editar</button></div>}</div>)}</div>}
-    </section></div>;
+          {pm.admin && <div className="al-a"><button className="btn sm" onClick={() => ui.modal({ k: 'asig', id: a.id })}>Editar</button></div>}</div>)}</div>}</section>}
+    </div>;
+}
+// Calendario del operario al asignarlo (2/12): días y horas libres sin salir del editor. onElegir(día, operario) es opcional (solo en el editor de tarea)
+function CalOpDlg({ opIni, asignados, onElegir, onClose }) {
+  const { S } = useApp();
+  const elegir = onElegir && ((d, op, solo) => { const sc = E.schedAt(S, d), h = E.pad(Math.floor(sc.in / 60)) + ':' + E.pad(sc.in % 60), ahora = E.nowDT(); onElegir(d === ahora.slice(0, 10) && ahora.slice(11, 16) > h ? ahora : d + 'T' + h, op, solo); onClose(); });
+  return <Modal title="Calendario de operarios" onClose={onClose} wide arriba>
+    <CalOperarios cab={null} opIni={opIni} asignados={asignados} onElegir={elegir} soloCal />
+    {!onElegir && <p className="mut">Solo para mirar. Tocá un día para ver sus horas.</p>}
+  </Modal>;
 }
 // Detalle de un día: qué suma esas horas
 function DiaOpDet({ x, o, cerrar }) {
@@ -3820,6 +3840,7 @@ export function App({ db, ses, S0 }) {
       {modal && modal.k === 'lote' && <LoteEditor ids={modal.ids} titulo={modal.titulo} onClose={close} />}
       {modal && modal.k === 'imp' && <Importer mode={modal.mode} proyId={modal.proyId} onClose={close} />}
       {modal && modal.k === 'asig' && <AsigDlg {...modal} onClose={close} />}
+      {modal && modal.k === 'calop' && <CalOpDlg onClose={close} />}
       {modal && modal.k === 'salida' && <SalidaDlg key={modal.id || 'nueva'} {...modal} onClose={close} />}
       {modal && modal.k === 'retiro' && <RetiroDlg opId={modal.opId} onClose={close} />}
       {modal && modal.k === 'material' && <MaterialDlg onClose={close} />}
