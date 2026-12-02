@@ -1624,3 +1624,7 @@ button.pproc-at:hover, button.pproc-at[aria-pressed="true"] { background: color-
   .modal.full { height: auto; max-height: none; } .modal.full .modal-b { overflow: visible; }
   .plan3 { grid-template-columns: 1fr; height: auto; } .plan3-c { overflow: visible; } .plan3-c + .plan3-c { border-left: 0; padding-left: 0; border-top: 1px solid var(--line); padding-top: 12px; }
 }
+
+/* Tramos de una pieza partida (2/12): tabla compacta dentro del cuadro de edición */
+.tramos .tt th, .tramos .tt td { padding: 5px 6px; font-size: 12px; }
+.tramos .tt .ci { width: 58px; }

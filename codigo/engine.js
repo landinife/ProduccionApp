@@ -473,11 +473,12 @@ export function llevado(S, t, hasta) {
 // Parte una tarea en dos: lo hecho hasta ahora (terminado, con su tiempo real) y el resto, que vuelve a la cola.
 // La primera vez la tarea original pasa a ser el "resumen" de sus partes; las siguientes suman una parte más.
 // corte: fecha y hora en que se cierra lo hecho (por ejemplo, el cierre de ayer si el operario faltó hoy). Sin corte, es ahora.
-export function partir(S, id, { ops, correr, turno, desde, corte } = {}) {
+export function partir(S, id, { ops, correr, turno, desde, corte, fab } = {}) {
   const t = S.tareas.find(x => x.id === id); if (!t || !isLeaf(S, id)) return S;
   const ahora = nowDT(), now = corte && corte < ahora ? corte : ahora, H = Number(t.hh) || 0, av = Number(t.avance) || 0;
   let L = r2(llevado(S, t, now));
-  if (corte && L < 0.05 && !t.crono && t.estado === 'en proceso' && t.inicio && t.inicio < now)   // en proceso sin cronómetro: lo hecho sale del calendario
+  const ultRet = (t.frenoHist || []).length ? t.frenoHist[t.frenoHist.length - 1].retomada : null;   // última retomada (si la tarea estuvo frenada)
+  if (corte && L < 0.05 && !t.crono && t.inicio && t.inicio < now && (t.estado === 'en proceso' || (esPend(t) && ultRet && ultRet < now)))   // en proceso, o retomada, sin cronómetro: lo hecho sale del calendario
     L = r2(Math.min(H, workBetween(S, t.inicio, now, t.turno, t.ops) * Math.max(1, t.ops.length)));
   const tu = turno || t.turno, ini0 = desde || ahora;
   if (!hojaReal(S, id)) return { ...S, tareas: S.tareas.map(x => x.id === id ? { ...x, ops: ops || x.ops, turno: tu, estado: 'en proceso', pausada: !correr, hhReal: L, crono: { acum: L, desde: correr ? ahora : null }, ...(tu !== t.turno ? { inicio: normStart(S, ini0, tu, ops || x.ops) } : {}) } : x) };   // pieza padre con trabajo propio: se pausa sin partirse
@@ -486,13 +487,49 @@ export function partir(S, id, { ops, correr, turno, desde, corte } = {}) {
   const par = t.parentId && S.tareas.find(x => x.id === t.parentId), cont = par && par.partes;
   const base = cont ? par.nombre : t.nombre, k = cont ? S.tareas.filter(x => x.parentId === par.id).length : 1;
   const nOps = ops || t.ops, rid = uid();
-  const hechaP = { hh: hecho, estado: 'terminada', avance: 100, hhReal: L, finReal: now, crono: { acum: L, desde: null }, pausada: false, empuje: null, parte: true };
+  const hechaP = { hh: hecho, estado: 'terminada', avance: 100, hhReal: L, finReal: now, crono: { acum: L, desde: null }, pausada: false, empuje: null, parte: true, ...(Number(fab) > 0 ? { cantFab: Math.floor(Number(fab)) } : {}) };   // fab: unidades que se fabricaron en este tramo
   const restoT = { ...t, id: rid, parentId: cont ? par.id : t.id, nombre: `${base} (parte ${k + 1})`, hh: resto, estado: correr ? 'en proceso' : 'pendiente', pausada: !correr, crono: correr ? { acum: 0, desde: ahora } : null, avance: 0, hhReal: 0, finReal: null, ops: nOps, turno: tu, inicio: nOps.length ? normStart(S, ini0, tu, nOps) : null, preds: [], empuje: null, parte: true, partes: false, frenada: null, frenoHist: null };
   let tareas;
   if (cont) tareas = S.tareas.map(x => x.id === id ? { ...x, ...hechaP } : x).concat(restoT);
   else tareas = S.tareas.map(x => x.id === id ? { ...x, partes: true, crono: null, pausada: false } : x).concat({ ...t, id: uid(), parentId: t.id, nombre: `${t.nombre} (parte 1)`, preds: [], partes: false, ...hechaP }, restoT);
-  const S2 = { ...S, tareas };
+  const S2 = recalcRestan({ ...S, tareas }, cont ? par.id : t.id);
   return restoT.inicio ? reflow(S2, rid) : S2;
+}
+// Unidades fabricadas por tramo (2/12): cada tramo cerrado puede guardar cuántas unidades se hicieron (cantFab). Con eso:
+// - lo que resta (Restan) de los tramos abiertos de un repuesto = cantidad de la pieza − unidades de los tramos cerrados;
+// - el promedio por pieza de cada tramo = sus HH reales ÷ sus unidades.
+export function recalcRestan(S, padreId) {
+  const p = S.tareas.find(x => x.id === padreId); if (!p || !p.partes || p.tipo !== 'rep') return S;
+  const hs = S.tareas.filter(x => x.parentId === p.id && x.parte && !x.corte && !x.proceso);
+  const hechas = hs.filter(x => x.estado === 'terminada').reduce((a, x) => a + (Number(x.cantFab) > 0 ? Number(x.cantFab) : 0), 0);
+  if (hechas <= 0) return S;
+  const c = Number(p.cant) || 0, r = Math.max(0, c - hechas);
+  return { ...S, tareas: S.tareas.map(x => hs.some(h => h.id === x.id) && x.estado !== 'terminada' ? { ...x, cant: c, restan: r < c ? r : null } : x) };
+}
+// Corrige las unidades fabricadas de un tramo ya cerrado (n vacío o 0 = se desconoce)
+export function ponerCantFab(S, id, n) {
+  const t = S.tareas.find(x => x.id === id); if (!t || !t.parte) return S;
+  const q = Math.floor(Number(n)); const S1 = { ...S, tareas: S.tareas.map(x => x.id === id ? { ...x, cantFab: q > 0 ? q : null } : x) };
+  const p = t.parentId && S.tareas.find(x => x.id === t.parentId);
+  if (!p || !p.partes || p.tipo !== 'rep') return S1;
+  const hs = S1.tareas.filter(x => x.parentId === p.id && x.parte && !x.corte && !x.proceso && x.estado !== 'terminada');   // sin unidades en ningún tramo: los abiertos vuelven a "toda la cantidad"
+  const hay = S1.tareas.some(x => x.parentId === p.id && x.parte && !x.corte && !x.proceso && x.estado === 'terminada' && Number(x.cantFab) > 0);
+  return hay ? recalcRestan(S1, p.id) : { ...S1, tareas: S1.tareas.map(x => hs.some(h => h.id === x.id) ? { ...x, restan: null } : x) };
+}
+// Tramos de una pieza partida, en orden, con sus horas, unidades y promedio por pieza (para mostrarlos al abrir la pieza)
+export function tramosDe(S, padre) {
+  if (!padre || !padre.partes) return null;
+  const hs = S.tareas.filter(x => x.parentId === padre.id && x.parte && !x.corte && !x.proceso);
+  if (!hs.length) return null;
+  const tr = hs.map((x, i) => {
+    const cerrado = x.estado === 'terminada', fa = x.frenada || null, hist = x.frenoHist || [], u = Number(x.cantFab) > 0 ? Number(x.cantFab) : 0, h = cerrado ? Number(x.hhReal) || 0 : llevado(S, x);
+    const pausa = fa || hist[hist.length - 1] || null;   // la pausa que hubo antes de este tramo
+    return { id: x.id, n: i + 1, nombre: x.nombre, estado: x.estado, cerrado, ops: x.ops || [], ini: x.inicio || null, fin: cerrado ? x.finReal || null : null, hh: r2(Number(x.hh) || 0), hhReal: r2(h), unidades: u,
+      porPieza: cerrado && u > 0 && h > 0 ? Math.round(h / u * 1e4) / 1e4 : null, frenada: !!fa && x.estado !== 'terminada', motivo: pausa ? pausa.motivo : '', nota: pausa ? pausa.nota || '' : '', desdePausa: pausa ? pausa.desde || '' : '' };
+  });
+  const cer = tr.filter(x => x.cerrado), conU = cer.filter(x => x.unidades > 0 && x.hhReal > 0);
+  const uTot = conU.reduce((a, x) => a + x.unidades, 0), hU = conU.reduce((a, x) => a + x.hhReal, 0);
+  return { tramos: tr, hhReal: r2(cer.reduce((a, x) => a + x.hhReal, 0)), hhFalta: r2(tr.filter(x => !x.cerrado).reduce((a, x) => a + x.hh, 0)), unidades: cer.reduce((a, x) => a + x.unidades, 0), porPieza: uTot > 0 ? Math.round(hU / uTot * 1e4) / 1e4 : null, cant: Number(padre.cant) || 0 };
 }
 export const pausar = (S, id) => partir(S, id);
 // Tareas que están corriendo ahora y comparten algún operario con "ops" (para avisar antes de pisarlas)
@@ -589,14 +626,14 @@ export function volverAPlanta(S, id) {
 export const esProximo = t => !!t && (t.estado === 'proximo' || (!!t.proximo && t.estado === 'pendiente'));
 export function setProximo(S, id, on) { return { ...S, tareas: S.tareas.map(x => x.id === id && esPend(x) ? { ...x, estado: on ? 'proximo' : 'pendiente', proximo: on ? (x.proximo || nowDT()) : null } : x) }; }
 export const proximas = (S, filtro) => S.tareas.filter(t => esProximo(t) && (!filtro || filtro(t))).sort((a, b) => a.proximo < b.proximo ? -1 : a.proximo > b.proximo ? 1 : 0);
-const soltarFreno = (x, now) => x.frenada ? { ...x, frenada: null, frenoHist: [...(x.frenoHist || []), { ...x.frenada, retomada: now }] } : x;
+const soltarFreno = (x, now) => x.frenada ? (x.frenada.desde && now < x.frenada.desde ? { ...x, frenada: null } : { ...x, frenada: null, frenoHist: [...(x.frenoHist || []), { ...x.frenada, retomada: now }] }) : x;   // retomada anterior a la frenada (corrección): no suma una frenada al historial
 // Lo hecho queda cerrado como una parte (si había algo hecho) y lo que falta queda como una tarea nueva, frenada.
 // Sin fecha no ocupa el calendario; con fecha queda en el primer hueco desde ese día.
 // Lo que venía pegado detrás en el operario se adelanta (si está activado "adelantar las que vienen detrás").
 // desde: fecha y hora en que se frenó (puede ser anterior a ahora: lo hecho se cierra ahí y lo de después no cuenta)
-export function frenar(S, id, { motivo, nota, hasta, desde, horaHasta } = {}) {
+export function frenar(S, id, { motivo, nota, hasta, desde, horaHasta, fab } = {}) {
   const t0 = S.tareas.find(x => x.id === id); if (!t0 || t0.estado === 'terminada' || !isLeaf(S, id)) return { S, id, n: 0 };
-  const now = nowDT(), corte = desde && desde < now ? desde : now; let S1 = partir(S, id, { corte });
+  const now = nowDT(), corte = desde && desde < now ? desde : now; let S1 = partir(S, id, { corte, fab });
   const nueva = S1.tareas.find(x => !S.tareas.some(y => y.id === x.id) && x.estado !== 'terminada'), rid = nueva ? nueva.id : id;
   const r = S1.tareas.find(x => x.id === rid), ini0 = r.inicio, finPlan = ini0 && r.ops.length ? finOf(S1, r) : null;
   const fr = { motivo: motivo || 'Otro', nota: (nota || '').trim(), desde: corte, hasta: hasta || null, ...(hasta && horaHasta ? { hastaHora: horaHasta } : {}) };

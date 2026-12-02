@@ -310,6 +310,7 @@ function FrenarDlg({ id, pausa, onClose }) {
   const [horaH, setHoraH] = useState('');   // hora desde la que se retoma (vacía = al empezar la jornada)
   const [ultDia, setUltDia] = useState(() => E.today());   // último día trabajado: hoy = se frena ahora; antes = a la hora elegida de ese día
   const [hora, setHora] = useState(() => E.nowDT().slice(11, 16));   // hora en que se cierra lo hecho
+  const [fab, setFab] = useState('');   // unidades que se fabricaron en este tramo (opcional)
   if (!t) return null;
   const ahoraDT = E.nowDT(), hoyD = E.today(), ini0 = (t.crono && t.crono.desde) || t.inicio || '';   // inicio registrado en la app (la app lo puede haber movido: no limita la fecha)
   const finJ = ultDia < hoyD ? E.finJornada(S, t, ultDia) : null;   // fin de la jornada de ese día (null si no se trabaja)
@@ -321,10 +322,11 @@ function FrenarDlg({ id, pausa, onClose }) {
     if (ultDia < hoyD && !finJ) { ui.toast(`El ${fDia(ultDia)} no es día de trabajo: elegí el último día que se trabajó`); return false; }
     if (!cuando) { ui.toast('Elegí la hora'); return false; }
     if (cuando > ahoraDT) { ui.toast('La hora no puede ser posterior a ahora'); return false; }
+    if (Number(fab) < 0 || Number(fab) > E.restanDe(t)) { ui.toast(`Las unidades fabricadas no pueden ser más que las que restan (${E.restanDe(t)})`); return false; }
     return true; };
-  const cola = () => { if (!valida()) return; up(s => E.partir(s, id, { corte: cuando })); ui.toast(`En pausa desde ${fDT(cuando)}: lo que falta sigue en la cola`); onClose(); };
+  const cola = () => { if (!valida()) return; up(s => E.partir(s, id, { corte: cuando, fab: Number(fab) || 0 })); ui.toast(`En pausa desde ${fDT(cuando)}: lo que falta sigue en la cola`); onClose(); };
   const ok = () => { if (!motivo) { ui.toast('Elegí el motivo'); return; } if (!valida()) return; const h = modo === 'fecha' ? hasta : null; let n = 0;
-    up(s => { const r = E.frenar(s, id, { motivo, nota, hasta: h, desde: cuando, horaHasta: h ? horaH : '' }); n = r.n; return r.S; });
+    up(s => { const r = E.frenar(s, id, { motivo, nota, hasta: h, desde: cuando, horaHasta: h ? horaH : '', fab: Number(fab) || 0 }); n = r.n; return r.S; });
     ui.toast((h ? `Frenada hasta el ${fD(h)}${horaH ? ' ' + horaH : ''}` : 'Frenada sin fecha: no ocupa el calendario') + (n ? `. ${n === 1 ? 'La tarea que venía detrás se adelantó' : n + ' tareas que venían detrás se adelantaron'}.` : '.')); onClose(); };
   return createPortal(<Modal title={(pausa ? 'Pausar · ' : 'Frenar · ') + t.nombre} onClose={onClose} foot={modo ? <><span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn warn-b" onClick={ok}>Frenar</button></> : null}>
     <div className="fld"><span>Último día y hora trabajados</span><div className="row">
@@ -334,6 +336,9 @@ function FrenarDlg({ id, pausa, onClose }) {
       <button type="button" className={'btn sm' + (ultDia === diaAnt() ? ' pri-b' : '')} onClick={() => elegirDia(diaAnt())}>{fDia(diaAnt())}</button></div>
       {cuando && <small className={'hint' + (ultDia < hoyD && !finJ ? ' bad' : '')}>{ultDia < hoyD && !finJ ? 'Ese día no se trabaja: elegí otro.' : `Lo hecho se cierra el ${fDT(cuando)}.${ultDia < hoyD ? ' Los días siguientes no cuentan como trabajados.' : ''}`}</small>}
       {cuando && ini0 && ini0 > cuando && <small className="hint">En la app esta tarea figura desde el {fDT(ini0)}: lo trabajado antes no quedó registrado acá, y lo registrado desde esa fecha no se cuenta. Si una parte anterior ya cerró incluyendo el día de la ausencia, corregí sus horas reales en el editor de esa parte.</small>}</div>
+    {Number(t.cant) > 1 && <label className="fld">Unidades fabricadas en este tramo <small className="mut">(opcional)</small>
+      <input type="number" min="0" max={E.restanDe(t)} step="1" value={fab} placeholder={`de ${E.restanDe(t)} que restan`} onChange={e => setFab(e.target.value)} />
+      <small className="hint">{Number(fab) > 0 ? (t.tipo === 'rep' ? `Restan quedaría en ${Math.max(0, E.restanDe(t) - Math.floor(Number(fab)))} de ${t.cant}. ` : '') + 'Con esto se calcula el promedio por pieza de este tramo.' : 'Si se hizo una parte de las piezas, ponelas acá: así Restan y el promedio por pieza quedan bien. Podés cargarlas o corregirlas después, en la lista de tramos de la pieza.'}</small></label>}
     <div className="fld"><span>¿Cómo sigue?</span><div className="frmodos">
       {pausa && <button type="button" className="frmodo" onClick={cola}><b>Sigue en la cola</b><small>Pausa corta: lo que falta queda a continuación, como siempre</small></button>}
       <button type="button" className={'frmodo' + (modo === 'fecha' ? ' on' : '')} onClick={() => setModo('fecha')}><b>Frenada hasta una fecha</b><small>Lo que falta se programa desde ese día</small></button>
@@ -349,6 +354,25 @@ function FrenarDlg({ id, pausa, onClose }) {
 function ProcHH({ S, t, grande }) {
   const pr = E.procesosDe(S, t); if (!pr || pr.procesos.length < 2) return null;
   return <span className={'phs' + (grande ? ' phs-g' : '')}>{pr.procesos.map(x => <span key={x.k} className={'ph' + (x.abiertas ? '' : ' ok')} title={`${x.nombre}: ${fN(x.hh)} HH planificadas${x.hhReal > 0 ? ` · ${fN(x.hhReal)} HH reales` : ''}${x.abiertas ? '' : ' · terminado'}`}><i>{x.nombre}</i><b>{fN(x.hh)}</b></span>)}</span>;
+}
+// Tramos de una pieza partida (2/12): al abrir la pieza, cada tramo con su operario, fechas, horas reales, unidades fabricadas y promedio por pieza.
+function TramosPadre({ t }) {
+  const { S, up } = useApp(); const tr = E.tramosDe(S, t); if (!tr) return null;
+  const fc = dt => dt ? `${fD(dt.slice(0, 10))} ${dt.slice(11, 16)}` : '—';   // fecha y hora cortas: 01/12 08:52
+  const fpp = h => h < 1 ? `${fN(h * 60)} min` : fHM(h);   // promedio por pieza: en minutos si es menos de una hora (ej. 1,5 min)
+  const pausaTxt = x => x.motivo ? `tras ${x.motivo.toLowerCase()}${x.desdePausa ? ' (' + fD(x.desdePausa.slice(0, 10)) + ')' : ''}` : x.n > 1 ? 'tras una pausa corta' : '';
+  return <div className="g2 fld tramos"><span>Tramos de esta pieza ({tr.tramos.length})</span>
+    <div className="scroll"><table className="tt"><thead><tr><th>#</th><th>Estado</th><th>Quién</th><th>Desde → hasta</th><th className="num">HH reales</th><th className="num">Unid.</th><th className="num">Por pieza</th></tr></thead>
+      <tbody>{tr.tramos.map(x => <tr key={x.id} className={x.cerrado ? 'done' : ''}>
+        <td>{x.n}</td>
+        <td>{x.frenada ? <span className="tag warn">⏸ Frenada</span> : x.cerrado ? <span className="tag ok">Finalizado</span> : <span className="tag">{x.estado === 'en proceso' ? 'En proceso' : 'Pendiente'}</span>}{pausaTxt(x) && <small className="mut" title={x.nota || undefined} style={{ display: 'block', whiteSpace: 'normal', maxWidth: 120 }}>{pausaTxt(x)}</small>}</td>
+        <td>{x.ops.map(o => opName(S, o)).join(', ') || '—'}</td>
+        <td>{x.ini ? fc(x.ini) : '—'} → {x.cerrado ? fc(x.fin) : x.frenada ? 'frenada' : '…'}</td>
+        <td className="num">{x.cerrado ? fHM(x.hhReal) : <span className="mut">faltan {fHM(x.hh)}</span>}</td>
+        <td className="num">{x.cerrado ? <EdIn className="num" type="number" min="0" style={{ width: 64 }} value={x.unidades || ''} onCommit={v => up(s => E.ponerCantFab(s, x.id, v))} /> : <span className="mut">—</span>}</td>
+        <td className="num">{x.porPieza != null ? fpp(x.porPieza) : <span className="mut">—</span>}</td></tr>)}</tbody>
+      <tfoot><tr className="par"><td colSpan="4"><b>Total hecho</b>{tr.hhFalta > 0 && <span className="mut"> · faltan {fHM(tr.hhFalta)} en lo que sigue</span>}</td><td className="num"><b>{fHM(tr.hhReal)}</b></td><td className="num"><b>{tr.unidades || '—'}</b></td><td className="num"><b>{tr.porPieza != null ? fpp(tr.porPieza) : '—'}</b></td></tr></tfoot></table></div>
+    <small className="mut">{tr.unidades > 0 && tr.cant > 0 ? `Restan ${Math.max(0, tr.cant - tr.unidades)} de ${tr.cant}. ` : ''}Las unidades son las piezas que se fabricaron en cada tramo (se cargan al frenar o acá). «Por pieza» = HH reales ÷ unidades; Restan se calcula con ellas.</small></div>;
 }
 // Nuevo proceso (27/11): suma una parte de otra operación a la misma pieza (E.agregarProceso). Si el proceso es un corte,
 // usa E.agregarCorte (con la opción de restar esas horas de lo planificado). Cada proceso tiene su operario, sus horas y su tarifa.
@@ -400,7 +424,7 @@ function RetomarDlg({ id, onClose }) {
   const [programar, setProgramar] = useState(false);   // con hora pasada: programarla en la cola en vez de contarla como ya retomada
   if (!t) return null;
   const tog = o => setOps(p => p.includes(o) ? p.filter(x => x !== o) : [...p, o]);
-  const ahoraDT = E.nowDT(), hoyD = E.today(), minD = t.frenada && t.frenada.desde ? t.frenada.desde.slice(0, 10) : hoyD;
+  const ahoraDT = E.nowDT(), hoyD = E.today(), ultH = (t.frenoHist || []).slice(-1)[0], limDT = (ultH && ultH.desde) || (t.frenada && t.frenada.desde) || '', minD = limDT ? limDT.slice(0, 10) : hoyD;   // límite: la frenada anterior (si hubo) o la actual
   const cuandoDT = desde && hora ? desde + 'T' + hora : null;   // fecha y hora elegidas
   const retro = !!cuandoDT && cuandoDT < ahoraDT, yaRetomo = retro && !programar;   // hora pasada: ya estaba trabajando desde ahí
   const otras = ops.length ? E.enCurso(S, ops, id) : [], pisa = pisar && !yaRetomo && otras.length > 0;
@@ -408,7 +432,7 @@ function RetomarDlg({ id, onClose }) {
   const ok = () => {
     if (yaRetomo) {
       if (!ops.length) { ui.toast('Elegí quiénes la retoman'); return; }
-      if (t.frenada && t.frenada.desde && cuandoDT < t.frenada.desde) { ui.toast(`No puede ser antes de que se frenó (${fDT(t.frenada.desde)})`); return; }
+      if (limDT && cuandoDT < limDT) { ui.toast(`No puede ser antes de que se frenó (${fDT(limDT)})`); return; }
       if (E.workBetween(S, cuandoDT, ahoraDT, t.turno, ops) <= 0) { ui.toast('Entre esa hora y ahora no hay horas de trabajo (jornada, ausencia o feriado): elegí otra'); return; }
       up(s => E.iniciar(E.retomar(s, id, { ops, retomada: cuandoDT }), id, { desde: cuandoDT }));
       ui.toast(`Retomada desde ${fDT(cuandoDT)}: lleva ${fHM(E.workBetween(S, cuandoDT, ahoraDT, t.turno, ops) * Math.max(1, ops.length))} trabajadas${otras.length ? `. ${otras.length === 1 ? 'Se pausó' : 'Se pausaron'} ${cuales} a esa hora` : ''}`); onClose(); return; }
@@ -425,6 +449,7 @@ function RetomarDlg({ id, onClose }) {
     {!pisa && <>
       <label className="fld">Desde<span className="row"><input type="date" value={desde} min={minD} onChange={e => setDesde(e.target.value)} /><input type="time" value={hora} aria-label="Hora desde la que se retoma" onChange={e => setHora(e.target.value)} /></span><small className="hint">La hora es opcional: sin hora, empieza al comenzar la jornada (o ahora, si es hoy). Si es una hora que ya pasó, podés contarla como ya retomada.</small></label>
       {retro && <div className="fld"><div className="seg"><button type="button" className={yaRetomo ? 'on' : ''} onClick={() => setProgramar(false)}>Ya retomó a esa hora</button><button type="button" className={!yaRetomo ? 'on' : ''} onClick={() => setProgramar(true)}>Solo programarla (desde ahora)</button></div>
+        {yaRetomo && t.frenada && t.frenada.desde && cuandoDT < t.frenada.desde && <small className="hint">Esa hora es anterior a la frenada actual ({fDT(t.frenada.desde)}): sirve para cargar el tramo que no quedó registrado. Después de retomar, volvé a frenarla con la hora real en que se frenó.</small>}
         {yaRetomo ? <small className="hint">Queda en proceso con el cronómetro corriendo desde el {fDT(cuandoDT)}: las horas hasta ahora cuentan como trabajadas (según la jornada){otras.length ? `, y se ${otras.length === 1 ? 'pausa' : 'pausan'} ${cuales} a esa hora (${quien})` : ''}.</small>
           : <small className="hint">No se cuentan horas trabajadas: se programa desde ahora en la cola.</small>}</div>}
       {!yaRetomo && <div className="seg"><button type="button" className={!ya ? 'on' : ''} onClick={() => setYa(false)}>En el primer hueco libre</button><button type="button" className={ya ? 'on' : ''} onClick={() => setYa(true)}>Arranca ese día (corre lo que tengan)</button></div>}</>}
@@ -1773,7 +1798,7 @@ function TaskEditor({ id, draft, onClose }) {
         <label>Fecha de carga de la orden<input id="te-cre" type="date" value={t.creada || ''} max={E.today()} onChange={e => set('creada', e.target.value)} /></label></>}
       <label>Prioridad<select id="te-pri" value={t.prioridad} onChange={e => set('prioridad', e.target.value)}><option>alta</option><option>media</option><option>baja</option></select></label>
       {parent && t.agrupa && <label className="chk g2"><input type="checkbox" checked onChange={() => set('agrupa', false)} /> Es solo un grupo (destildá si este paso lleva trabajo propio)</label>}
-      {parent ? <><p className="note g2">{t.partes ? 'Esta tarea está partida en partes' : t.agrupa ? 'Es un grupo (por ejemplo Mecanizado o Soldadura)' : 'Es un ensamblaje general (primer nivel)'}: sus fechas, horas y avance salen del resumen de todo lo que tiene adentro ({fDT(V.D[id].inicio)} → {fDT(V.D[id].fin)}, {fN(V.D[id].hh)} HH, {Math.round(V.D[id].avance)}%).</p>{t.partes && <div className="g2"><ProcHH S={S} t={t} grande /></div>}</> : <>
+      {parent ? <><p className="note g2">{t.partes ? 'Esta tarea está partida en partes' : t.agrupa ? 'Es un grupo (por ejemplo Mecanizado o Soldadura)' : 'Es un ensamblaje general (primer nivel)'}: sus fechas, horas y avance salen del resumen de todo lo que tiene adentro ({fDT(V.D[id].inicio)} → {fDT(V.D[id].fin)}, {fN(V.D[id].hh)} HH, {Math.round(V.D[id].avance)}%).</p>{t.partes && <div className="g2"><ProcHH S={S} t={t} grande /></div>}{t.partes && !isNew && <TramosPadre t={t} />}</> : <>
         {!!id && (V.kids[id] || []).length > 0 && t.parentId && <label className="chk g2"><input type="checkbox" checked={!!t.agrupa} onChange={e => set('agrupa', e.target.checked)} /> Es solo un grupo (no lleva trabajo propio: suma lo que tiene adentro)</label>}
         {!!id && (V.kids[id] || []).length > 0 && <p className="note g2">Esta pieza tiene {(V.kids[id] || []).length} {(V.kids[id] || []).length === 1 ? 'hija' : 'hijas'} y lleva su propio trabajo (por ejemplo, soldarlas o armarlas): las horas, el operario y el avance son solo de este paso. Empieza cuando terminan sus hijas.{(() => { const hj = hijosDe(V, id); return <> Sus hijas suman <b>{fN(hj.hh)} HH planificadas</b> y <b>{hj.hhReal > 0 ? fN(hj.hhReal) : '0'} HH reales</b>.</>; })()}</p>}
         {t.tipo === 'proy' && !isNew && <label className="chk g2"><input type="checkbox" checked={!!t.manual} onChange={e => set('manual', e.target.checked)} /> Fecha fijada a mano 📌 (no se corre por las etapas anteriores)</label>}
