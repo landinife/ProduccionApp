@@ -354,7 +354,7 @@ function FrenarDlg({ id, pausa, onClose }) {
 }
 // Horas por proceso de una pieza hecha en partes (28/11): debajo del total, cada proceso con sus horas (solo si hay más de uno).
 function ProcHH({ S, t, grande }) {
-  const pr = E.procesosDe(S, t); if (!pr || pr.procesos.length < 2) return null;
+  const pr = E.procesosEns(S, t); if (!pr || pr.procesos.length < 2) return null;
   return <span className={'phs' + (grande ? ' phs-g' : '')}>{pr.procesos.map(x => <span key={x.k} className={'ph' + (x.abiertas ? '' : ' ok')} title={`${x.nombre}: ${fN(x.hh)} HH planificadas${x.hhReal > 0 ? ` · ${fN(x.hhReal)} HH reales` : ''}${x.abiertas ? '' : ' · terminado'}`}><i>{x.nombre}</i><b>{fN(x.hh)}</b></span>)}</span>;
 }
 // Tramos de una pieza partida (2/12): al abrir la pieza, cada tramo con su operario, fechas, horas reales, unidades fabricadas y promedio por pieza.
@@ -1018,10 +1018,11 @@ function TaskTable({ roots, tipo, vis, collapsed, toggle, orden, universo }) {
   // Flechas de la pieza original a sus partes (26/11): al partirse (pausa, frenada, cambio de turno o corte de material)
   // una línea baja desde la pieza original y una flecha llega a cada parte; la última cierra la línea.
   const conector = (t, depth, hasKids) => {
-    if (t.partes && hasKids && !col.has(t.id)) return <i className="tcon-ini" style={{ left: depth * 14 + 8 }} aria-hidden="true" />;
-    const p = t.parte && t.parentId && V.byId[t.parentId]; if (!p || !p.partes || depth < 1) return null;
-    const ps = (V.kids[p.id] || []).filter(x => x.parte), ult = ps[ps.length - 1] === t || !rows.some((x, i) => i > rows.findIndex(y => y.t.id === t.id) && x.t.parentId === p.id);
-    return <i className={'tcon' + (ult ? ' ult' : '')} style={{ left: (depth - 1) * 14 + 8, width: 22 }} aria-hidden="true"><b /></i>; };
+    const ini = t.partes && hasKids && !col.has(t.id) ? <i className="tcon-ini" style={{ left: depth * 14 + 8 }} aria-hidden="true" /> : null;
+    // 03/12: también llega la flecha a las hijas reales de un ensamblaje con procesos propios (no solo a sus partes); si la hija tiene su propio ▾, la flecha es corta
+    const p = t.parentId && V.byId[t.parentId], fl = p && p.partes && depth >= 1;
+    const ult = fl && !rows.some((x, i) => i > rows.findIndex(y => y.t.id === t.id) && x.t.parentId === p.id);
+    return <>{ini}{fl && <i className={'tcon' + (ult ? ' ult' : '')} style={{ left: (depth - 1) * 14 + 8, width: hasKids ? 10 : 22 }} aria-hidden="true"><b /></i>}</>; };
   const cell = (k, t, depth, hasKids, r) => {
     switch (k) {
       case 'orden': return !t.parentId ? <EdIn value={t.orden} placeholder="OV-0000" onCommit={v => set(t, { orden: v.trim() })} /> : null;

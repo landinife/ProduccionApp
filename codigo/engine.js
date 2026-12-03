@@ -795,6 +795,27 @@ export function procesosDe(S, t) {
   g.forEach(x => { x.hh = r2(x.hh); x.hhReal = r2(x.hhReal); });
   return { procesos: g, hh: r2(g.reduce((a, x) => a + x.hh, 0)), hhReal: r2(g.reduce((a, x) => a + x.hhReal, 0)) };
 }
+// Resumen por proceso de un ensamblaje con procesos propios (03/12): suma sus propias partes (por ejemplo soldadura) y todo lo que tienen adentro sus hijas (tornería, corte…).
+// Si no es un ensamblaje, es igual que procesosDe.
+export function procesosEns(S, t) {
+  if (!t || !t.partes || !conHijasReales(S, t)) return procesosDe(S, t);
+  const hijos = {}; S.tareas.forEach(x => { if (x.parentId) (hijos[x.parentId] = hijos[x.parentId] || []).push(x); });
+  const g = [];
+  const suma = p => {
+    if (p.tercerizada || !(Number(p.hh) > 0 || Number(p.hhReal) > 0)) return;
+    const k = p.corte ? 'corte' : (p.operacionId || ''); let x = g.find(y => y.k === k);
+    if (!x) { x = { k, nombre: p.corte ? 'Corte' : ((S.operaciones.find(o => o.id === p.operacionId) || {}).nombre || 'Sin operación'), hh: 0, hhReal: 0, ops: [], abiertas: 0 }; g.push(x); }
+    x.hh += Number(p.hh) || 0; x.hhReal += Number(p.hhReal) || 0; if (p.estado !== 'terminada') x.abiertas++;
+    (p.ops || []).forEach(o => { if (!x.ops.includes(o)) x.ops.push(o); });
+  };
+  const rec = x => { const ch = hijos[x.id] || [], ps = ch.filter(y => y.parte), rs = ch.filter(y => !y.parte);
+    if (ps.length) ps.forEach(suma); else if (!(rs.length && (x.agrupa || !x.parentId))) suma(x);   // un grupo solo resume a sus hijas
+    rs.forEach(rec); };
+  rec(t);
+  if (!g.length) return null;
+  g.forEach(x => { x.hh = r2(x.hh); x.hhReal = r2(x.hhReal); });
+  return { procesos: g, hh: r2(g.reduce((a, x) => a + x.hh, 0)), hhReal: r2(g.reduce((a, x) => a + x.hhReal, 0)) };
+}
 // En qué turno está trabajando ahora ese grupo de operarios (null si están fuera de horario)
 export function turnoAhora(S, ops, dt) {
   const [d, m] = split(dt || nowDT());
@@ -971,7 +992,7 @@ export function fabricaciones(S) {
     const ps = t.partes ? (hijos[t.id] || []).filter(x => x.parte) : null;
     if (ps && ps.length) {   // pieza hecha en partes
       const ensP = (hijos[t.id] || []).some(x => !x.parte);   // 02/12: ensamblaje con procesos propios (sus partes) además de sus hijas
-      if (ensP && (!t.parentId || t.agrupa)) return;   // de primer nivel o grupo: no se registra como pieza, igual que antes
+      // 03/12: un ensamblaje de primer nivel con procesos propios ya hechos también se registra (antes se salteaba)
       if (!ps.every(x => x.estado === 'terminada')) return;
       const hh = ps.reduce((a, x) => a + (Number(x.hhReal) || 0), 0); if (!(hh > 0)) return;
       const fin = ps.map(x => x.finReal || x.inicio || '').sort().pop();
