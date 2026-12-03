@@ -117,7 +117,7 @@ export function addWork(S, start, hours, turno, ops) {
       const s = Math.max(a, m); if (s >= b) continue;
       const use = Math.min(b - s, rem); rem -= use;
       const last = segs[segs.length - 1];
-      const g = last && last.d === d ? last : (segs.push({ d, h: 0, xe: 0 }), segs[segs.length - 1]); if (x) g.xe += use / 60; else g.h += use / 60;
+      const g = last && last.d === d ? last : (segs.push({ d, h: 0, xe: 0, m0: s }), segs[segs.length - 1]); if (x) g.xe += use / 60; else g.h += use / 60;
       end = join(d, s + use);
       if (rem <= 0) break;
     }
@@ -275,12 +275,14 @@ export function derive(S) {
     const r = D[t.id]; if (r.parent) return;
     const solp = opSolapa(S, t);
     t.ops.forEach(op => segsCarga(S, t, r).forEach(s => {
-      const add = (turno, h, sigue) => { if (h <= 0.001) return; const k = `${op}|${s.d}|${turno}`; const c = load[k] = load[k] || { h: 0, items: [] }; c.h += h; c.items.push({ id: t.id, h, sigue, ...(solp ? { sol: t.operacionId } : {}) }); };
+      const add = (turno, h, sigue) => { if (h <= 0.001) return; const k = `${op}|${s.d}|${turno}`; const c = load[k] = load[k] || { h: 0, items: [] }; c.h += h; c.items.push({ id: t.id, h, sigue, m: s.m0, ...(solp ? { sol: t.operacionId } : {}) }); };
       add(t.turno === 'ambos' ? 'normal' : t.turno, s.h, false);
       if (s.xe > 0 && t.turno === 'ambos') add('extra', s.xe, false);
       else if (s.xe > 0) { const eq = eqSigue(S, s.d, t.ops); add('extra', eq > 0 ? sigueDe(S, op, s.d) * s.xe / eq : 0, true); }
     }));
   });
+  // Orden cronológico dentro de cada celda (3/12): arriba la que arranca con el día (o viene del anterior), después las que empiezan más tarde
+  Object.values(load).forEach(c => c.items.sort((a, b) => (a.m ?? 0) - (b.m ?? 0)));
   // Solapadas: lo que corre a la vez con otra operación solapable ocupa al operario una sola vez (cuenta la operación que más horas lleva ese día)
   Object.values(load).forEach(c => { const g = {}; c.items.forEach(i => { if (i.sol) g[i.sol] = (g[i.sol] || 0) + i.h; });
     const v = Object.values(g); if (v.length < 2) return; const tot = v.reduce((a, b) => a + b, 0), ahorro = tot - Math.max(...v); if (ahorro > 0.001) { c.h -= ahorro; c.solapado = ahorro; } });
