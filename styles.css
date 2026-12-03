@@ -860,6 +860,18 @@ select.ci.est.e-pendiente { background: transparent; }
 .desgbox { margin: 0 10px 10px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg); } .desgt { font-size: 12px; margin: 0 0 6px 2px; }
 .tdg { width: 100%; table-layout: fixed; font-size: 13px; } .tdg td:first-child { overflow-wrap: anywhere; } .tdg th:nth-child(1) { width: 28%; } .tdg th:nth-child(2), .tdg th:nth-child(3) { width: 6%; } .tdg th:nth-child(4) { width: 17%; } .tdg th:nth-child(5) { width: 10%; } .tdg th:nth-child(6) { width: 11%; } .tdg th:nth-child(7) { width: 12%; } .tdg th:nth-child(8) { width: 10%; } .tdg th, .tdg td { padding: 6px 8px; white-space: normal; } .tdg th { font-size: 11px; letter-spacing: .03em; } .ttiem tr.desg .scroll { margin: 0; } .tdg-p td { background: color-mix(in srgb, var(--accent) 7%, transparent); }
 .tdg-t td { border-top: 1px solid var(--accent); }
+.tdg2 th:nth-child(1) { width: 23%; } .tdg2 th:nth-child(2), .tdg2 th:nth-child(3) { width: 6%; } .tdg2 th:nth-child(4) { width: 15%; } .tdg2 th:nth-child(5) { width: 9%; } .tdg2 th:nth-child(6) { width: 11%; } .tdg2 th:nth-child(7) { width: 12%; } .tdg2 th:nth-child(8), .tdg2 th:nth-child(9) { width: 9%; }
+.ttiem tr.desg > td { padding: 0; border: 0; white-space: normal; } .ttiem tr.desg .desgbox { margin: 4px 10px 12px 24px; }
+@media (max-width: 760px) {
+  .ttiem tr.desg .desgbox { position: sticky; left: 0; width: calc(100vw - 52px); box-sizing: border-box; margin: 4px 0 12px 0; }
+  .tdg2, .tdg2 tbody { display: block; width: 100%; } .tdg2 thead { display: none; }
+  .tdg2 tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 8px 0; border-bottom: 1px dashed var(--line); }
+  .tdg2 td { border: 0; padding: 0; min-width: 0; text-align: left; width: auto !important; }
+  .tdg2 td:first-child { flex-basis: 100%; font-weight: 600; }
+  .tdg2 td[data-l]::before { content: attr(data-l) ': '; color: var(--mut, #8a94a6); font-size: 11px; font-weight: 400; }
+  .tdg2 tr.tdg-t td { flex-basis: auto; } .tdg2 tr.tdg-t td:first-child { flex-basis: 100%; }
+}
+.tnoent summary { cursor: pointer; } .tnoent ul { margin: 6px 0 0 18px; padding: 0; } .tnoent li { margin: 4px 0; }
 .acts button.on { color: var(--warn); }
 input.vh { width: 96px; text-align: right; } .fch { font-size: 12px; min-width: 64px; }
 .cotres { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: 10px; margin-top: 6px; }

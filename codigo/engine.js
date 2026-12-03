@@ -963,7 +963,7 @@ export function historial(S, nombre) {
     return { n: fu.n, porUnidad: fu.porUnion * un, porUnion: fu.porUnion, uniones: un, base: fu.base, basePeso: fu.basePeso, sinUn: fu.sinUn, operacionId: fu.operacionId, fam, nPiezas: fu.nPiezas, nPropio: lp.length,
       propio: lp.length ? lp.reduce((a, f) => a + f.hu, 0) / lp.length : null };
   }
-  const l = fabricaciones(S).filter(f => ks.has(f.k) && !f.fuera);
+  const l = fabricaciones(S).filter(f => ks.has(f.k) && !f.fuera && !f.sinF);
   if (!l.length) return null;
   const pu = l.reduce((a, f) => a + f.hu, 0) / l.length, lp = l.filter(f => f.k === k);
   const cnt = {}; l.forEach(f => { if (f.operacionId) cnt[f.operacionId] = (cnt[f.operacionId] || 0) + 1; });
@@ -1005,8 +1005,8 @@ export function fabricaciones(S) {
     // ensamblaje (por ejemplo una pieza soldada): pieza con trabajo propio que tiene piezas hijas; su costo suma el de todas sus hijas
     const ens = !!t.parentId && !t.agrupa && !t.partes && (hijos[t.id] || []).some(x => !x.parte);
     const stk = !!t.stock && !t.parentId;   // pieza de stock (26/11): costea sus horas manuales, sin horas reales ni fecha puntual, y no entra al promedio de Tiempos
-    if (t.estado !== 'terminada' || t.tercerizada || (t.sinFecha && !stk) || !(Number(t.hhReal) > 0 || (stk && Number(t.hhExtra) > 0)) || (hijos[t.id] && !ens)) return;   // las tercerizadas no se fabricaron en planta: no entran al promedio ni al costo
-    const r = regFab(t, Number(t.hhReal) || 0, t.finReal || t.inicio || t.creada, t.ops || []); if (stk) r.stock = true;
+    if (t.estado !== 'terminada' || t.tercerizada || !(Number(t.hhReal) > 0 || (stk && Number(t.hhExtra) > 0)) || (hijos[t.id] && !ens)) return;   // las tercerizadas no se fabricaron en planta: no entran al promedio ni al costo
+    const r = regFab(t, Number(t.hhReal) || 0, t.finReal || t.inicio || t.creada, t.ops || []); if (stk) r.stock = true; if (t.sinFecha && !stk) r.sinF = true;   // 03/12: finalizada sin fecha (horas estimadas, ej. corte láser): se ve y se costea, pero no entra a ningún promedio
     if (ens) { const out = []; desglose(t, 1, out); r.ens = true; r.desg = out; }
     c.push(r);
   });
@@ -1015,6 +1015,26 @@ export function fabricaciones(S) {
     c.push({ id: h.id, k: claveCod(h.nombre), nombre: h.nombre, tipo: 'hist', hist: true, fila: h.fila, operacionId: h.operacionId || '', cant, hh, hu: hh / cant, plan: 0, fecha: h.fecha || '',
       ops: [], opsTxt: h.opsTxt || '', material: h.material || '', peso: h.peso, hhCat: h.hhCat || null, det: h.det || '', obs: h.obs || '', fuera: !!h.tiempoFuera }); });
   _fab.set(S.tareas, { h: S.historico, l: c }); return c;
+}
+// Piezas finalizadas que NO entran a Tiempos y Costos, con el motivo (03/12): sirve para entender por qué una pieza no aparece.
+// Espeja las condiciones de fabricaciones(); los grupos y ensamblajes de primer nivel sin trabajo propio no se listan (solo suman a sus hijas).
+export function noEntran(S) {
+  const hijos = {}; S.tareas.forEach(t => { if (t.parentId) (hijos[t.parentId] = hijos[t.parentId] || []).push(t); });
+  const entran = new Set(fabricaciones(S).map(f => f.id)), out = [];
+  S.tareas.forEach(t => {
+    if (t.parte || t.estado !== 'terminada' || entran.has(t.id)) return;
+    const hs = hijos[t.id] || [], ps = t.partes ? hs.filter(x => x.parte) : [], hijasReales = hs.some(x => !x.parte);
+    if (!ps.length && hijasReales && (!t.parentId || t.agrupa)) return;   // grupo o ensamblaje de primer nivel: no tiene trabajo propio
+    const M = [];
+    if (t.tercerizada) M.push('está marcada como tercerizada (no se fabricó en planta)');
+    if (ps.length && !ps.every(x => x.estado === 'terminada')) M.push('es una pieza partida y alguna de sus partes no está finalizada');
+    else if (ps.length && !(ps.reduce((a, x) => a + (Number(x.hhReal) || 0), 0) > 0)) M.push('es una pieza partida y sus partes no tienen HH reales cargadas');
+    if (!ps.length && !(Number(t.hhReal) > 0)) M.push('no tiene HH reales cargadas');
+    if (!M.length && hs.length && !(t.parentId && !t.agrupa && !t.partes && hijasReales)) M.push('tiene partes u hojas propias pero no está marcada como pieza partida');
+    const motivo = M.length ? M.join(' y ') : 'no cumple las condiciones de una fabricación';
+    out.push({ id: t.id, nombre: nomBase(t.nombre), k: claveCod(t.nombre), serie: serieCod(claveCod(t.nombre)), motivo });
+  });
+  return out.sort((a, b) => a.k.localeCompare(b.k));
 }
 const regFab = (t, hh, fecha, ops) => { const cant = unidadesDe(t);
   return { id: t.id, k: claveCod(t.nombre), nombre: t.nombre.replace(/\s*\(parte \d+\)\s*$/i, ''), tipo: t.tipo, proyId: t.proyId, parentId: t.parentId, orden: t.orden, cliente: t.cliente,
@@ -1050,7 +1070,7 @@ export const baseUn = fam => Number(fam && fam.base) > 0 ? Number(fam.base) : 0;
 export const basePesoDe = fam => Number(fam && fam.basePeso) > 0 ? Number(fam.basePeso) : 3;
 export function famUnion(S, fam) {
   if (!porUnion(fam)) return null; const ks = new Set(codsFamilia(S, fam.id));
-  const todas = fabricaciones(S).filter(f => ks.has(f.k) && !f.fuera), l = todas.filter(f => unionesDe(S, f.k) > 0);
+  const todas = fabricaciones(S).filter(f => ks.has(f.k) && !f.fuera && !f.sinF), l = todas.filter(f => unionesDe(S, f.k) > 0);
   const sinK = [...ks].filter(k => !(unionesDe(S, k) > 0));
   // base medida (25/11): h por unión que cargás en la familia; cuenta como `basePeso` fabricaciones (3 si no se carga) y lo medido la va corrigiendo
   const b = baseUn(fam), w = b ? basePesoDe(fam) : 0, sum = l.reduce((a, f) => a + f.hu / unionesDe(S, f.k), 0), med = l.length ? sum / l.length : null;
@@ -1265,7 +1285,7 @@ export function tiempos(S) {
     g(k, q.nombre).regs.push({ ...q, k, cot: true, cant, hh, hu: hh / cant, fecha: q.fecha || '', ops: [] }); });
   return [...G.values()].map(x => {
     x.regs.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
-    const v = x.regs.filter(r => !r.cot && !r.fuera && !r.stock), ult = x.regs.find(r => !r.cot) || x.regs[0];
+    const v = x.regs.filter(r => !r.cot && !r.fuera && !r.stock && !r.sinF), ult = x.regs.find(r => !r.cot) || x.regs[0];
     x.nombre = ult.nombre; x.operacionId = (v[0] || ult).operacionId || (codOp(S, x.nombre) || {}).operacionId || '';
     x.n = v.length; x.nCot = x.regs.filter(r => r.cot).length; x.prom = v.length ? v.reduce((a, r) => a + r.hu, 0) / v.length : null;
     x.ult = (x.regs.find(r => !r.cot) || {}).fecha || ''; x.serie = serieCod(x.k); x.num = numPieza(x.k);
