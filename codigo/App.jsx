@@ -1,7 +1,8 @@
 import React, { useState, useMemo, useEffect, useRef, useCallback, createContext, useContext } from 'react';
 import { createPortal } from 'react-dom';
 import * as E from './engine.js';
-const { fD, fDT, fDia, fH, fN } = E;
+const { fD, fDT, fDia, fH } = E;
+const fN = h => (Math.round(h * 100) / 100).toLocaleString('es-AR');   // horas con hasta dos decimales (3/12): 30,32 h ya no se ve como 30,3
 
 const Ctx = createContext(null);
 const useApp = () => useContext(Ctx);
@@ -70,6 +71,9 @@ const esTerc = t => !!(t && t.tercerizada && t.estado === 'terminada');
 // Finalizada sin día ni hora puntual (datos migrados de una planilla): tilde verde + signo de admiración amarillo
 const sinF = t => !!(t && t.sinFecha && t.estado === 'terminada');
 const SINF_TXT = 'Finalizada sin día ni hora puntual (dato cargado de una planilla)';
+// Día y hora reales en que se finalizó (3/12): la pieza usa su fin real; un padre finalizado, la última de lo que tiene adentro. Sin fecha puntual o tercerizada: null.
+const finDe = (S, V, t) => { const r = V.D[t.id]; if (!r || r.estado !== 'terminada' || esTerc(t)) return null;
+  return [t.id, ...E.descendants(S, t.id)].map(id => V.byId[id]).filter(x => x && x.estado === 'terminada' && !sinF(x) && !esTerc(x) && x.finReal).map(x => x.finReal).sort().pop() || null; };
 const tercTxt = t => '↗ Tercerizada' + (t.proveedor ? ' · ' + t.proveedor : '') + (t.tercFecha ? ' · vuelve ' + fD(t.tercFecha) : '');
 const aviso0 = r => `Finalizada, pero adentro ${r.sin0 === 1 ? 'queda 1 pieza' : `quedan ${r.sin0} piezas`} sin tiempo cargado (0 h) y sin finalizar`;
 const Pri = ({ p }) => <span className={'pri pri-' + p}>{p}</span>;
@@ -243,6 +247,28 @@ function TercerizarDlg({ id, ids, onClose }) {
     <label className="fld">Vuelve el (opcional)<input type="date" value={fecha} onChange={e => setFecha(e.target.value)} /></label>
     <label className="fld">Notas (opcional)<textarea rows="2" value={nota} placeholder="Ej.: se retira el lunes con el plano rev. B" onChange={e => setNota(e.target.value)} /></label>
     <p className="mut">{multi ? 'Las piezas quedan' : 'La pieza queda'} como finalizada{multi ? 's' : ''} y tercerizada{multi ? 's' : ''}: no ocupan operarios ni horas de planta. Si cargás la fecha de regreso, las tareas que dependen de {multi ? 'ellas' : 'ella'} (Predecesoras) esperan hasta ese día. Después podés usar "Volver a planta" en cada una.</p>
+  </Modal>, document.body);
+}
+// Pasar una pieza a "finalizada, sin fecha" (o ponerle fecha a una que no la tiene): pregunta cuándo se finalizó; por defecto, hoy (3/12)
+function FechaFinDlg({ ids, sin, onClose }) {
+  const { S, up, ui } = useApp();
+  const lista = (ids || []).map(i => S.tareas.find(x => x.id === i)).filter(Boolean);
+  const [modo, setModo] = useState('hoy'); const [fecha, setFecha] = useState(() => E.nowDT().slice(0, 16));
+  if (!lista.length) return null;
+  const multi = lista.length > 1;
+  const finalizar = () => {
+    if (modo === 'otra' && (!fecha || fecha > E.nowDT().slice(0, 16))) { ui.toast(!fecha ? 'Elegí el día y la hora' : 'La fecha no puede ser posterior a ahora'); return; }
+    up(s => lista.reduce((a, t0) => { const t = a.tareas.find(x => x.id === t0.id); if (!t) return a; const l = E.llevado(a, t), h = l > 0 ? l : t.hhReal;
+      if (modo === 'hoy') return E.finalizarYEncadenar(a, t.id, h).S;
+      const b = E.finalizar(a, t.id, h); return { ...b, tareas: b.tareas.map(x => x.id === t.id ? { ...x, finReal: fecha, realFin: !!(x.inicio && x.inicio < fecha) } : x) }; }, s));
+    ui.toast(`${multi ? lista.length + ' piezas finalizadas' : 'Finalizada'} ${modo === 'hoy' ? 'hoy' : 'el ' + fDT(fecha)}. Podés deshacerlo arriba.`); onClose(); };
+  const dejar = () => { up(s => lista.reduce((a, t) => E.setEstado(a, t.id, 'sinfecha'), s)); ui.toast(`${multi ? lista.length + ' piezas quedaron' : 'Quedó'} finalizada${multi ? 's' : ''}, sin fecha puntual. Podés deshacerlo arriba.`); onClose(); };
+  return createPortal(<Modal title={multi ? `¿Cuándo se finalizaron? · ${lista.length} piezas` : '¿Cuándo se finalizó? · ' + lista[0].nombre} onClose={onClose} foot={<><span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button>{sin && <button className="btn" onClick={dejar}>Dejar sin fecha</button>}<button className="btn pri-b" data-enter onClick={finalizar}>Finalizar</button></>}>
+    {multi && <p className="mut">{lista.map(t => t.nombre).join(' · ')}</p>}
+    <label className="chk"><input type="radio" name="ff-modo" checked={modo === 'hoy'} onChange={() => setModo('hoy')} /> Hoy (ahora)</label>
+    <label className="chk"><input type="radio" name="ff-modo" checked={modo === 'otra'} onChange={() => setModo('otra')} /> Otra fecha</label>
+    {modo === 'otra' && <label className="fld">Día y hora en que se finalizó<input type="datetime-local" value={fecha} max={E.nowDT().slice(0, 16)} onChange={e => setFecha(e.target.value)} /></label>}
+    <p className="mut">Con fecha, {multi ? 'las piezas entran' : 'la pieza entra'} a Tiempos y Costos y a los promedios. {sin ? '"Dejar sin fecha" las deja como estaban: finalizadas sin día puntual.' : ''}</p>
   </Modal>, document.body);
 }
 // Si algún operario de la tarea ya tiene otra en curso, avisa antes de pausarla (la pausa deja lo hecho registrado y lo que falta sigue en la cola)
@@ -880,6 +906,7 @@ function FilaMenu({ pos, items, onClose }) {
 // Colores de los grupos de piezas que van juntas (distintos de los de las órdenes)
 const GJ_PAL = ['#2F9E9E', '#C17D11', '#7A6FCB', '#D4589A', '#6A9F2E', '#C9A227'];
 // Alineación (25/11): estas columnas a la izquierda; el resto de los datos centrados en la celda
+const FIN_ST = { color: 'var(--ok)', fontWeight: 600 };   // la fecha de Fin se escribe en verde en las finalizadas (solo la letra, sin fondo)
 const COL_IZQ = new Set(['orden', 'cliente', 'nombre', 'inicio', 'fin', 'ops']);
 const colsDe = tipo => [...(tipo === 'rep' ? [['orden', 'OV/OC', 148], ['cliente', 'Cliente', 160]] : []), ['nombre', 'Pieza', 300], ['cant', 'Cant.', 66], ...(tipo === 'rep' ? [['restan', 'Restan', 84]] : []), ['prioridad', 'Prioridad', 108], ['estado', 'Estado', 118], ['operacion', 'Operación', 130], ['ops', 'Operarios', 150], ['turno', 'Turno', 92], ['hh', 'Duración', 132], ['inicio', 'Inicio', 190], ['fin', 'Fin', 190], ['real', 'HH real', 80], ['tot', 'Hijos plan / real', 160], ['avance', 'Avance %', 86]];
 // Suma de los hijos de un padre (plan y real de todo lo que tiene adentro), sin el trabajo propio del padre
@@ -897,7 +924,7 @@ function aplicarRestan(S, up, ui, id, v, op = {}) {
   if (n === 0 && t.estado !== 'terminada') ui.confirmar({ titulo: '¿Pasarla a finalizada?', texto: `No resta nada por fabricar de "${t.nombre}". ${E.llevado(S, t) > 0 ? 'Se finaliza ahora con las horas que lleva.' : 'Queda como finalizada sin día puntual, sin horas.'} Podés deshacerlo arriba.`, si: 'Sí, finalizar', onSi: () => { up(s => finRestan(s, id)); ui.toast('Finalizada'); } });
 }
 const hijosDe = (V, id) => (V.kids[id] || []).reduce((a, c) => { const x = V.SUB[c.id] || V.D[c.id]; return { hh: a.hh + (x.hh || 0), hhReal: a.hhReal + (x.hhReal || 0) }; }, { hh: 0, hhReal: 0 });
-function TaskTable({ roots, tipo, vis, collapsed, toggle, orden, universo }) {
+function TaskTable({ roots, tipo, vis, collapsed, toggle, orden, universo, conFin }) {
   const { S, V, up, ui } = useApp(); const own = useSet();
   const col = collapsed || own[0], tog = toggle || own[1];
   const cols = colsDe(tipo), WK = 'produccionapp-cols5-' + tipo;
@@ -947,6 +974,7 @@ function TaskTable({ roots, tipo, vis, collapsed, toggle, orden, universo }) {
     const cambia = t => !esTerc(t) && (val === 'proximo' ? !E.esProximo(t) && t.estado !== 'terminada' : val === 'pendiente' ? estDe(t) !== 'pendiente' : val === 'terminada' ? (t.estado !== 'terminada' || t.sinFecha) : !sinF(t));
     const ids = hojasSel().filter(id => { const t = S.tareas.find(x => x.id === id); return t && cambia(t); });
     if (!ids.length) { ui.toast('Nada para cambiar: las piezas elegidas ya están en ese estado (las tercerizadas se vuelven a planta desde su editor)'); return; }
+    if (val === 'sinfecha') { ui.modal({ k: 'fechaFin', ids, sin: true }); return; }   // pregunta si se finalizó hoy u otra fecha
     const txt = val === 'pendiente' ? 'pendiente' : val === 'proximo' ? 'próximo a realizar' : val === 'terminada' ? 'finalizada' : 'finalizada, sin día puntual';
     const aplicar = () => { up(s => ids.reduce((a, id) => { const t = a.tareas.find(x => x.id === id); if (!t) return a;
         if (val === 'terminada' && t.estado === 'terminada') { const l = E.llevado(a, t); return E.finalizarYEncadenar(a, id, l > 0 ? l : t.hhReal).S; }   // era "sin día puntual": ahora con fin real
@@ -959,7 +987,7 @@ function TaskTable({ roots, tipo, vis, collapsed, toggle, orden, universo }) {
   const mover = (t, dir) => { const sib = orden(S.tareas.filter(x => x.parentId === t.parentId && x.tipo === t.tipo && x.proyId === t.proyId)); const i = sib.findIndex(x => x.id === t.id), j = i + dir;
     if (j < 0 || j >= sib.length) return; const l = sib.slice(); [l[i], l[j]] = [l[j], l[i]]; const pos = {}; l.forEach((x, k) => { pos[x.id] = (k + 1) * 10; });
     up(s => ({ ...s, tareas: s.tareas.map(x => pos[x.id] !== undefined && x.pos !== pos[x.id] ? { ...x, pos: pos[x.id] } : x) })); };
-  const setEstado = (t, e) => e === 'terminada' && (t.estado !== 'terminada' || t.sinFecha) ? cerrarTarea(up, ui, t.id) : e === 'en proceso' && t.estado !== 'en proceso' ? iniciarConAviso(S, up, ui, t.id) : up(s => E.setEstado(s, t.id, e));
+  const setEstado = (t, e) => e === 'sinfecha' && !esTerc(t) ? ui.modal({ k: 'fechaFin', ids: [t.id], sin: true }) : e === 'terminada' && (t.estado !== 'terminada' || t.sinFecha) ? cerrarTarea(up, ui, t.id) : e === 'en proceso' && t.estado !== 'en proceso' ? iniciarConAviso(S, up, ui, t.id) : up(s => E.setEstado(s, t.id, e));
   const setFin = (t, v) => { if (!t.inicio || !v) return; const h = E.workBetween(S, t.inicio, v, t.turno, t.ops) * Math.max(1, t.ops.length); if (h > 0) set(t, { hh: Math.round(h * 100) / 100 }, true); else ui.toast('El fin tiene que caer en horario de trabajo, después del inicio'); };
   const num = v => Math.max(0, Number(String(v).replace(',', '.')) || 0);
   const nav = e => { const k = e.key, el = e.target, td = el.closest('td'); if (!td || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -976,20 +1004,23 @@ function TaskTable({ roots, tipo, vis, collapsed, toggle, orden, universo }) {
     if (enter || k === 'ArrowUp' || k === 'ArrowDown') { e.preventDefault(); const r = k === 'ArrowUp' ? td.parentElement.previousElementSibling : td.parentElement.nextElementSibling; if (r && r.children[td.cellIndex]) ir(r.children[td.cellIndex]); else if (enter && el !== td) ir(td); return; }
     if (el.tagName === 'INPUT' && el.type === 'text') { const a = el.selectionStart, b = el.selectionEnd, n = el.value.length, todo = a === 0 && b === n; if (k === 'ArrowLeft' && !todo && !(a === 0 && b === 0)) return; if (k === 'ArrowRight' && !todo && !(a === n && b === n)) return; }
     e.preventDefault(); ir(k === 'ArrowLeft' ? td.previousElementSibling : td.nextElementSibling); };
-  const marcas = (t, hasKids, r) => { const esp = !r.parent && espera(S, V, t); const late = !t.parentId && t.entrega && r.estado !== 'terminada' && r.fin && r.fin.slice(0, 10) > t.entrega; return <>
-    {!r.parent && E.esProximo(t) && <span className="mk prox" title="Próximo a realizar">⏭</span>}
-    {t.corte && <span className="mk" title="Corte de material: parte de la misma pieza (suma sus horas)">✂</span>}
-    {t.manual && r.estado !== 'terminada' && <button className="mk pin" title="Fecha fijada a mano: no se corre por etapas. Tocá para soltarla." onClick={() => set(t, { manual: false }, true)}>📌</button>}
-    {t.entParcial && <span className="mk" title="Parte de este repuesto que ya se entregó: se separó al bajar Restan, con las horas que llevaba">entrega parcial</span>}
+  const marcas = (t, hasKids, r) => { const esp = !r.parent && espera(S, V, t); const late = !t.parentId && t.entrega && r.estado !== 'terminada' && r.fin && r.fin.slice(0, 10) > t.entrega; // Símbolos (✓, !, ✂, ⏭, 📌, ⏸ …) pegados a la izquierda, antes del contenido; los textos largos (entrega, tercerizada…) quedan después (3/12)
+    const izq = <>
     {r.estado === 'terminada' && !esTerc(t) && <span className={'mk ok' + (r.sin0 ? ' w0' : '')} title={r.sin0 ? aviso0(r) : t.finReal ? 'Finalizada el ' + fDT(t.finReal) : 'Finalizada'}>✓</span>}
     {sinF(t) && !esTerc(t) && <span className="mk warn" title={SINF_TXT}>!</span>}
-    {esTerc(t) && <span className="mk terc" title={tercTxt(t) + (t.tercNota ? ' · ' + t.tercNota : '')}>↗ Tercerizada{t.tercFecha ? ' · vuelve ' + fD(t.tercFecha) : ''}</span>}
-    {late && <span className="mk bad" title={`Se pasa ${E.diffDays(t.entrega, r.fin.slice(0, 10))} días de la entrega del ${fD(t.entrega)}`}>+{E.diffDays(t.entrega, r.fin.slice(0, 10))}d</span>}
-    {!late && !t.parentId && t.entrega && r.estado !== 'terminada' && <span className="mk" title={`Entrega comprometida: ${fD(t.entrega)}`}>{fD(t.entrega)}</span>}
+    {t.corte && <span className="mk" title="Corte de material: parte de la misma pieza (suma sus horas)">✂</span>}
+    {!r.parent && E.esProximo(t) && <span className="mk prox" title="Próximo a realizar">⏭</span>}
+    {t.manual && r.estado !== 'terminada' && <button className="mk pin" title="Fecha fijada a mano: no se corre por etapas. Tocá para soltarla." onClick={() => set(t, { manual: false }, true)}>📌</button>}
     {E.estaFrenada(t) && <button className="mk warn" title={`Frenada · ${txtFreno(t)}${t.frenada.nota ? ' · ' + t.frenada.nota : ''}. Tocá para retomarla.`} onClick={() => ui.modal({ k: 'retomar', id: t.id })}>⏸</button>}
     {t.empuje && <span className="mk warn" title={`Empujada: estaba para ${fDT(t.empuje)}. Dale el OK en Producción.`}>↦</span>}
     {!r.ok && !r.parent && <button className="mk bad" title={`Faltan ${fN(r.falta)} h extra por habilitar en el calendario. Tocá para habilitarlas.`} onClick={() => ui.modal({ k: 'extras', ids: [t.id] })}>!h</button>}
-    {esp && <span className="mk" title={`Espera a "${esp.nombre}"${esp.fin ? ', que termina ' + fDT(esp.fin) : ', que todavía no está programada'}. Por eso no se adelanta.`}>⧖</span>}</>; };
+    {esp && <span className="mk" title={`Espera a "${esp.nombre}"${esp.fin ? ', que termina ' + fDT(esp.fin) : ', que todavía no está programada'}. Por eso no se adelanta.`}>⧖</span>}</>;
+    const der = <>
+    {t.entParcial && <span className="mk" title="Parte de este repuesto que ya se entregó: se separó al bajar Restan, con las horas que llevaba">entrega parcial</span>}
+    {esTerc(t) && <span className="mk terc" title={tercTxt(t) + (t.tercNota ? ' · ' + t.tercNota : '')}>↗ Tercerizada{t.tercFecha ? ' · vuelve ' + fD(t.tercFecha) : ''}</span>}
+    {late && <span className="mk bad" title={`Se pasa ${E.diffDays(t.entrega, r.fin.slice(0, 10))} días de la entrega del ${fD(t.entrega)}`}>+{E.diffDays(t.entrega, r.fin.slice(0, 10))}d</span>}
+    {!late && !t.parentId && t.entrega && r.estado !== 'terminada' && <span className="mk" title={`Entrega comprometida: ${fD(t.entrega)}`}>{fD(t.entrega)}</span>}</>;
+    return { izq, der }; };
   const accionesDe = (t, r) => { const prox = E.esProximo(t);
     return [
       { ic: '✎', txt: 'Editar todos los datos', fn: () => ui.modal({ k: 'task', id: t.id }) },
@@ -1037,7 +1068,11 @@ function TaskTable({ roots, tipo, vis, collapsed, toggle, orden, universo }) {
       case 'turno': return r.parent ? null : <select className="ci" value={t.turno} onChange={e => { const v = e.target.value; if ((E.llevado(S, t) > 0 || Number(t.avance) > 0) && t.estado !== 'terminada') { up(s => E.pasarTurno(s, t.id, v)); ui.toast(`Lo hecho quedó en ${t.turno === 'extra' ? 'horas extra' : 'turno normal'}; lo que falta sigue en ${v === 'extra' ? 'horas extra' : 'turno normal'}`); } else set(t, { turno: v }, true); }} aria-label="Turno"><option value="normal">Normal</option><option value="extra">Extra</option><option value="ambos">Normal + extra</option></select>;
       case 'hh': return r.parent ? <><span className="ro num">{fN(r.hh)}</span><ProcHH S={S} t={t} /></> : <div className="hhc"><EdIn className="num" type="number" min="0" step="0.5" value={t.hh} onCommit={v => set(t, { hh: num(v) }, true)} /><CalcBtn className="tcalc" cant={E.unidadesDe(t)} titulo={t.nombre + ' · duración'} onUse={v => set(t, { hh: Math.round(v * 100) / 100 }, true)} />{t.ops.length > 1 && <small title="Duración en calendario: horas-hombre dividido la cantidad de operarios">÷{t.ops.length} = {fN(r.durCal)}</small>}</div>;
       case 'inicio': return r.parent ? <span className="ro">{fDT(r.inicio)}</span> : <EdIn type="datetime-local" value={t.inicio || ''} onCommit={v => { set(t, { inicio: v || null }, true); const p = v ? E.pisadasDe(S, { ...t, inicio: v }) : []; if (p.length) ui.toast(`Ojo: ${opName(S, p[0].op)} está ocupado con "${p[0].tarea.nombre}" hasta ${fDT(p[0].fin)}. Abrí la tarea para que empiece cuando se libere.`); }} />;
-      case 'fin': return r.parent ? <span className="ro">{fDT(r.fin)}</span> : <EdIn type="datetime-local" value={r.fin || ''} disabled={!t.inicio} onCommit={v => setFin(t, v)} />;
+      case 'fin': { if (r.parent) return <span className="ro" style={conFin ? FIN_ST : undefined}>{fDT(r.fin)}</span>;
+        if (sinF(t) && !esTerc(t)) return <button type="button" className="lnk sm" title="Finalizada sin día ni hora puntual. Tocá para ponerle fecha (por defecto, hoy)." onClick={() => ui.modal({ k: 'fechaFin', ids: [t.id] })}>sin fecha · poner</button>;
+        const fr = t.estado === 'terminada' && !esTerc(t) ? finDe(S, V, t) : null;   // finalizada: el Fin es el día real en que se cerró
+        if (fr) return <EdIn type="datetime-local" style={conFin ? FIN_ST : undefined} value={fr.slice(0, 16)} onCommit={v => { if (v) set(t, { finReal: v, realFin: !!(t.inicio && t.inicio < v) }, true); }} />;
+        return <EdIn type="datetime-local" value={r.fin || ''} disabled={!t.inicio} onCommit={v => setFin(t, v)} />; }
       case 'real': { if (r.parent) return <span className="ro num">{r.hhReal > 0 ? fN(r.hhReal) : '—'}</span>; const dif = r.hhReal > 0 ? r.hhReal - (r.estado === 'terminada' ? r.hh : r.hh * r.avance / 100) : 0; return <div className="hhc"><EdIn className={'num ' + (dif > 0.05 ? 'c-bad' : dif < -0.05 ? 'c-ok' : '')} type="number" min="0" step="0.5" value={t.hhReal || ''} placeholder="—" onCommit={v => set(t, { hhReal: num(v) })} /><CalcBtn className="tcalc" cant={E.unidadesDe(t)} titulo={t.nombre + ' · horas reales'} onUse={v => set(t, { hhReal: Math.round(v * 100) / 100 })} /></div>; }
       case 'tot': { if (!hasKids) return null; const hj = hijosDe(V, t.id);   // padres: suma de sus hijos (el tiempo propio del padre queda en Duración y HH real)
         return <span className="ro num tot" title={`Suma de sus hijos: ${fN(hj.hh)} HH planificadas · ${hj.hhReal > 0 ? fN(hj.hhReal) : '0'} HH reales`}><b>{fN(hj.hh)}</b> / {hj.hhReal > 0 ? fN(hj.hhReal) : '—'}</span>; }
@@ -1070,7 +1105,7 @@ function TaskTable({ roots, tipo, vis, collapsed, toggle, orden, universo }) {
       {rows.length === 0 && <tr><td colSpan={cols.length} className="mut pad">{activos.length ? <>Ninguna tarea cumple los filtros. <button className="lnk sm" onClick={borrarTodo}>Borrar filtros</button></> : 'No hay tareas para mostrar. Cargá una a mano o importá una planilla.'}</td></tr>}
       {rows.map(({ t, depth, hasKids }) => { const r = V.D[t.id]; const oc = tipo === 'rep' && !t.parentId ? E.chipOf(S, V, t).color : null;
         const gj = GJ[t.id];
-        return <tr key={t.id} data-id={t.id} style={gj ? { '--gc': gj.c } : undefined} className={(hasKids ? 'par ' : '') + (r.parent ? 'grp ' : hasKids ? 'trab ' : '') + (gj ? 'gj ' + (gj.ini ? 'gj-i ' : '') + (gj.fin ? 'gj-f ' : '') : '') + (r.estado === 'terminada' ? 'done ' : '') + (esTerc(t) ? 'terc ' : '') + (sel.has(t.id) ? 'selr' : '')}>{cols.map((c, i) => <td key={c[0]} tabIndex={-1} className={COL_IZQ.has(c[0]) ? undefined : 'cc'} style={i === 0 && oc && !gj ? { boxShadow: `inset 3px 0 ${oc}` } : undefined}>{i === 0 ? <div className="c0"><input type="checkbox" className="selc" aria-label="Seleccionar" checked={sel.has(t.id)} onChange={() => togSel(t.id)} /><button className={'fmenu-b' + (menu && menu.id === t.id ? ' on' : '')} title="Acciones: editar, próximo a realizar, agregar hijo, duplicar, borrar…" aria-label="Acciones de la fila" aria-haspopup="menu" onClick={e => abrirMenu(e, t)}>⋮</button>{cell(c[0], t, depth, hasKids, r)}{marcas(t, hasKids, r)}</div> : cell(c[0], t, depth, hasKids, r)}</td>)}</tr>; })}
+        return <tr key={t.id} data-id={t.id} style={gj ? { '--gc': gj.c } : undefined} className={(hasKids ? 'par ' : '') + (r.parent ? 'grp ' : hasKids ? 'trab ' : '') + (gj ? 'gj ' + (gj.ini ? 'gj-i ' : '') + (gj.fin ? 'gj-f ' : '') : '') + (r.estado === 'terminada' ? 'done ' : '') + (esTerc(t) ? 'terc ' : '') + (sel.has(t.id) ? 'selr' : '')}>{cols.map((c, i) => <td key={c[0]} tabIndex={-1} className={COL_IZQ.has(c[0]) ? undefined : 'cc'} style={i === 0 && oc && !gj ? { boxShadow: `inset 3px 0 ${oc}` } : undefined}>{i === 0 ? <div className="c0"><input type="checkbox" className="selc" aria-label="Seleccionar" checked={sel.has(t.id)} onChange={() => togSel(t.id)} /><button className={'fmenu-b' + (menu && menu.id === t.id ? ' on' : '')} title="Acciones: editar, próximo a realizar, agregar hijo, duplicar, borrar…" aria-label="Acciones de la fila" aria-haspopup="menu" onClick={e => abrirMenu(e, t)}>⋮</button>{marcas(t, hasKids, r).izq}{cell(c[0], t, depth, hasKids, r)}{marcas(t, hasKids, r).der}</div> : cell(c[0], t, depth, hasKids, r)}</td>)}</tr>; })}
     </tbody></table></div></>;
 }
 
@@ -1156,7 +1191,7 @@ function Repuestos() {
             const ord_ = roots.slice().sort((a, b) => PRI[a.prioridad] - PRI[b.prioridad]);
             return G.map(([k, l, c]) => { if (vp === 'proceso' && k !== 'terminada') return k === 'curso' ? <TableroProc key="tab" roots={ord_.filter(r => grupo(r) !== 'terminada')} vis={vis} tabla={(rs, v) => <TaskTable roots={rs} tipo="rep" vis={v} universo={ord_} />} /> : null; const rs = ord_.filter(r => grupo(r) === k && vis(r)); if (!rs.length && k !== 'curso') return null;
               return <GrupoEstado key={k} k={k} l={l} c={c} n={rs.length} plg={plg} tog={togG} nota={<>{k === 'pausa' && <span className="mut">empezadas que no se están haciendo ahora</span>}{k === 'proximo' && <span className="mut">órdenes con piezas marcadas para hacer primero</span>}</>}>
-                {rs.length ? <TaskTable roots={rs} tipo="rep" vis={vis} universo={ord_} /> : <p className="mut pad">Ningún repuesto en curso en este momento.</p>}</GrupoEstado>; }); })()}
+                {rs.length ? <TaskTable roots={rs} tipo="rep" vis={vis} universo={ord_} conFin={k === 'terminada'} /> : <p className="mut pad">Ningún repuesto en curso en este momento.</p>}</GrupoEstado>; }); })()}
     </section>
   </div>;
 }
@@ -1334,7 +1369,8 @@ function marcasDe(S, V, t, now) {
 }
 function FilaLista({ t, depth, abierto, tog, rango, color, now, verFin }) {
   const { S, V, ui } = useApp(); const r = V.D[t.id], ok = r.estado === 'terminada';
-  const kids = (V.kids[t.id] || []).filter(c => verFin || V.D[c.id].estado !== 'terminada' || (V.kids[c.id] || []).length);
+  const kids = (V.kids[t.id] || []).filter(c => verFin || V.D[c.id].estado !== 'terminada' || (V.kids[c.id] || []).length || parteDePiezaAbierta(S, c));
+  const fin = ok ? finDe(S, V, t) : null;
   const m = marcasDe(S, V, t, now), hijas = (V.kids[t.id] || []).length > 0;
   const quien = !hijas && t.ops.length ? t.ops.map(o => opName(S, o)).join(', ') : '';
   return <div className={'lfila' + (ok ? ' done' : '') + (esTerc(t) ? ' terc' : '') + (hijas ? ' par' : '')} style={{ '--d': depth }}>
@@ -1342,7 +1378,7 @@ function FilaLista({ t, depth, abierto, tog, rango, color, now, verFin }) {
       {hijas ? <button className="tog" onClick={() => tog(t.id)} aria-label={abierto ? 'Plegar' : 'Desplegar'}>{abierto ? '▾' : '▸'}</button> : <span className="tog" />}
       <button className="lfila-t" onClick={() => ui.modal({ k: 'task', id: t.id })}>
         <span className="lfila-n">{ok && <span className="g-ok">✓ </span>}{sinF(t) && <span className="g-ok w0" title={SINF_TXT}>! </span>}{t.codigo && <span className="code">{t.codigo} </span>}{t.nombre}{t.cant > 1 && <span className="mut"> ×{t.cant}</span>}</span>
-        <span className="lfila-s mut">{fD(r.inicio && r.inicio.slice(0, 10))} → {fD(r.fin && r.fin.slice(0, 10))}{quien && ` · ${quien}`}{hijas && ` · ${kids.length} ${kids.length === 1 ? 'pieza' : 'piezas'}`}</span>
+        <span className="lfila-s mut">{ok && !esTerc(t) ? (fin ? <b>finalizada {fDT(fin)}</b> : sinF(t) ? 'finalizada sin fecha' : 'finalizada') : <>{fD(r.inicio && r.inicio.slice(0, 10))} → {fD(r.fin && r.fin.slice(0, 10))}</>}{quien && ` · ${quien}`}{hijas && ` · ${kids.length} ${kids.length === 1 ? 'pieza' : 'piezas'}`}</span>
       </button>
       <span className="lfila-m">{m.atr > 0 && <span className="mk bad" title="Atrasada">⚠{hijas ? ' ' + m.atr : ''}</span>}{m.fren > 0 && <span className="mk warn" title="Frenada">⏸{hijas ? ' ' + m.fren : ''}</span>}{!r.parent && E.esProximo(t) && <span className="mk prox" title="Próximo a realizar">⏭</span>}<b>{Math.round(r.avance || 0)}%</b></span>
     </div>
@@ -1354,7 +1390,7 @@ function ProyLista({ roots, ts, p, rango, visQ, q }) {
   const [ab, togAb, setAb] = useSet(); const [verFin, setVerFin] = useState(() => prefG('movil-verfin', false));
   useEffect(() => { if (visQ) setAb(new Set(ts.filter(t => (V.kids[t.id] || []).length && visQ(t)).map(t => t.id))); }, [q]);   // al buscar, abre lo que coincide
   const ord = ordenProy(S);
-  const vis = t => (!visQ || visQ(t)) && (verFin || V.D[t.id].estado !== 'terminada' || (V.kids[t.id] || []).length);
+  const vis = t => (!visQ || visQ(t)) && (verFin || V.D[t.id].estado !== 'terminada' || (V.kids[t.id] || []).length || parteDePiezaAbierta(S, t));
   const filasDe = r0 => { const out = []; const go = (t, d) => { if (!vis(t)) return; out.push({ t, d }); if (ab.has(t.id)) ord(V.kids[t.id] || []).forEach(c => go(c, d + 1)); }; go(r0, 0); return out; };
   const rs = ord(roots).filter(vis);
   return <section className="plista">
@@ -1381,13 +1417,13 @@ function TablaMovil({ roots, vis, orden }) {
         {hasKids ? <button className="tog" onClick={() => tog(t.id)} aria-label={col.has(t.id) ? 'Desplegar' : 'Plegar'}>{col.has(t.id) ? '▸' : '▾'}</button> : <span className="tog" />}
         <button className="tmf-t" aria-expanded={on} onClick={() => togAb(t.id)}>
           <span className="tmf-n">{ok && <span className="g-ok">✓ </span>}{sinF(t) && <span className="g-ok w0" title={SINF_TXT}>! </span>}{t.codigo && <span className="code">{t.codigo} </span>}{t.nombre}{t.cant > 1 && <span className="mut"> ×{t.cant}</span>}</span>
-          <span className="tmf-s">{esTerc(t) ? <span className="est e-terc">{tercTxt(t)}</span> : <span className={'est e-' + (r.parent ? r.estado : estDe(t)).replace(' ', '')}>{estTxt(r.parent ? r.estado : estDe(t))}</span>}{atr && <span className="mk bad">⚠ atrasada</span>}{fren && <span className="mk warn">⏸ frenada</span>}{!r.parent && E.esProximo(t) && <span className="mk prox">⏭ próximo</span>}<span className="mut">{ops || 'sin operario'}</span></span>
+          <span className="tmf-s">{esTerc(t) ? <span className="est e-terc">{tercTxt(t)}</span> : <span className={'est e-' + (r.parent ? r.estado : estDe(t)).replace(' ', '')}>{estTxt(r.parent ? r.estado : estDe(t))}</span>}{ok && !esTerc(t) && finDe(S, V, t) && <span className="mut">finalizada {fDT(finDe(S, V, t))}</span>}{atr && <span className="mk bad">⚠ atrasada</span>}{fren && <span className="mk warn">⏸ frenada</span>}{!r.parent && E.esProximo(t) && <span className="mk prox">⏭ próximo</span>}<span className="mut">{ops || 'sin operario'}</span></span>
         </button>
         <b className="tmf-p">{Math.round(r.avance || 0)}%</b>
       </div>
       {on && <div className="tmf-d">
         <div className="tmf-g">{dato('Cantidad', cantTxt(t))}{dato('Prioridad', t.prioridad)}{!r.parent && dato('Operación', t.operacionId ? operName(S, t.operacionId) : '')}{dato('Operarios', ops)}{!r.parent && dato('Turno', turnoTxt(t))}
-          {dato(r.conHijos ? 'Duración propia' : 'Duración', fN(r.hh) + ' HH')}{dato('Inicio', fDT(r.inicio))}{dato('Fin', fDT(r.fin))}{dato(r.conHijos ? 'HH real propia' : 'HH real', r.hhReal > 0 ? fN(r.hhReal) : '')}{dato('Avance', Math.round(r.avance || 0) + '%')}
+          {dato(r.conHijos ? 'Duración propia' : 'Duración', fN(r.hh) + ' HH')}{dato('Inicio', fDT(r.inicio))}{dato('Fin', fDT((ok && !esTerc(t) && finDe(S, V, t)) || r.fin))}{dato(r.conHijos ? 'HH real propia' : 'HH real', r.hhReal > 0 ? fN(r.hhReal) : '')}{dato('Avance', Math.round(r.avance || 0) + '%')}
           {hasKids && (() => { const hj = hijosDe(V, t.id); return <>{dato('Hijos · plan', fN(hj.hh) + ' HH')}{dato('Hijos · real', hj.hhReal > 0 ? fN(hj.hhReal) + ' HH' : '')}</>; })()}</div>
         {fren && <FrenoTag t={t} />}
         <div className="row"><button className="btn sm pri-b" onClick={() => ui.modal({ k: 'task', id: t.id })}>✎ Editar</button>
@@ -1669,7 +1705,7 @@ function Proyectos({ pv = false, tl = false }) {
         : <Gantt rows={rows} ts={i.ts} entrega={p.entrega} color={p.color} collapsed={colV} toggle={tog} alto={altoG} todo={c => setCol(c ? new Set(i.ts.filter(t => (V.kids[t.id] || []).length).map(t => t.id)) : new Set())} />}</section>;
   const tablas = <><section><div className="sec-h"><h2>Pendientes y en proceso <span className="cnt">{nAct}</span></h2><VistaSel v={vp} set={setVp} /><span className="mut">Mayús + Espacio (Shift + Space) marca la fila · en la casilla alcanza con Espacio</span></div>{vp === 'proceso' ? <TableroProc roots={roots} vis={visAct} tabla={(rs, v) => <TaskTable roots={rs} tipo="proy" vis={v} collapsed={colV} toggle={tog} orden={ord} />} /> : <SeccEstado roots={roots} vis={visAct} tabla={v => <TaskTable roots={roots} tipo="proy" vis={v} collapsed={colV} toggle={tog} orden={ord} />} />}</section>
     <section className="finsec"><div className="sec-h"><button className="dgrp-t fin-t" onClick={() => { setVerFin(!verFin); guardaG('verfin', !verFin); }}><span className="car">{verFin ? '▾' : '▸'}</span><h2>Finalizadas <span className="cnt ok">{nFin}</span></h2></button></div>
-      {verFin && (nFin ? <TaskTable roots={roots} tipo="proy" vis={visFin} collapsed={colV} toggle={tog} orden={ord} /> : <Vacio ic="reloj" chico t="Todavía no hay piezas finalizadas en este proyecto" />)}</section></>;
+      {verFin && (nFin ? <TaskTable roots={roots} tipo="proy" vis={visFin} collapsed={colV} toggle={tog} orden={ord} conFin /> : <Vacio ic="reloj" chico t="Todavía no hay piezas finalizadas en este proyecto" />)}</section></>;
   const kpis = <div className="kpis">
         <Kpi l="Avance" v={Math.round(i.av) + '%'} s={`${fN(i.hh * i.av / 100)} de ${fN(i.hh)} HH`} onClick={() => setDet(det === 'av' ? null : 'av')} on={det === 'av'} />
         <Kpi l="Inicio proyectado" v={fD(i.ini && i.ini.slice(0, 10))} /><Kpi l="Fin proyectado" v={fD(i.fin && i.fin.slice(0, 10))} tone={late ? 'bad' : ''} s={late ? `${E.diffDays(p.entrega, i.fin.slice(0, 10))} d después de la entrega` : p.entrega ? `entrega ${fD(p.entrega)}` : ''} />
@@ -1731,7 +1767,7 @@ function Proyectos({ pv = false, tl = false }) {
         <PendProc donde={(caso ? 'en este caso' : 'en este proyecto') + (qn ? ' · con la búsqueda' : '')} ts={visQ ? i.ts.filter(visQ) : i.ts} />
         <section><div className="sec-h"><h2>Pendientes y en proceso <span className="cnt">{nAct}</span></h2><VistaSel v={vp} set={setVp} /><span className="mut">Mayús + Espacio (Shift + Space) marca la fila · en la casilla alcanza con Espacio</span></div>{vp === 'proceso' ? <TableroProc roots={roots} vis={visAct} tabla={(rs, v) => <TaskTable roots={rs} tipo="proy" vis={v} collapsed={colV} toggle={tog} orden={ord} />} /> : <SeccEstado roots={roots} vis={visAct} tabla={v => <TaskTable roots={roots} tipo="proy" vis={v} collapsed={colV} toggle={tog} orden={ord} />} />}</section>
     <section className="finsec"><div className="sec-h"><button className="dgrp-t fin-t" onClick={() => { setVerFin(!verFin); guardaG('verfin', !verFin); }}><span className="car">{verFin ? '▾' : '▸'}</span><h2>Finalizadas <span className="cnt ok">{nFin}</span></h2></button></div>
-      {verFin && (nFin ? <TaskTable roots={roots} tipo="proy" vis={visFin} collapsed={colV} toggle={tog} orden={ord} /> : <Vacio ic="reloj" chico t="Todavía no hay piezas finalizadas en este proyecto" />)}</section>
+      {verFin && (nFin ? <TaskTable roots={roots} tipo="proy" vis={visFin} collapsed={colV} toggle={tog} orden={ord} conFin /> : <Vacio ic="reloj" chico t="Todavía no hay piezas finalizadas en este proyecto" />)}</section>
   </div>;
 }
 
@@ -3876,6 +3912,7 @@ export function App({ db, ses, S0 }) {
       {modal && modal.k === 'hoy' && <Hoy onClose={close} />}
       {modal && modal.k === 'frenar' && <FrenarDlg id={modal.id} pausa={false} onClose={close} />}
       {modal && modal.k === 'tercerizar' && <TercerizarDlg id={modal.id} ids={modal.ids} onClose={close} />}
+      {modal && modal.k === 'fechaFin' && <FechaFinDlg ids={modal.ids} sin={modal.sin} onClose={close} />}
       {modal && modal.k === 'retomar' && <RetomarDlg id={modal.id} onClose={close} />}
       {modal && modal.k === 'proceso' && <ProcesoDlg id={modal.id} onClose={close} />}
       {modal && modal.k === 'meter' && <MeterDlg {...modal} onClose={close} />}
