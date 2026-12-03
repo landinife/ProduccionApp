@@ -2354,7 +2354,7 @@ function CalOpDlg({ opIni, asignados, onElegir, onClose }) {
 }
 // Detalle de un día: qué suma esas horas
 function DiaOpDet({ x, o, cerrar }) {
-  const { S, V, ui, pm } = useApp(); const porIni = (a, b) => String(V.byId[a.t]?.inicio || '9').localeCompare(String(V.byId[b.t]?.inicio || '9'));   // 3/12: del día, primero la que empieza antes const s0 = E.schedAt(S, x.d), jor = E.capN(S, o.id, x.d), ext = x.aus ? 0 : E.extraDe(S, o.id, x.d);
+  const { S, V, ui, pm } = useApp(); const porIni = (a, b) => String(V.byId[a.t]?.inicio || '9').localeCompare(String(V.byId[b.t]?.inicio || '9')); const s0 = E.schedAt(S, x.d), jor = E.capN(S, o.id, x.d), ext = x.aus ? 0 : E.extraDe(S, o.id, x.d);
   return <div className="calg-det oc-det"><div className="sec-h"><h3>{E.fDia(x.d)} · {o.nombre}</h3><button className="btn sm" onClick={cerrar}>Cerrar</button></div>
     <p className="mut">{x.aus ? `Ausente: ${x.aus.motivo}. ` : ausParcial(S, o.id, x.d) ? `${ausParcial(S, o.id, x.d).txt} (${fN(ausParcial(S, o.id, x.d).h)} h fuera). ` : x.fer ? `Feriado: ${x.fer.nombre}. ` : x.finde && !ext ? 'Fin de semana. ' : ''}Disponible {fN(x.dp)} h{x.dp > 0 ? ` (jornada ${fN(jor)} h${ext ? ` + ${fN(ext)} h extra` : ''})` : ''} · cargadas {fN(x.c.total)} h{x.p.total > 0.05 ? ` · planificadas ${fN(x.p.total)} h` : ''}{x.fut ? '' : ` · sin asignar ${fN(x.sin)} h`}{x.exc > 0.05 ? ` · ${fN(x.exc)} h de más` : ''}</p>
     {x.alerta === 'over' && <p className="note bad">Se cargaron más horas de las que tenía disponibles. Revisá las horas reales de las piezas de abajo, si las extras están habilitadas ese día, o si una pieza quedó con un inicio o un fin equivocado (una pieza finalizada ocupa todo el tiempo entre su inicio y su fin real).</p>}
