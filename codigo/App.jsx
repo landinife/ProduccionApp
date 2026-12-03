@@ -384,8 +384,11 @@ function ProcesoDlg({ id, onClose }) {
   const [opId, setOpId] = useState(''); const [ops, setOps] = useState([]); const [hh, setHh] = useState(1);
   const [hecho, setHecho] = useState(false); const [dia, setDia] = useState(E.today()); const [hora, setHora] = useState('');
   const [restar, setRestar] = useState(true);
+  const [calOp, setCalOp] = useState(false);   // 02/12: calendario de los operarios para elegir quién y cuándo
   if (!t || !E.puedeCorte(S, t)) return null;
   const base = E.nomBase(t.nombre), cant = Math.max(1, Number(t.cant) || 1);
+  const ens = E.conHijasReales(S, t);   // 02/12: ensamblaje (tiene piezas hijas): el proceso nuevo es propio del ensamblaje y no espera a sus hijas
+  const primeroEns = ens && !S.tareas.some(x => x.parentId === t.id && x.parte);
   const opNom = opId ? operName(S, opId) : '';
   const esCorte = !!opId && /corte/i.test(opNom);
   const abierta = t.partes ? S.tareas.some(x => x.parentId === t.id && !x.corte && x.estado !== 'terminada' && Number(x.hh) > hh) : t.estado !== 'terminada' && Number(t.hh) > hh;
@@ -397,25 +400,28 @@ function ProcesoDlg({ id, onClose }) {
     if (!(hh > 0)) { ui.toast('Poné las horas de este proceso'); return; }
     if (hecho && !ops.length) { ui.toast('Elegí quién lo hizo'); return; }
     if (hecho && !dia) { ui.toast('Elegí el día'); return; }
+    if (esCorte && ens) { ui.toast('Un ensamblaje no lleva corte de material: elegí otro proceso, o cargá el corte desde una de sus piezas'); return; }
     const inicio = dia && (hecho || hora || dia !== E.today()) ? dia + 'T' + (hora || '00:00') : null;
     if (esCorte) {
       up(s => E.agregarCorte(s, t.id, { ops, hh, inicio, hecho, restar: restar && abierta }));
       ui.toast(hecho ? `Corte cargado: ${fHM(hh)} de ${ops.map(o => opName(S, o)).join(', ')}` : 'Corte agregado a la pieza');
     } else {
       up(s => E.agregarProceso(s, t.id, { operacionId: opId, ops, hh, inicio, hecho }));
-      ui.toast(`Proceso agregado: ${opNom}. Arranca después de la parte anterior.`);
+      ui.toast(primeroEns ? `Proceso agregado al ensamblaje: ${opNom}. No espera a sus piezas: arranca cuando lo programes.` : `Proceso agregado: ${opNom}. Arranca después de la parte anterior.`);
     }
     onClose(); };
   return createPortal(<Modal title={'⚙ Nuevo proceso · ' + base} onClose={onClose} foot={<><span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" onClick={ok}>⚙ Agregar proceso</button></>}>
-    <p className="mut">Suma una parte de otro proceso a esta pieza, con el mismo código: por ejemplo, fresado después de tornería, o un corte de material. Cada proceso tiene su operario, sus horas y su tarifa, y arranca cuando termina el anterior.</p>
+    {ens ? <p className="mut">Suma un proceso propio a este ensamblaje (por ejemplo soldadura o armado del conjunto), además de lo que tienen adentro sus piezas. Tiene su operario, sus horas y su tarifa; el ensamblaje suma sus piezas más este proceso. {primeroEns ? 'No espera a las piezas: elegís vos cuándo empieza.' : 'Arranca cuando termina el proceso anterior del ensamblaje.'}</p>
+      : <p className="mut">Suma una parte de otro proceso a esta pieza, con el mismo código: por ejemplo, fresado después de tornería, o un corte de material. Cada proceso tiene su operario, sus horas y su tarifa, y arranca cuando termina el anterior.</p>}
     <label className="fld">Proceso<select value={opId} onChange={e => { setOpId(e.target.value); setOps([]); }} aria-label="Proceso"><option value="">Elegí el proceso…</option>{S.operaciones.map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select></label>
     {opId && !esCorte && <small className="hint">{vh ? `Tarifa: US$ ${fN(vh.valor)} por hora` : 'Este proceso no tiene tarifa cargada: el costo quedará incompleto.'}</small>}
     <div className="fld"><span>{hecho ? 'Quién lo hizo' : '¿Quién lo hace?'}{!hecho && <small className="mut"> (opcional)</small>}{opId && !opsDe.length && <small className="mut"> · ningún operario tiene este proceso cargado; se muestran todos</small>}</span>
-      <div className="togs">{(opsDe.length ? opsDe : S.operarios.filter(o => o.activo)).map(o => <button key={o.id} type="button" className={'togb' + (ops.includes(o.id) ? ' on' : '')} onClick={() => tog(o.id)}>{o.nombre}</button>)}</div></div>
+      <div className="togs">{(opsDe.length ? opsDe : S.operarios.filter(o => o.activo)).map(o => <button key={o.id} type="button" className={'togb' + (ops.includes(o.id) ? ' on' : '')} onClick={() => tog(o.id)}>{o.nombre}</button>)}<button type="button" className="btn sm" title="Mirar el calendario de los operarios: días y horas libres. Al tocar un día, lo usa como inicio de este proceso" onClick={() => setCalOp(true)}>📅 Ver calendario</button></div></div>
     <div className="fld"><span>{hecho ? 'Horas reales de este proceso' : 'Horas planificadas de este proceso'}</span><HM value={hh} onChange={setHh} cant={cant} titulo="Horas de este proceso" /></div>
     <div className="fld"><span>¿Ya se hizo?</span><div className="seg"><button type="button" className={!hecho ? 'on' : ''} onClick={() => setHecho(false)}>Por hacer</button><button type="button" className={hecho ? 'on' : ''} onClick={() => setHecho(true)}>Ya se hizo</button></div></div>
     <label className="fld">{hecho ? 'Día' : 'Desde (opcional)'}<span className="row"><input type="date" value={dia} max={hecho ? E.today() : undefined} onChange={e => setDia(e.target.value)} /><input type="time" value={hora} aria-label="Hora" onChange={e => setHora(e.target.value)} /></span></label>
     {esCorte && abierta && <label className="chk"><input type="checkbox" checked={restar} onChange={e => setRestar(e.target.checked)} /> Restar estas horas de lo planificado de la pieza (si su tiempo ya incluía el corte, como el tiempo estándar del historial)</label>}
+    {calOp && <CalOpDlg opIni={ops[0]} asignados={ops} onElegir={(ini, op, solo) => { setOps(p => solo ? [op] : p.includes(op) ? p : [...p, op]); setDia(ini.slice(0, 10)); setHora(ini.slice(11, 16)); if (ini.slice(0, 10) > E.today()) setHecho(false); }} onClose={() => setCalOp(false)} />}
   </Modal>, document.body);
 }
 function RetomarDlg({ id, onClose }) {
@@ -1006,6 +1012,7 @@ function TaskTable({ roots, tipo, vis, collapsed, toggle, orden, universo }) {
       // Si ya se hizo alguna parte y ninguna de las que faltan está corriendo, el padre está en pausa: dice cuál lo deja así (30/11)
       const pa = E.partesAbiertas(S, t.id), ab = pa ? pa.abiertas : [], hecha = (V.kids[t.id] || []).some(x => x.parte && x.estado === 'terminada'), nomP = x => (x.nombre.match(/\((parte \d+|corte)\)\s*$/) || [, x.nombre])[1];
       const pausa = hecha && ab.length > 0 && !ab.some(x => E.corriendo(x));
+      if ((V.kids[t.id] || []).some(x => !x.parte)) return <span className="tjun tjun-p" title="Ensamblaje con procesos propios (por ejemplo soldadura o armado del conjunto): suma sus piezas más estos procesos">{n === 1 ? '1 proceso propio' : n + ' procesos propios'}</span>;   // 02/12
       return <span className={'tjun tjun-p' + (pausa ? ' warn' : '')} title={pausa ? `En pausa: falta finalizar ${ab.map(x => x.nombre).join(', ')}` : 'Pieza partida (por una pausa, un cambio de turno o el corte de material): suma sus partes'}>partida en {n}{pausa ? ` · en pausa: falta ${ab.map(nomP).join(', ')}` : ''}</span>; }
     return null; };
   // Flechas de la pieza original a sus partes (26/11): al partirse (pausa, frenada, cambio de turno o corte de material)
@@ -1448,7 +1455,9 @@ const PP_PAL = ['#4E79A7', '#F28E2B', '#59A14F', '#B07AA1', '#EDC948', '#76B7B2'
 /* Estado y horas plan pendientes de una pieza con trabajo propio (null = no cuenta: tercerizada, parte suelta o ensamblaje). */
 const ppHoja = (V, t) => {
   if (!t || !V.D[t.id] || t.tercerizada || t.parte || (V.D[t.id].parent && !t.partes)) return null;
-  if (t.partes) { const ab = (V.kids[t.id] || []).filter(x => !x.tercerizada && x.estado !== 'terminada');
+  if (t.partes) { const kk = V.kids[t.id] || [], ens = kk.some(x => !x.parte);   // 02/12: ensamblaje con procesos propios: cuentan solo sus partes (las hijas reales ya cuentan por su cuenta)
+    if (ens && (!t.parentId || t.agrupa)) return null;
+    const ab = kk.filter(x => (!ens || x.parte) && !x.tercerizada && x.estado !== 'terminada');
     return { k: ab.length ? ab.map(claseT).sort((a, b) => PP_ORD[a] - PP_ORD[b])[0] : 'terminada', hh: ab.reduce((a, x) => a + (Number(x.hh) || 0), 0) }; }
   const k = claseT(t); return { k, hh: k === 'terminada' ? 0 : Number(t.hh) || 0 };
 };
@@ -1777,7 +1786,10 @@ function TaskEditor({ id, draft, onClose }) {
     up(s => { const s0 = pisa.length ? E.pausarEnCurso(s, x.ops, x.id) : corta.length && meter ? E.interrumpir(s, x, x.inicio, retoma) : s; let s2 = E.patchTask(isNew ? { ...s0, tareas: [...s0.tareas, x] } : s0, x.id, x, mover);
       if (isNew) (pVal || []).forEach(p => { const o = { ops: p.op ? [p.op] : [], hh: Number(p.hh) || 0 }; s2 = /corte/i.test(operName(s2, p.operacionId)) ? E.agregarCorte(s2, x.id, { ...o, restar: false }) : E.agregarProceso(s2, x.id, { ...o, operacionId: p.operacionId }); });
       if (!cierra) return s2; r = E.trasCerrar(s2, s, x.id, finPlan); return r.S; });
-    const a = avisoCadena(r); if (a) ui.toast(a); onClose();
+    // 02/12: si se finalizó una parte desde el editor y quedan otras sin finalizar, avisa que el padre sigue en pausa (igual que desde Taller y las tablas)
+    const pa = !isNew && x.parte && x.estado === 'terminada' && orig.estado !== 'terminada' ? E.partesAbiertas({ ...S, tareas: S.tareas.map(y => y.id === x.id ? x : y) }, x.id) : null;
+    const falta = pa && pa.abiertas.length ? `"${pa.padre.nombre}" sigue en pausa: falta finalizar ${pa.abiertas.map(y => y.nombre).join(', ')}.` : '';
+    const a = [avisoCadena(r), falta].filter(Boolean).join(' '); if (a) ui.toast(a); onClose();
     if (viaR && x.estado !== 'terminada') aplicarRestan({ ...S, tareas: S.tareas.map(y => y.id === x.id ? x : y) }, up, ui, x.id, rNuevo, { cant: Number(t.cant) || 0 });
   };
   const foot = <>
@@ -1802,7 +1814,7 @@ function TaskEditor({ id, draft, onClose }) {
         <label>Fecha de carga de la orden<input id="te-cre" type="date" value={t.creada || ''} max={E.today()} onChange={e => set('creada', e.target.value)} /></label></>}
       <label>Prioridad<select id="te-pri" value={t.prioridad} onChange={e => set('prioridad', e.target.value)}><option>alta</option><option>media</option><option>baja</option></select></label>
       {parent && t.agrupa && <label className="chk g2"><input type="checkbox" checked onChange={() => set('agrupa', false)} /> Es solo un grupo (destildá si este paso lleva trabajo propio)</label>}
-      {parent ? <><p className="note g2">{t.partes ? 'Esta tarea está partida en partes' : t.agrupa ? 'Es un grupo (por ejemplo Mecanizado o Soldadura)' : 'Es un ensamblaje general (primer nivel)'}: sus fechas, horas y avance salen del resumen de todo lo que tiene adentro ({fDT(V.D[id].inicio)} → {fDT(V.D[id].fin)}, {fN(V.D[id].hh)} HH, {Math.round(V.D[id].avance)}%).</p>{t.partes && <div className="g2"><ProcHH S={S} t={t} grande /></div>}{t.partes && !isNew && <TramosPadre t={t} />}</> : <>
+      {parent ? <><p className="note g2">{t.partes ? ((V.kids[id] || []).some(x => !x.parte) ? 'Este ensamblaje tiene procesos propios además de sus piezas' : 'Esta tarea está partida en partes') : t.agrupa ? 'Es un grupo (por ejemplo Mecanizado o Soldadura)' : 'Es un ensamblaje general (primer nivel)'}: sus fechas, horas y avance salen del resumen de todo lo que tiene adentro ({fDT(V.D[id].inicio)} → {fDT(V.D[id].fin)}, {fN(V.D[id].hh)} HH, {Math.round(V.D[id].avance)}%).</p>{t.partes && <div className="g2"><ProcHH S={S} t={t} grande /></div>}{t.partes && !isNew && <TramosPadre t={t} />}</> : <>
         {!!id && (V.kids[id] || []).length > 0 && t.parentId && <label className="chk g2"><input type="checkbox" checked={!!t.agrupa} onChange={e => set('agrupa', e.target.checked)} /> Es solo un grupo (no lleva trabajo propio: suma lo que tiene adentro)</label>}
         {!!id && (V.kids[id] || []).length > 0 && <p className="note g2">Esta pieza tiene {(V.kids[id] || []).length} {(V.kids[id] || []).length === 1 ? 'hija' : 'hijas'} y lleva su propio trabajo (por ejemplo, soldarlas o armarlas): las horas, el operario y el avance son solo de este paso. Empieza cuando terminan sus hijas.{(() => { const hj = hijosDe(V, id); return <> Sus hijas suman <b>{fN(hj.hh)} HH planificadas</b> y <b>{hj.hhReal > 0 ? fN(hj.hhReal) : '0'} HH reales</b>.</>; })()}</p>}
         {t.tipo === 'proy' && !isNew && <label className="chk g2"><input type="checkbox" checked={!!t.manual} onChange={e => set('manual', e.target.checked)} /> Fecha fijada a mano 📌 (no se corre por las etapas anteriores)</label>}

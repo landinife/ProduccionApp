@@ -235,7 +235,8 @@ export function partesAbiertas(S, id) {
   let t = S.tareas.find(x => x.id === id); if (!t) return null;
   if (!t.partes) { const p = t.parentId && S.tareas.find(x => x.id === t.parentId); if (!p || !p.partes) return null; t = p; }
   const hojas = []; const rec = x => { if (esGrupo(S, x)) S.tareas.filter(y => y.parentId === x.id).forEach(rec); else hojas.push(x); };
-  rec(t);
+  // 02/12: si es un ensamblaje con procesos propios, "en pausa" mira solo sus partes (las hijas reales son otras piezas)
+  if (conHijasReales(S, t)) S.tareas.filter(y => y.parentId === t.id && y.parte).forEach(rec); else rec(t);
   return { padre: t, abiertas: hojas.filter(x => x.estado !== 'terminada' && !sinTrabajo(x)) };
 }
 // Sin empezar: pendiente o próximo a realizar (estado 'proximo', 10/11). Para el motor (planificar, calendario, juntar) son lo mismo.
@@ -485,7 +486,7 @@ export function partir(S, id, { ops, correr, turno, desde, corte, fab } = {}) {
   if (L < 0.05 && av <= 0) return { ...S, tareas: S.tareas.map(x => x.id === id ? { ...x, estado: correr ? 'en proceso' : 'pendiente', pausada: !correr, ops: ops || x.ops, crono: correr ? { acum: 0, desde: ahora } : null, ...(tu !== t.turno ? { turno: tu, inicio: normStart(S, ini0, tu, ops || x.ops) } : {}) } : x) };
   const resto = r2(Math.max(0.25, av > 0 ? H * (1 - av / 100) : H - L)), hecho = r2(Math.max(0.05, H - resto));
   const par = t.parentId && S.tareas.find(x => x.id === t.parentId), cont = par && par.partes;
-  const base = cont ? par.nombre : t.nombre, k = cont ? S.tareas.filter(x => x.parentId === par.id).length : 1;
+  const base = cont ? par.nombre : t.nombre, k = cont ? S.tareas.filter(x => x.parentId === par.id && x.parte).length : 1;
   const nOps = ops || t.ops, rid = uid();
   const hechaP = { hh: hecho, estado: 'terminada', avance: 100, hhReal: L, finReal: now, crono: { acum: L, desde: null }, pausada: false, empuje: null, parte: true, ...(Number(fab) > 0 ? { cantFab: Math.floor(Number(fab)) } : {}) };   // fab: unidades que se fabricaron en este tramo
   const restoT = { ...t, id: rid, parentId: cont ? par.id : t.id, nombre: `${base} (parte ${k + 1})`, hh: resto, estado: correr ? 'en proceso' : 'pendiente', pausada: !correr, crono: correr ? { acum: 0, desde: ahora } : null, avance: 0, hhReal: 0, finReal: null, ops: nOps, turno: tu, inicio: nOps.length ? normStart(S, ini0, tu, nOps) : null, preds: [], empuje: null, parte: true, partes: false, frenada: null, frenoHist: null };
@@ -689,7 +690,7 @@ export function partirEnDia(S, id, d, turno) {
   if (antes < 0.05) return patchTask(S, id, { turno, inicio: ini, empuje: null }, true);
   if (antes >= H - 0.05) return S;
   const par = t.parentId && S.tareas.find(x => x.id === t.parentId), cont = par && par.partes;
-  const base = cont ? par.nombre : t.nombre, k = cont ? S.tareas.filter(x => x.parentId === par.id).length : 1;
+  const base = cont ? par.nombre : t.nombre, k = cont ? S.tareas.filter(x => x.parentId === par.id && x.parte).length : 1;
   const resto = { ...t, id: uid(), parentId: cont ? par.id : t.id, nombre: `${base} (parte ${k + 1})`, hh: r2(H - antes), turno, inicio: ini, estado: 'pendiente', pausada: false, crono: null, avance: 0, hhReal: 0, finReal: null, preds: [], empuje: null, parte: true, partes: false, frenada: null, frenoHist: null };
   const primera = { hh: antes, parte: true, avance: Math.min(100, Math.round((Number(t.avance) || 0) * H / antes)) };
   const tareas = cont ? S.tareas.map(x => x.id === id ? { ...x, ...primera } : x).concat(resto)
@@ -705,8 +706,12 @@ export function partirEnDia(S, id, d, turno) {
 export const nomBase = n => (n || '').replace(/\s*\((?:parte \d+|corte)\)\s*$/i, '');
 export function puedeCorte(S, t) {
   if (!t) return false; if (t.parte) t = S.tareas.find(x => x.id === t.parentId); if (!t || t.tercerizada) return false;
-  const ch = S.tareas.filter(x => x.parentId === t.id); return t.partes ? ch.length > 0 && ch.every(x => x.parte) : !ch.length;
+  // 02/12: un ensamblaje (pieza con hijas reales) también puede llevar procesos propios; sus partes conviven con sus hijas
+  const ch = S.tareas.filter(x => x.parentId === t.id); return t.partes ? ch.some(x => x.parte) : true;
 }
+// Ensamblaje con hijas reales (no partes). Si es de primer nivel o un grupo, no tiene trabajo propio: solo suma lo que tiene adentro.
+export const conHijasReales = (S, t) => !!t && S.tareas.some(x => x.parentId === t.id && !x.parte);
+export const sinTrabajoPropio = (S, t) => !!t && conHijasReales(S, t) && (!t.parentId || !!t.agrupa);
 // horas de corte sugeridas: promedio por unidad de los cortes finalizados de la misma pieza (por código) × cantidad
 export function corteSug(S, t) {
   const k = claveCod(nomBase(t.nombre)); if (!k) return null;
@@ -717,7 +722,7 @@ export function corteSug(S, t) {
 }
 export function agregarCorte(S, id, { ops = [], hh = 0, inicio = null, hecho = false, restar = false } = {}) {
   let t = S.tareas.find(x => x.id === id); if (t && t.parte) t = S.tareas.find(x => x.id === t.parentId);
-  if (!puedeCorte(S, t)) return S;
+  if (!puedeCorte(S, t) || conHijasReales(S, t)) return S;   // el corte de material es de una pieza, no de un ensamblaje
   const H = r2(Math.max(0, Number(hh) || 0)), turno = t.turno === 'ambos' ? 'normal' : (t.turno || 'normal'), n = Math.max(1, ops.length), cid = uid(), base = nomBase(t.nombre);
   const c = { ...t, id: cid, parentId: t.id, nombre: `${base} (corte)`, ops, turno, hh: H, parte: true, corte: true, partes: false, agrupa: false, preds: [], empuje: null, pausada: false, frenada: null, frenoHist: null,
     tercerizada: false, sinFecha: false, proximo: null, manual: false, realFin: false, opAuto: false, material: '', peso: null, avance: 0, hhReal: 0, finReal: null, crono: null, estado: 'pendiente', inicio: null };
@@ -751,7 +756,9 @@ export function agregarProceso(S, id, { operacionId = '', ops = [], hh = 0, inic
   const opN = (S.operaciones.find(o => o.id === operacionId) || {}).nombre || 'Otro proceso';
   let S1 = S, prevId = null;
   if (t.partes) { const ps = S.tareas.filter(x => x.parentId === t.id && x.parte && !x.corte); prevId = ps.length ? ps[ps.length - 1].id : null; }
-  else {   // pieza sin partes: su proceso actual pasa a ser la parte 1 y el nuevo proceso va detrás
+  else if (sinTrabajoPropio(S, t)) {   // 02/12: ensamblaje de primer nivel (o grupo): no tiene proceso propio que pasar a parte 1; el nuevo es el primero y arranca libre
+    S1 = { ...S, tareas: S.tareas.map(x => x.id === t.id ? { ...x, partes: true, crono: null, pausada: false, frenada: null, empuje: null } : x) };
+  } else {   // pieza sin partes: su proceso actual pasa a ser la parte 1 y el nuevo proceso va detrás
     const mec = { ...t, id: uid(), parentId: t.id, nombre: `${base} (parte 1)`, preds: [], partes: false, parte: true };
     S1 = { ...S, tareas: S.tareas.map(x => x.id === t.id ? { ...x, partes: true, crono: null, pausada: false, frenada: null, empuje: null } : x).concat(mec) };
     prevId = mec.id;
@@ -961,11 +968,15 @@ export function fabricaciones(S) {
     if (t.parte) return;
     const ps = t.partes ? (hijos[t.id] || []).filter(x => x.parte) : null;
     if (ps && ps.length) {   // pieza hecha en partes
+      const ensP = (hijos[t.id] || []).some(x => !x.parte);   // 02/12: ensamblaje con procesos propios (sus partes) además de sus hijas
+      if (ensP && (!t.parentId || t.agrupa)) return;   // de primer nivel o grupo: no se registra como pieza, igual que antes
       if (!ps.every(x => x.estado === 'terminada')) return;
       const hh = ps.reduce((a, x) => a + (Number(x.hhReal) || 0), 0); if (!(hh > 0)) return;
       const fin = ps.map(x => x.finReal || x.inicio || '').sort().pop();
       const hc = ps.filter(x => x.corte).reduce((a, x) => a + (Number(x.hhReal) || 0), 0);   // de esas horas, las del corte de material (24/11)
-      c.push({ ...regFab(t, hh, fin, [...new Set(ps.flatMap(x => x.ops || []))]), ...(hc > 0 ? { hc } : {}) });
+      const rP = { ...regFab(t, hh, fin, [...new Set(ps.flatMap(x => x.ops || []))]), ...(hc > 0 ? { hc } : {}) };
+      if (ensP) { const out = []; desglose(t, 1, out); rP.ens = true; rP.desg = out; }   // el costo suma el de todas sus hijas
+      c.push(rP);
       return;
     }
     // ensamblaje (por ejemplo una pieza soldada): pieza con trabajo propio que tiene piezas hijas; su costo suma el de todas sus hijas
@@ -1178,6 +1189,7 @@ export function necesidades(S, items) {
     if (t.parte || t.tercerizada || (t.tipo !== 'rep' && term.has(t.proyId))) return;
     const hs = hijos[t.id] || [], ps = t.partes ? hs.filter(x => x.parte) : [];
     let pend;
+    if (ps.length && sinTrabajoPropio(S, t)) return;   // ensamblaje de primer nivel con procesos propios: no consume material, solo resume
     if (ps.length) pend = ps.every(esPend);   // pieza hecha en partes: el material se retira una vez
     else { if ((t.agrupa || !t.parentId) && hs.length) return; pend = esPend(t); }   // grupo: solo resume a sus hijos
     if (!pend) { if (t.estado !== 'terminada') enCurso++; return; }
