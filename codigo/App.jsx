@@ -2747,6 +2747,14 @@ function CorteCfg() {
       <button className="btn sm danger" onClick={() => setC({ rangos: R.filter((_, j) => j !== i) })}>Borrar</button></div>)}
   </section>;
 }
+// Configuración → Sobrante de chapa (03/12): % que se suma a la fracción de chapa del rectángulo de corte por lo que no se aprovecha (bordes, restos entre rectángulos)
+function ChapaCfg() {
+  const { S, up } = useApp(); const PL = useContext(PlCtx), T = 'Sobrante de chapa', v = S.cfg.chapaSobrante;
+  return <section className={'card' + PL.c(T)}><div className="sec-h"><h2>{PL.h(T)}</h2></div>
+    <p className="mut">El costo de una pieza de chapa sale de la fracción de chapa que ocupa su rectángulo de corte (que ya contempla el desperdicio de la propia pieza). Acá podés sumar un % chico por lo que no se aprovecha de la chapa entera: bordes y restos entre rectángulos. Con 0 no se suma nada.</p>
+    <div className="lrow"><label className="inl">Sobrante (%)<input className="vh" type="number" min="0" step="0.5" value={v ?? ''} placeholder="0" onChange={e => up(s => ({ ...s, cfg: { ...s.cfg, chapaSobrante: e.target.value === '' ? null : Number(e.target.value) } }))} /></label><span className="mut">se suma sobre la fracción de chapa de cada pieza</span></div>
+  </section>;
+}
 function ListEdit({ title, items, onAdd, onDel, render, addLabel, extra, nota, rowClass }) {
   const PL = useContext(PlCtx); const { ui } = useApp();
   return <section className={'card' + PL.c(title)}><div className="sec-h"><h2>{PL.h(title)}</h2><div className="row">{extra}<button className="btn" onClick={onAdd}>{addLabel || '+ Agregar'}</button></div></div>
@@ -2755,7 +2763,7 @@ function ListEdit({ title, items, onAdd, onDel, render, addLabel, extra, nota, r
     {items.map((it, i) => <div key={it.id || i} className={'lrow' + (rowClass ? rowClass(it) : '')}>{render(it, i)}<button className="btn sm danger" onClick={() => { const nom = typeof it === 'string' ? it : (it.nombre || it.email || ''); ui.confirmar({ titulo: '¿Borrar' + (nom ? ` “${nom}”` : ' este elemento') + '?', texto: 'Se borra de la lista. Podés deshacerlo arriba.', si: 'Sí, borrar', peligro: true, onSi: () => onDel(it, i) }); }}>Borrar</button></div>)}</section>;
 }
 const PlCtx = createContext({ c: () => '', h: t => t });
-const CFG_SECS = ['Atajos de teclado', 'Operarios', 'Días que viene (ocasionales)', 'Cargar ausencias (calendario)', 'Calendario de ausencias', 'Motivos de ausencia', 'Ausencias', 'Operaciones', 'Códigos de operación', 'Tarifas de mano de obra', 'Materiales', 'Corte de serrucho', 'Horarios laborales', 'Feriados', 'Usuarios y permisos', 'Color de énfasis', 'Datos', 'Registro de cambios', 'Sesión'];
+const CFG_SECS = ['Atajos de teclado', 'Operarios', 'Días que viene (ocasionales)', 'Cargar ausencias (calendario)', 'Calendario de ausencias', 'Motivos de ausencia', 'Ausencias', 'Operaciones', 'Códigos de operación', 'Tarifas de mano de obra', 'Materiales', 'Corte de serrucho', 'Sobrante de chapa', 'Horarios laborales', 'Feriados', 'Usuarios y permisos', 'Color de énfasis', 'Datos', 'Registro de cambios', 'Sesión'];
 function Atajos() {
   const PL = useContext(PlCtx);
   const G = [['En todas las pantallas', [['Esc', 'Cierra la ventana abierta (editar tarea, operario, parte del día…)'], ['Ctrl + Z', 'Deshace el último cambio (si estás escribiendo en una celda, deshace lo escrito)'], ['Ctrl + Y  /  Ctrl + Mayús + Z', 'Rehace lo que deshiciste']]],
@@ -2855,6 +2863,7 @@ function Config() {
         <label className="inl">USD/kg<input aria-label="Precio por kg" className="vh" type="number" min="0" step="0.01" value={m.precio ?? ''} placeholder="0" onChange={e => setL('materiales', m.id, { precio: e.target.value === '' ? null : Number(e.target.value), fecha: E.today() })} /></label>
         <span className="mut fch">{m.precio > 0 ? 'al ' + fFecha(m.fecha) : ''}</span></>} />
     <CorteCfg />
+    <ChapaCfg />
     <section className={'card' + PL.c('Horarios laborales')}><div className="sec-h"><h2>{PL.h('Horarios laborales')}</h2><button className="btn pri-b" onClick={cambiar}>Pasar a horario de {otra}</button></div>
       <p className="mut">Activo: <b className="acc">{act}</b> desde el {fD(S.cfg.temporadas[S.cfg.temporadas.length - 1].desde)}. Queda así hasta que lo cambies.</p>
       <div className="hor">{['invierno', 'verano'].map(t => { const h = S.cfg.horarios[t], net = E.netOf(h); return <div key={t} className={'horc' + (t === act ? ' on' : '')}><b>{t}</b>
@@ -3059,7 +3068,7 @@ const nomIt = it => it ? `${it.codigo ? it.codigo + ' · ' : ''}${it.descripcion
 const EST_MAT = { falta: ['No alcanza', 'var(--bad)'], res: ['Usa material reservado', 'var(--warn)'], ok: ['Alcanza', 'var(--ok)'] };
 // precio de StockApp de una ficha: "0,551 m × US$ 21,50/m · OC 0153 · 20/11/26" (y de cuántos $ salió si estaba en pesos)
 const fMs = n => n ? new Date(n).toISOString().slice(0, 10) : '';
-const precioTxt = ms => !ms || ms.usdU == null ? '' : `${fQ(ms.q)} ${ms.u} × ${fPlata(ms.pu)}/${ms.u}${ms.pr.ars ? ` (de $ ${fN(ms.pr.ars)} con dólar ${fN(ms.pr.dolar)})` : ''}${ms.pr.oc ? ' · ' + ms.pr.oc : ms.pr.mano ? ' · cargado a mano' : ''}${ms.pr.fecha ? ' · ' + fFecha(fMs(ms.pr.fecha)) : ''}`;
+const precioTxt = ms => !ms || ms.usdU == null ? '' : `${ms.ch ? fN(ms.q * 100) + ' % de la chapa' : fQ(ms.q) + ' ' + ms.u} × ${fPlata(ms.pu)}/${ms.ch ? 'chapa' : ms.u}${ms.pr.ars ? ` (de $ ${fN(ms.pr.ars)} con dólar ${fN(ms.pr.dolar)})` : ''}${ms.pr.oc ? ' · ' + ms.pr.oc : ms.pr.mano ? ' · cargado a mano' : ''}${ms.pr.fecha ? ' · ' + fFecha(fMs(ms.pr.fecha)) : ''}`;
 const consTxt = c => !c ? '' : c.modo === 'm' ? `${fN(c.L)} mm + ${fN(c.c)} mm de corte` : c.modo === 'barra' ? `${fN(c.L)} + ${fN(c.c)} mm de una barra de ${fN(c.lb)} mm` : c.modo === 'kg' ? 'peso por unidad de la ficha' : c.modo === 'man' ? 'escrito a mano' : '1 por pieza';
 function dondeMat(S, V, p) { const t = V.byId[p.id]; if (!t) return '—'; if (p.tipo === 'rep') { const r = V.rootOf(t); return `${r.orden || 'S/N'} · ${r.cliente || ''}`; } const pr = S.proyectos.find(x => x.id === p.proyId); return pr ? pr.nombre : 'Proyecto'; }
 
@@ -3186,13 +3195,13 @@ function ImportFichas({ d, onClose }) {
 // línea de la ficha de Tiempos y Costos: a qué ítem de StockApp va y cuánto consume
 function FichaStockLinea({ k, nombre }) {
   const { S, ui, pm, stock } = useApp(); const f = E.fichaDe(S, k) || {}; const it = stock && stock.items ? stock.items.find(i => i.id === f.stockId) : null, c = E.consumoU(S, f, it);
-  return <span className="mut fstk">{f.chapa ? <>Material: sale de chapa (nesting){it ? <> · <b>{nomIt(it)}</b>{f.pesoU ? ` · ${fN(f.pesoU)} kg por unidad` : ' · falta el peso'}</> : ''}.</> : f.noMat ? 'No consume material de stock.' : f.stockId ? <>StockApp: <b>{it ? nomIt(it) : stock && stock.items ? 'ítem borrado en StockApp' : 'ítem vinculado'}</b>{c ? ` · consume ${fQ(c.q)} ${uIt(it)} por unidad (${consTxt(c)})` : f.largoU ? ` · largo ${fN(f.largoU)} mm` : ' · falta el largo'}</> : 'Sin ítem de StockApp (no entra al aviso de material).'}{f.deFam && <span className="tag fam">de la familia</span>}
+  return <span className="mut fstk">{f.chapa ? <>Material: sale de chapa (nesting){it ? <> · <b>{nomIt(it)}</b>{f.rectA > 0 && f.rectB > 0 ? ` · rectángulo ${fN(f.rectA)} × ${fN(f.rectB)} mm` : f.pesoU ? ` · ${fN(f.pesoU)} kg por unidad` : ' · falta el rectángulo o el peso'}</> : ''}.</> : f.noMat ? 'No consume material de stock.' : f.stockId ? <>StockApp: <b>{it ? nomIt(it) : stock && stock.items ? 'ítem borrado en StockApp' : 'ítem vinculado'}</b>{c ? ` · consume ${fQ(c.q)} ${uIt(it)} por unidad (${consTxt(c)})` : f.largoU ? ` · largo ${fN(f.largoU)} mm` : ' · falta el largo'}</> : 'Sin ítem de StockApp (no entra al aviso de material).'}{f.deFam && <span className="tag fam">de la familia</span>}
     <button type="button" className="btn sm" onClick={() => ui.ficha({ key: k, nombre })}>{pm.admin ? '✎ Editar ficha' : 'Ver ficha'}</button></span>;
 }
 // Ficha de la pieza completa: ítem de StockApp, largo del plano, corte, chapa, y material y peso para el costo
 function FichaDlg({ k, nombre, onClose }) {
   const { S, up, ui, pm, stock, STK } = useApp(); const f0 = E.fichaPropia(S, k) || {};
-  const [f, setF] = useState({ stockId: f0.stockId || '', largoU: f0.largoU ?? '', corteU: f0.corteU ?? '', chapa: !!f0.chapa, noMat: !!f0.noMat, consumoU: f0.consumoU ?? '', material: f0.material || '', pesoU: f0.pesoU ?? '', uniones: f0.uniones ?? '' });
+  const [f, setF] = useState({ stockId: f0.stockId || '', largoU: f0.largoU ?? '', corteU: f0.corteU ?? '', chapa: !!f0.chapa, noMat: !!f0.noMat, consumoU: f0.consumoU ?? '', material: f0.material || '', pesoU: f0.pesoU ?? '', uniones: f0.uniones ?? '', rectA: f0.rectA ?? '', rectB: f0.rectB ?? '' });
   const [q, setQ] = useState(''); const set = p => setF(x => ({ ...x, ...p }));
   // familia de tiempo: la pieza comparte el tiempo y, si no elige otro, el material de la familia (el largo y el peso son de cada pieza)
   const FAMS = S.familias || [], sgF = useMemo(() => !f0.familia ? E.sugerirFamilia(S, k, nombre) : null, []);
@@ -3204,14 +3213,25 @@ function FichaDlg({ k, nombre, onClose }) {
   const items = stock && stock.items ? stock.items : [], it = items.find(i => i.id === fv.stockId);
   const qq = q.trim().toLowerCase(), lst = items.filter(i => !qq || `${i.codigo} ${i.descripcion} ${i.formato || ''}`.toLowerCase().includes(qq)).sort((a, b) => (a.codigo || '').localeCompare(b.codigo || '')).slice(0, 80);
   const num = v => v === '' || v == null ? null : Number(v);
-  const ff = { ...fv, uniones: num(f.uniones), largoU: num(f.largoU), corteU: fv.corteU === '' || fv.corteU == null ? null : Number(fv.corteU), consumoU: num(f.consumoU), pesoU: num(f.pesoU), material: f.material || (fam && fam.ficha && fam.ficha.material) || '' };
+  const ff = { ...fv, uniones: num(f.uniones), largoU: num(f.largoU), corteU: fv.corteU === '' || fv.corteU == null ? null : Number(fv.corteU), consumoU: num(f.consumoU), pesoU: num(f.pesoU), rectA: num(f.rectA), rectB: num(f.rectB), material: f.material || (fam && fam.ficha && fam.ficha.material) || '' };
   const c = !fv.chapa && !fv.noMat && it ? E.consumoU(S, ff, it) : null, u = uIt(it);
   const ms = !fv.noMat ? E.matStock(S, ff, STK) : null, pU = E.pesoUDe(S, ff, it);
+  // Chapa por unidad (03/12): los dos lados del rectángulo de corte dan la fracción de chapa que ocupa la pieza (el costo sale de ahí; sin ellos, del peso)
+  const rectUI = fv.chapa && it ? <div className="fichad-rect">
+    {E.esKgU(u) ? <p className="mut">Esta chapa se cuenta en kg: el costo sale del peso por unidad (abajo).</p> : <>
+      <div className="dos">
+        <label>Rectángulo de corte: lado 1 (mm)<input type="number" min="0" step="0.1" disabled={!pm.admin} value={f.rectA} onChange={e => set({ rectA: e.target.value })} placeholder="por ejemplo 250" /></label>
+        <label>Lado 2 (mm)<input type="number" min="0" step="0.1" disabled={!pm.admin} value={f.rectB} onChange={e => set({ rectB: e.target.value })} placeholder="por ejemplo 180" /></label>
+      </div>
+      {ms && ms.ch ? <p className={ms.ch.entra ? 'mut' : 'note bad'}>{ms.ch.entra ? <>Ocupa el <b>{fN(ms.ch.base * 100)} %</b> de la chapa ({fN(ms.ch.a)} × {fN(ms.ch.b)} mm de {fN(ms.ch.A)} × {fN(ms.ch.L)} mm){ms.ch.sob > 0 ? <> + {fN(ms.ch.sob)} % de sobrante de Configuración = <b>{fN(ms.ch.frac * 100)} %</b></> : ''}.</> : <>El rectángulo de {fN(ms.ch.a)} × {fN(ms.ch.b)} mm no entra en la chapa de {fN(ms.ch.A)} × {fN(ms.ch.L)} mm: revisá los lados.</>}</p>
+        : ms && ms.falta && Number(ff.rectA) > 0 && Number(ff.rectB) > 0 ? <p className="note">Falta {ms.falta}: cargalo en StockApp para calcular la fracción de chapa.</p>
+        : <p className="mut">Cargá los dos lados del rectángulo que contempla el desperdicio de la pieza: el costo sale de la fracción de chapa que ocupa. Sin ellos se usa el peso por unidad.</p>}</>}
+  </div> : null;
   // la chapa guarda su ítem solo para el costo (no entra al aviso de material)
   const guardar = () => {
     if (famId === '+' && !famNueva.trim()) { ui.toast('Poné el nombre de la familia nueva'); return; }
     if (esUn && !(Number(f.uniones) > 0)) { ui.toast('Cargá cuántas uniones tiene la pieza'); return; }
-    const propio = { ...ff, material: f.material, corteU: f.corteU === '' ? null : Number(f.corteU), stockId: fv.noMat ? '' : fv.stockId, ...(fv.chapa || fv.noMat ? { largoU: null, corteU: null, consumoU: null } : {}) };
+    const propio = { ...ff, material: f.material, corteU: f.corteU === '' ? null : Number(f.corteU), stockId: fv.noMat ? '' : fv.stockId, ...(fv.chapa || fv.noMat ? { largoU: null, corteU: null, consumoU: null } : {}), ...(!fv.chapa ? { rectA: null, rectB: null } : {}) };
     if (conFam) Object.assign(propio, { stockId: '', chapa: false, noMat: false });   // hereda el material de la familia
     const aFam = !conFam && !!fichaFam(propio) && (famId === '+' || (!!famId && (paraFam || !fb)));   // el material de esta pieza pasa a ser el de la familia
     up(s => { let a = s, id = famId;
@@ -3236,19 +3256,19 @@ function FichaDlg({ k, nombre, onClose }) {
           <label>Largo del plano (mm)<input type="number" min="0" step="1" value={f.largoU} onChange={e => set({ largoU: e.target.value })} placeholder="pieza terminada" /></label>
           <label>Corte de serrucho (mm)<input type="number" min="0" step="0.5" value={f.corteU} onChange={e => set({ corteU: e.target.value })} placeholder={fb.corteU != null ? `${fN(fb.corteU)} (de la familia)` : it ? `${fN(E.corteDe(S, it))} (de Configuración)` : 'de Configuración'} /></label>
         </div>
-        {it && <p className={c ? 'mut' : 'note'}>{c ? <>Consume <b>{fQ(c.q)} {u}</b> por unidad ({consTxt(c)}).</> : u.toLowerCase() === 'kg' ? 'Este ítem va en kg: cargá el peso por unidad abajo.' : 'Falta el largo del plano de esta pieza.'}</p>}</>}</div>
+        {it && <p className={c ? 'mut' : 'note'}>{c ? <>Consume <b>{fQ(c.q)} {u}</b> por unidad ({consTxt(c)}).</> : u.toLowerCase() === 'kg' ? 'Este ítem va en kg: cargá el peso por unidad abajo.' : 'Falta el largo del plano de esta pieza.'}</p>}</>}{fb.chapa && rectUI}</div>
       : <>{fam && pm.admin && <label className="chk"><input type="checkbox" checked={paraFam || (!fb && famId !== '')} disabled={!fb} onChange={e => setParaFam(e.target.checked)} /> {fb ? 'Guardar este material también como el de la familia' : 'Este material queda como el de la familia (todavía no tiene)'}</label>}
         {fb && <button type="button" className="lnk sm" onClick={() => setUsarFam(true)}>Usar el material de la familia</button>}
       <div className="fichad-tipo" role="radiogroup" aria-label="Material de la pieza">{[['stock', 'Barra o material de StockApp'], ['chapa', 'Sale de chapa (nesting)'], ['no', 'No consume material de stock']].map(([v, l]) => { const on = v === 'chapa' ? f.chapa : v === 'no' ? f.noMat : !f.chapa && !f.noMat;
         return <label key={v} className={'togb' + (on ? ' on' : '')}><input type="radio" name="tipomat" checked={on} onChange={() => set({ chapa: v === 'chapa', noMat: v === 'no' })} hidden />{l}</label>; })}</div>
-      {f.chapa && <p className="mut">Se controla con el programa de nesting: no entra al aviso de material. Elegí la chapa de StockApp y cargá el peso por unidad (Propiedades físicas / Mass Properties de SolidWorks) para el costo.</p>}
+      {f.chapa && <p className="mut">Se controla con el programa de nesting: no entra al aviso de material. Elegí la chapa de StockApp y cargá los dos lados del rectángulo de corte: el costo sale de la fracción de chapa que ocupa. Si la chapa va en kg, o no cargás el rectángulo, se usa el peso por unidad (Propiedades físicas / Mass Properties de SolidWorks).</p>}
       {f.noMat && <p className="mut">Por ejemplo un plegado, pulido o armado sobre una pieza que ya salió de stock, o un servicio: no entra al aviso ni a "sin verificar".</p>}
       {!f.noMat && <>
         <h3>Material de StockApp</h3>
         {!items.length ? <p className="note">{stock && stock.error ? 'No se puede leer StockApp con este usuario.' : 'No hay ítems en StockApp.'}</p> : <>
           <input type="search" placeholder="Buscar en StockApp: código, descripción o diámetro (por ejemplo Ø20 304)" value={q} onChange={e => setQ(e.target.value)} />
           <select size={7} className="fichad-it" value={f.stockId} onChange={e => set({ stockId: e.target.value })} aria-label="Ítem de StockApp">{it && !lst.includes(it) && <option value={it.id}>{nomIt(it)} · {it.unidad}</option>}{lst.map(i => <option key={i.id} value={i.id}>{nomIt(i)} · {i.unidad}{E.esChapaIt(i) ? ' (chapa)' : ''}</option>)}</select>
-          {it && <p className="mut">Elegido: <b>{nomIt(it)}</b> · se cuenta en <b>{u}</b> · stock {fQ(it.stock)} {u}{E.medidaIt(it) ? ` · medida ${fN(E.medidaIt(it))} mm` : ''}{Number(it.kgm) > 0 ? ` · ${fN(it.kgm)} kg/m` : ''}{E.esChapaIt(it) && !f.chapa ? ' · es una chapa: ¿no conviene tildar "Sale de chapa"?' : ''}</p>}</>}
+          {it && <p className="mut">Elegido: <b>{nomIt(it)}</b> · se cuenta en <b>{u}</b> · stock {fQ(it.stock)} {u}{E.medidaIt(it) ? ` · medida ${fN(E.medidaIt(it))} mm` : ''}{Number(it.kgm) > 0 ? ` · ${fN(it.kgm)} kg/m` : ''}{E.esChapaIt(it) && !f.chapa ? ' · es una chapa: ¿no conviene tildar "Sale de chapa"?' : ''}</p>}{f.chapa && rectUI}</>}
         {!f.chapa && <><div className="dos">
           <label>Largo del plano (mm)<input type="number" min="0" step="1" value={f.largoU} onChange={e => set({ largoU: e.target.value })} placeholder="pieza terminada" /></label>
           <label>Corte de serrucho (mm)<input type="number" min="0" step="0.5" value={f.corteU} onChange={e => set({ corteU: e.target.value })} placeholder={it ? `${fN(E.corteDe(S, it))} (de Configuración)` : 'de Configuración'} /></label>
@@ -3264,7 +3284,7 @@ function FichaDlg({ k, nombre, onClose }) {
           : <p className="note">Sin ítem de StockApp: se usa el material genérico de abajo (respaldo).</p>}
         <div className="dos">
           <label>Material genérico (respaldo, USD/kg)<select value={f.material} onChange={e => set({ material: e.target.value })}><option value="">—</option>{(S.materiales || []).map(m => <option key={m.id} value={m.id}>{m.nombre}</option>)}</select></label>
-          <label>Peso por unidad (kg) {pU && pU.auto && <small className="mut">auto: {fN(pU.kgm)} kg/m</small>}{(() => { const pa = pU && !pU.auto && E.pesoUDe(S, { ...ff, pesoU: null }, it); return pa && Math.abs(pa.kg - pU.kg) / pa.kg > 0.05 ? <small className="tfal c-bad"> con el kg/m de StockApp da {fN(pa.kg)} kg: <button type="button" className="lnk sm" onClick={() => set({ pesoU: '' })}>usar ese</button></small> : null; })()}<input type="number" min="0" step="0.01" value={f.pesoU} placeholder={pU && pU.auto ? fN(pU.kg) : fv.chapa ? 'obligatorio en chapas' : ''} onChange={e => set({ pesoU: e.target.value })} /></label>
+          <label>Peso por unidad (kg) {pU && pU.auto && <small className="mut">auto: {fN(pU.kgm)} kg/m</small>}{(() => { const pa = pU && !pU.auto && E.pesoUDe(S, { ...ff, pesoU: null }, it); return pa && Math.abs(pa.kg - pU.kg) / pa.kg > 0.05 ? <small className="tfal c-bad"> con el kg/m de StockApp da {fN(pa.kg)} kg: <button type="button" className="lnk sm" onClick={() => set({ pesoU: '' })}>usar ese</button></small> : null; })()}<input type="number" min="0" step="0.01" value={f.pesoU} placeholder={pU && pU.auto ? fN(pU.kg) : fv.chapa ? (ms && ms.ch ? 'opcional: solo para el peso total' : 'obligatorio sin rectángulo de corte') : ''} onChange={e => set({ pesoU: e.target.value })} /></label>
         </div></>}
       {!pm.admin && <p className="note">Solo un administrador edita las fichas.</p>}
     </div>

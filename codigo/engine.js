@@ -1104,6 +1104,17 @@ export function pesoUDe(S, f, it) {
   if (c.modo === 'barra') return { kg: kgm * (c.L + c.c) / 1000, auto: true, kgm };
   return null;
 }
+// Chapa por rectángulo de corte (03/12): la ficha guarda los dos lados del rectángulo (rectA × rectB, mm) que ya contempla el desperdicio de la pieza.
+// Fracción de chapa = (rectA × rectB) ÷ (ancho × largo de la chapa de StockApp) × (1 + sobrante de Configuración ÷ 100); costo = fracción × precio de la chapa.
+// Sin rectángulo cargado devuelve null y el costo sigue saliendo del peso por unidad. `entra` avisa si el rectángulo no cabe en la chapa.
+export const esKgU = u => /^(kg|kilo|kilos)$/.test(String(u || '').trim().toLowerCase());
+export const sobranteChapa = S => Math.max(0, Number((S.cfg || {}).chapaSobrante) || 0);
+export function chapaFrac(S, f, it) {
+  const a = Number(f && f.rectA) || 0, b = Number(f && f.rectB) || 0; if (!it || !(a > 0 && b > 0)) return null;
+  const m = it.medidas || {}, A = Number(m.ancho) || 0, L = Number(m.largo) || 0; if (!(A > 0 && L > 0)) return { falta: 'ancho y largo de la chapa en StockApp' };
+  const sob = sobranteChapa(S), base = (a * b) / (A * L), entra = (a <= A && b <= L) || (a <= L && b <= A);
+  return { a, b, A, L, sob, base, frac: base * (1 + sob / 100), entra };
+}
 // Material por unidad con el precio de StockApp: consumo por unidad × precio del ítem. En chapas (sale de chapa) el consumo es el peso
 // por unidad; si la chapa se cuenta por unidad, el precio por kg sale del costo ÷ kg por chapa (kgUn).
 export function matStock(S, f, stk) {
@@ -1111,7 +1122,10 @@ export function matStock(S, f, stk) {
   const pr = precioIt(it, stk), u = (it.unidad || '').toLowerCase();
   if (!pr) return { it, falta: 'precio en StockApp' };
   if (pr.usd == null) return { it, pr, falta: 'dólar de StockApp' };
-  if (f.chapa) { const kg = Number(f.pesoU) || 0; if (!(kg > 0)) return { it, pr, falta: 'peso' };
+  if (f.chapa) {
+    // chapa por unidad (03/12): si la ficha tiene el rectángulo de corte, el costo es la fracción de chapa que ocupa × el precio de la chapa
+    const ch = chapaFrac(S, f, it); if (ch && !esKgU(u)) return ch.falta ? { it, pr, falta: ch.falta } : { it, pr, ch, q: ch.frac, u: 'chapa', pu: pr.usd, usdU: ch.frac * pr.usd };
+    const kg = Number(f.pesoU) || 0; if (!(kg > 0)) return { it, pr, falta: 'peso' };
     const pkg = u === 'kg' ? pr.usd : Number(it.kgUn) > 0 ? pr.usd / Number(it.kgUn) : null; if (pkg == null) return { it, pr, falta: 'kg por chapa en StockApp' };
     return { it, pr, q: kg, u: 'kg', pu: pkg, usdU: kg * pkg }; }
   const c = consumoU(S, f, it); if (!c) return { it, pr, falta: u === 'kg' ? 'peso' : 'largo' };
