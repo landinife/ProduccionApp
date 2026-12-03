@@ -973,6 +973,8 @@ export function historial(S, nombre) {
 
 // ===== Tiempos y costos =====
 // Cada vez que se fabricó una pieza: tareas finalizadas con horas reales. Si la tarea se partió en partes, cuenta la pieza entera (suma de las partes).
+// 03/12: pieza finalizada "sin fecha" sin HH reales (por ejemplo corte láser, que siempre se estima): se costea con sus horas-hombre planificadas como estimación
+const hhEst = t => !!t && t.sinFecha && t.estado === 'terminada' && !t.tercerizada && !(Number(t.hhReal) > 0) && Number(t.hh) > 0;
 const _fab = new WeakMap();
 export function fabricaciones(S) {
   let c0 = _fab.get(S.tareas); if (c0 && c0.h === S.historico) return c0.l;
@@ -980,11 +982,11 @@ export function fabricaciones(S) {
   const hijos = {}; S.tareas.forEach(t => { if (t.parentId) (hijos[t.parentId] = hijos[t.parentId] || []).push(t); });
   c = [];
   // trabajo propio de una pieza hija: las horas reales (o la suma de sus partes si se hizo en partes)
-  const hhProp = t => { const ps = t.partes ? (hijos[t.id] || []).filter(x => x.parte) : null; return ps && ps.length ? ps.reduce((a, x) => a + (Number(x.hhReal) || 0), 0) : Number(t.hhReal) || 0; };
+  const hhProp = t => { const ps = t.partes ? (hijos[t.id] || []).filter(x => x.parte) : null; return ps && ps.length ? ps.reduce((a, x) => a + (Number(x.hhReal) || 0), 0) : Number(t.hhReal) || (hhEst(t) ? Number(t.hh) : 0); };
   const desglose = (t, nivel, out) => (hijos[t.id] || []).filter(x => !x.parte).forEach(x => {
     const h = hhProp(x), hoja = !(hijos[x.id] || []).some(y => !y.parte);
     const ex = x.tercerizada ? 0 : Number(x.hhExtra) || 0;   // horas adicionales de la hija (26/11): también cuentan en su costo
-    if (h > 0 || ex > 0 || x.tercerizada || (hoja && !x.agrupa)) out.push({ id: x.id, k: claveCod(x.nombre), nombre: x.nombre.replace(/\s*\(parte \d+\)\s*$/i, ''), nivel, cant: Math.max(1, Number(x.cant) || 1), hh: x.tercerizada ? 0 : h, hhExtra: ex,
+    if (h > 0 || ex > 0 || x.tercerizada || (hoja && !x.agrupa)) out.push({ id: x.id, k: claveCod(x.nombre), nombre: x.nombre.replace(/\s*\(parte \d+\)\s*$/i, ''), nivel, cant: Math.max(1, Number(x.cant) || 1), est: hhEst(x), hh: x.tercerizada ? 0 : h, hhExtra: ex,
       operacionId: x.operacionId, material: x.material || '', peso: x.peso, terc: !!x.tercerizada, estado: x.estado });
     desglose(x, nivel + 1, out); });
   S.tareas.forEach(t => {
@@ -1005,8 +1007,8 @@ export function fabricaciones(S) {
     // ensamblaje (por ejemplo una pieza soldada): pieza con trabajo propio que tiene piezas hijas; su costo suma el de todas sus hijas
     const ens = !!t.parentId && !t.agrupa && !t.partes && (hijos[t.id] || []).some(x => !x.parte);
     const stk = !!t.stock && !t.parentId;   // pieza de stock (26/11): costea sus horas manuales, sin horas reales ni fecha puntual, y no entra al promedio de Tiempos
-    if (t.estado !== 'terminada' || t.tercerizada || !(Number(t.hhReal) > 0 || (stk && Number(t.hhExtra) > 0)) || (hijos[t.id] && !ens)) return;   // las tercerizadas no se fabricaron en planta: no entran al promedio ni al costo
-    const r = regFab(t, Number(t.hhReal) || 0, t.finReal || t.inicio || t.creada, t.ops || []); if (stk) r.stock = true; if (t.sinFecha && !stk) r.sinF = true;   // 03/12: finalizada sin fecha (horas estimadas, ej. corte láser): se ve y se costea, pero no entra a ningún promedio
+    if (t.estado !== 'terminada' || t.tercerizada || !(Number(t.hhReal) > 0 || (stk && Number(t.hhExtra) > 0) || hhEst(t)) || (hijos[t.id] && !ens)) return;   // las tercerizadas no se fabricaron en planta: no entran al promedio ni al costo
+    const r = regFab(t, Number(t.hhReal) || (hhEst(t) ? Number(t.hh) : 0), t.finReal || t.inicio || t.creada, t.ops || []); if (stk) r.stock = true; if (t.sinFecha && !stk) r.sinF = true; if (hhEst(t)) r.est = true;   // 03/12: finalizada sin fecha (horas estimadas, ej. corte láser): se ve y se costea, pero no entra a ningún promedio
     if (ens) { const out = []; desglose(t, 1, out); r.ens = true; r.desg = out; }
     c.push(r);
   });
@@ -1029,7 +1031,7 @@ export function noEntran(S) {
     if (t.tercerizada) M.push('está marcada como tercerizada (no se fabricó en planta)');
     if (ps.length && !ps.every(x => x.estado === 'terminada')) M.push('es una pieza partida y alguna de sus partes no está finalizada');
     else if (ps.length && !(ps.reduce((a, x) => a + (Number(x.hhReal) || 0), 0) > 0)) M.push('es una pieza partida y sus partes no tienen HH reales cargadas');
-    if (!ps.length && !(Number(t.hhReal) > 0)) M.push('no tiene HH reales cargadas');
+    if (!ps.length && !(Number(t.hhReal) > 0) && !hhEst(t)) M.push('no tiene HH reales cargadas');
     if (!M.length && hs.length && !(t.parentId && !t.agrupa && !t.partes && hijasReales)) M.push('tiene partes u hojas propias pero no está marcada como pieza partida');
     const motivo = M.length ? M.join(' y ') : 'no cumple las condiciones de una fabricación';
     out.push({ id: t.id, nombre: nomBase(t.nombre), k: claveCod(t.nombre), serie: serieCod(claveCod(t.nombre)), motivo });
