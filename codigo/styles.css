@@ -1640,3 +1640,17 @@ button.pproc-at:hover, button.pproc-at[aria-pressed="true"] { background: color-
 /* Tramos de una pieza partida (2/12): tabla compacta dentro del cuadro de edición */
 .tramos .tt th, .tramos .tt td { padding: 5px 6px; font-size: 12px; }
 .tramos .tt .ci { width: 58px; }
+
+/* Importar: elegir qué filas nuevas se cargan (04/12) */
+.impsel { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
+.impsel .row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.impsel .impl { max-height: min(46vh, 380px); overflow: auto; }
+.impsel .impl thead th { position: sticky; top: 0; z-index: 1; }
+.impsel .impl td:first-child, .impsel .impl th:first-child { width: 34px; text-align: center; }
+.impsel .impl input[type="checkbox"] { width: 18px; height: 18px; cursor: pointer; }
+.impsel .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@media (max-width: 760px) {
+  .impsel .impl th:nth-child(2), .impsel .impl td:nth-child(2) { display: none; }   /* en el teléfono el estado sobra: solo se listan filas que se pueden importar */
+  .impsel .impl th, .impsel .impl td { white-space: normal; padding: 6px; }
+  .impsel .impl { max-height: 42vh; }
+}

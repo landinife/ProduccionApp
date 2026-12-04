@@ -982,6 +982,12 @@ function TaskTable({ roots, tipo, vis, collapsed, toggle, orden, universo, conFi
       ui.toast(`${ids.length} ${ids.length === 1 ? 'pieza pasó' : 'piezas pasaron'} a ${txt}. Podés deshacerlo arriba.`); };
     if (val === 'pendiente' || val === 'proximo') aplicar();
     else ui.confirmar({ titulo: `¿Pasar ${ids.length} ${ids.length === 1 ? 'pieza' : 'piezas'} a ${txt}?`, texto: 'Las horas reales quedan como están (o las que lleva el cronómetro). Podés deshacerlo arriba.', si: 'Sí, cambiar', onSi: aplicar }); };
+  // Post Venta (04/12): marcar o desmarcar "Pieza para despachar" en bloque, sobre las piezas con trabajo propio de lo seleccionado (finalizadas incluidas)
+  const despEnBloque = val => { if (!val) return; const dv = val === 'si';
+    const ids = hojasSel().filter(id => { const t = S.tareas.find(x => x.id === id); return t && E.seDespacha(t) !== dv; });
+    if (!ids.length) { ui.toast(dv ? 'Las piezas elegidas ya se despachan' : 'Las piezas elegidas ya son subproductos (no se despachan)'); return; }
+    up(s => ({ ...s, tareas: s.tareas.map(t => ids.includes(t.id) ? { ...t, despachar: dv } : t) }));
+    ui.toast(`${ids.length} ${ids.length === 1 ? 'pieza' : 'piezas'}: ${dv ? 'para despachar' : 'subproducto, no se despacha'}. Podés deshacerlo arriba.`); };
   const borrarSel = () => { const ids = vivos; up(s => ids.reduce((a, id) => a.tareas.some(t => t.id === id) ? E.delTask(a, id) : a, s)); setSel(new Set()); ui.toast(`Borradas ${ids.length}. Podés deshacerlo arriba.`); };
   const set = (t, patch, mover) => up(s => E.patchTask(s, t.id, patch, !!mover));
   const mover = (t, dir) => { const sib = orden(S.tareas.filter(x => x.parentId === t.parentId && x.tipo === t.tipo && x.proyId === t.proyId)); const i = sib.findIndex(x => x.id === t.id), j = i + dir;
@@ -1087,6 +1093,7 @@ function TaskTable({ roots, tipo, vis, collapsed, toggle, orden, universo, conFi
       <select value="" onChange={e => enBloque('prioridad', e.target.value)} aria-label="Prioridad"><option value="">Prioridad…</option><option>alta</option><option>media</option><option>baja</option></select>
       <select value="" onChange={e => enBloque('turno', e.target.value)} aria-label="Turno"><option value="">Turno…</option><option value="normal">Normal</option><option value="extra">Extra</option><option value="ambos">Normal + extra</option></select>
       <select value="" onChange={e => estadoEnBloque(e.target.value)} aria-label="Estado"><option value="">Estado…</option><option value="pendiente">Pendiente</option><option value="proximo">Próximo a realizar</option><option value="terminada">Finalizada</option><option value="sinfecha">Finalizada, sin día puntual</option></select>
+      {pr0 && pr0.pv && <select value="" onChange={e => despEnBloque(e.target.value)} aria-label="Despacho" title="Marcar o desmarcar «Pieza para despachar» en las piezas elegidas"><option value="">Despacho…</option><option value="si">Pieza para despachar</option><option value="no">Subproducto (no se despacha)</option></select>}
       <button className="btn sm pri-b" onClick={() => { const ids = vivos.filter(id => !V.D[id].parent); if (!ids.length) { ui.toast('Elegí piezas con trabajo propio (no ensamblajes generales)'); return; } ui.modal({ k: 'lote', ids }); }}>✎ Editar en lote</button>
       <button className="btn sm terc-b" title="Las piezas elegidas las hace un proveedor: quedan finalizadas y tercerizadas" onClick={() => { const ids = vivos.filter(i => !V.D[i].parent && V.D[i].estado !== 'terminada'); if (!ids.length) { ui.toast('Elegí piezas sin finalizar y sin piezas hijas'); return; } ui.modal({ k: 'tercerizar', ids }); }}>↗ Tercerizar</button>
       <span className="sp" /><button className="btn sm danger" onClick={() => ui.confirmar({ titulo: '¿Borrar las tareas seleccionadas?', texto: `Se borran ${vivos.length} tarea${vivos.length === 1 ? '' : 's'}. Podés deshacerlo arriba.`, si: 'Sí, borrar', peligro: true, onSi: borrarSel })}>Borrar</button><button className="btn sm" onClick={() => setSel(new Set())}>Quitar selección</button></div>}
@@ -2569,7 +2576,11 @@ function Importer({ mode, proyId, onClose }) {
   const campos = mode === 'rep' ? [['orden', 'OV/OC'], ['codigo', 'Código (opcional)'], ['nombre', 'Descripción'], ['cant', 'Cantidad'], ['restan', 'Restan (opcional)'], ['cliente', 'Cliente']] : [['n', 'N° (1, 1.1, 1.2…)'], ['codigo', 'Código'], ['cant', 'Cantidad'], ['nombre', 'Descripción (opcional)']];
   const { stock } = useApp(); const [fichasH, setFichasH] = useState(null); const [conFichas, setConFichas] = useState(true);   // hoja Fichas del mismo archivo (la arma la skill de importación)
   const [rows, setRows] = useState(null); const [fecha, setFecha] = useState(E.today()); const [head, setHead] = useState(true); const [map, setMap] = useState({}); const [txt, setTxt] = useState('');
-  const cargar = rs => { rs = rs.filter(r => r && r.some(c => String(c == null ? '' : c).trim() !== '')); if (!rs.length) { ui.toast('La planilla está vacía'); return; }
+  /* Elegir qué filas nuevas se importan (04/12): quit = filas (índice en data) que se destildaron; noDesp = Post Venta: filas que no se despachan.
+     Los índices dependen de la fila de títulos y de la planilla, así que se reinician al cambiar cualquiera de las dos. */
+  const [quit, setQuit] = useState(() => new Set()); const [noDesp, setNoDesp] = useState(() => new Set());
+  const pvImp = mode !== 'rep' && !!(S.proyectos.find(p => p.id === proyId) || {}).pv;   // el árbol se importa a un caso de Post Venta
+  const cargar = rs => { setQuit(new Set()); setNoDesp(new Set()); rs = rs.filter(r => r && r.some(c => String(c == null ? '' : c).trim() !== '')); if (!rs.length) { ui.toast('La planilla está vacía'); return; }
     const h = rs[0].map(c => String(c == null ? '' : c).toLowerCase()); const m = {};
     const pista = { orden: ['ov', 'oc', 'orden'], nombre: ['prod', 'desc', 'nombre'], cant: ['cant'], restan: ['rest', 'pend', 'falt'], cliente: ['client'], codigo: ['cod', 'cód'], n: ['n°', 'nº', 'nro', 'item', 'ítem', 'n'] };
     campos.forEach(([k], i) => { const j = h.findIndex(c => pista[k].some(p => k === 'n' && p === 'n' ? c.trim() === 'n' : c.includes(p))); m[k] = j >= 0 ? j : (i < rs[0].length && !k.match(/codigo|restan/) ? i : ''); });
@@ -2600,6 +2611,14 @@ function Importer({ mode, proyId, onClose }) {
   const restF = r => { if (!conR) return null; const x = val(r, 'restan'); if (x === '') return null; const n = Number(x.replace(',', '.')); return isFinite(n) ? Math.max(0, n) : null; };
   const cantF = r => Number(String(val(r, 'cant')).replace(',', '.')) || 1;
   const cero = (r, i) => !repe[i] && restF(r) === 0;
+  const elegible = (r, i) => !!nomFila(r) && !(saltar && repe[i]) && !cero(r, i);   // filas que se pueden importar (las que se muestran con casilla)
+  const entra = (r, i) => elegible(r, i) && !quit.has(i);                         // las que realmente se importan (tildadas)
+  const padres = (() => { const s = new Set(); if (mode !== 'rep') data.forEach(r => { const n = val(r, 'n'); for (let k = n.lastIndexOf('.'); k > 0; k = n.lastIndexOf('.', k - 1)) s.add(n.slice(0, k)); }); return s; })();   // N° que tienen hijas
+  const esHoja = r => mode === 'rep' || !padres.has(val(r, 'n'));   // solo las piezas sin hijas se despachan (el registro de envíos no lista ensamblajes)
+  /* Tildar o destildar una fila; en el árbol, las piezas hijas siguen a su padre (se puede volver a tildar una hija sola). */
+  const tog = i => setQuit(prev => { const n = new Set(prev), marcar = n.has(i), g = [i], k = mode !== 'rep' ? val(data[i], 'n') : '';
+    if (k) data.forEach((r2, j) => { if (j !== i && val(r2, 'n').startsWith(k + '.') && elegible(r2, j)) g.push(j); });
+    g.forEach(j => marcar ? n.delete(j) : n.add(j)); return n; });
   const [actR, setActR] = useState(true);
   const cambiosR = useMemo(() => { if (!conR || !rows) return [];
     const pend = new Map(); S.tareas.forEach(t => { if (t.tipo !== 'rep' || !limpia(t.orden) || t.entParcial || !V.D[t.id] || V.D[t.id].parent || t.estado === 'terminada') return; const k = clave(t.orden, t.nombre); if (!pend.has(k)) pend.set(k, t); });
@@ -2610,7 +2629,7 @@ function Importer({ mode, proyId, onClose }) {
     return out; }, [conR, rows, head, map, S.tareas, V]);
   const nCR = actR ? cambiosR.length : 0;
   const aplicarCR = st => !nCR ? st : cambiosR.reduce((a, x) => { if (!a.tareas.some(y => y.id === x.id)) return a; const r = E.ponerRestan(a, x.id, x.restan, { cant: x.cant }).S; return x.restan === 0 ? finRestan(r, x.id) : r; }, st);
-  const aImportar = data.filter((r, i) => nomFila(r) && !(saltar && repe[i]) && !cero(r, i)).length;
+  const aImportar = data.filter(entra).length;
   /* Repuestos que están en la app sin finalizar pero no en la planilla (24/11). La planilla trae todos los pendientes de entrega
      y los finalizados se sacan de ella: puede que ya se entregaran, que se cancelaran o que cambiara la OV/OC o la descripción.
      Solo se avisa; no se toca nada salvo lo que se elija para cada uno (dejar, pasar a finalizada sin día puntual o borrar). */
@@ -2631,12 +2650,13 @@ function Importer({ mode, proyId, onClose }) {
   const ponFichas = st => nF ? RF.ok.reduce((a, x) => conFicha(a, x.k, x.patch), st) : st;
   const importar = () => {
     let nuevos;
-    if (mode === 'rep') nuevos = data.filter((r, i) => !(saltar && repe[i]) && !cero(r, i)).map(r => { const c = Number(val(r, 'cant')) || 1, rN = restF(r); return { ...E.blankTask('rep'), orden: val(r, 'orden'), nombre: nomFila(r), cant: c, restan: rN != null && rN < c ? rN : null, cliente: val(r, 'cliente'), creada: fecha || E.today() }; }).filter(t => t.nombre);
+    if (mode === 'rep') nuevos = data.filter(entra).map(r => { const c = Number(val(r, 'cant')) || 1, rN = restF(r); return { ...E.blankTask('rep'), orden: val(r, 'orden'), nombre: nomFila(r), cant: c, restan: rN != null && rN < c ? rN : null, cliente: val(r, 'cliente'), creada: fecha || E.today() }; }).filter(t => t.nombre);
     else { const ids = {}, nomPorN = {}; data.forEach(r => { const n = val(r, 'n'); if (n) nomPorN[n] = nomFila(r); });
       const porClave = new Map(yaEstan);
       nuevos = data.map((r, i) => { const n = val(r, 'n'), k = clave(ctxFila(r, nomPorN), nomFila(r));
         if (saltar && repe[i]) { const ya = porClave.get(k); if (n && ya) ids[n] = ya; return null; } /* las hijas nuevas se cuelgan de la pieza que ya estaba */
-        const t = { ...E.blankTask('proy', proyId), nombre: nomFila(r), cant: Number(val(r, 'cant')) || 1, _n: n }; if (n) ids[n] = t.id; if (!porClave.has(k)) porClave.set(k, t.id); return t; }).filter(t => t && t.nombre);
+        if (quit.has(i)) return null;   /* destildada: no se carga (y sus hijas, que se destildan con ella, tampoco) */
+        const t = { ...E.blankTask('proy', proyId, pvImp), nombre: nomFila(r), cant: Number(val(r, 'cant')) || 1, _n: n, ...(pvImp ? { despachar: esHoja(r) ? !noDesp.has(i) : true } : {}) }; if (n) ids[n] = t.id; if (!porClave.has(k)) porClave.set(k, t.id); return t; }).filter(t => t && t.nombre);
       nuevos = nuevos.map(({ _n, ...t }) => { const i = _n.lastIndexOf('.'); return { ...t, parentId: i > 0 && ids[_n.slice(0, i)] ? ids[_n.slice(0, i)] : null }; }); }
     nuevos = nuevos.map(t => ({ ...t, ...E.autoCompletar(S, t, true) }));
     const txF = (nF ? ` · fichas de material: ${nF} ${nF === 1 ? 'pieza' : 'piezas'}` : '') + (nCR ? ` · ${nCR} con Cant./Restan ${nCR === 1 ? 'actualizado' : 'actualizados'}` : '');
@@ -2655,13 +2675,22 @@ function Importer({ mode, proyId, onClose }) {
       <p className="mut">Elegí qué columna de tu planilla corresponde a cada campo.</p>
       <div className="form">{campos.map(([k, l]) => <label key={k}>{l}<select id={'imp-' + k} value={map[k]} onChange={e => setMap({ ...map, [k]: e.target.value === '' ? '' : Number(e.target.value) })}><option value="">No usar</option>{cols.map(i => <option key={i} value={i}>{head && rows[0][i] !== '' && rows[0][i] != null ? String(rows[0][i]) : 'Columna ' + (i + 1)}</option>)}</select></label>)}
         {mode === 'rep' && <label>Fecha de carga de estas órdenes<input id="imp-fecha" type="date" value={fecha} max={E.today()} onChange={e => setFecha(e.target.value)} /></label>}
-        <label className="chk g2"><input id="imp-head" type="checkbox" checked={head} onChange={e => setHead(e.target.checked)} /> La primera fila tiene los títulos</label>
+        <label className="chk g2"><input id="imp-head" type="checkbox" checked={head} onChange={e => { setHead(e.target.checked); setQuit(new Set()); setNoDesp(new Set()); }} /> La primera fila tiene los títulos</label>
         <label className="chk g2"><input id="imp-saltar" type="checkbox" checked={saltar} onChange={e => setSaltar(e.target.checked)} /> Saltear las filas que ya están cargadas{mode === 'rep' ? ' (misma OV/OC y misma pieza)' : ' (misma pieza bajo el mismo padre)'}</label></div>
       <p className="note"><b className="c-ok">{cuenta.nueva} nuevas</b> · {cuenta.cargada} ya cargadas{cuenta.doble ? ` · ${cuenta.doble} repetidas dentro de la planilla` : ''}{faltan.length ? <b> · {faltan.length} en la app y no en la planilla (ver abajo)</b> : null}{mode === 'rep' && data.some(r => !val(r, 'orden')) ? ' · las filas sin OV/OC se toman siempre como nuevas' : ''}</p>
       {RF && <div className="note impf"><label className="chk"><input type="checkbox" checked={conFichas} onChange={e => setConFichas(e.target.checked)} /> <b>Cargar también las fichas de material</b> (hoja Fichas del mismo archivo: largo del plano, sin material…)</label>
         <span className="mut">{RF.ok.length} {RF.ok.length === 1 ? 'pieza cambia' : 'piezas cambian'}{RF.iguales ? ` · ${RF.iguales} ya estaban iguales (no se tocan)` : ''}{RF.err.length ? ` · ${RF.err.length} con un ítem que no existe en StockApp (se saltean)` : ''}{RF.sinStock ? ` · ${RF.sinStock} traen ítem de StockApp pero no se puede leer StockApp con este usuario: se carga el resto y el ítem no` : ''}. Valen para la pieza en cualquier proyecto; las celdas vacías no tocan lo que ya tenía la ficha.</span></div>}
-      <div className="scroll"><table className="tt"><thead><tr><th>Estado</th>{campos.map(c => <th key={c[0]}>{c[1]}</th>)}</tr></thead><tbody>{data.map((r, i) => ({ r, i })).sort((a, b) => !!repe[a.i] - !!repe[b.i]).slice(0, 8).map(({ r, i }) => <tr key={i} className={repe[i] && saltar ? 'done' : ''}><td>{repe[i] === 'cargada' ? <span className="tag">Ya cargada</span> : repe[i] === 'doble' ? <span className="tag warn">Repetida</span> : <span className="tag ok">Nueva</span>}</td>{campos.map(c => <td key={c[0]}>{val(r, c[0])}</td>)}</tr>)}</tbody></table></div>
-      {data.length > 8 && <p className="mut">…y {data.length - 8} filas más (primero se muestran las nuevas).</p>}
+      {(() => { const lista = data.map((r, i) => ({ r, i })).filter(({ r, i }) => elegible(r, i)), nSel = lista.filter(({ i }) => !quit.has(i)).length, nSalt = data.filter((r, i) => nomFila(r) && saltar && repe[i]).length;
+        const hojas = lista.filter(({ r, i }) => esHoja(r) && !quit.has(i)), nDesp = hojas.filter(({ i }) => !noDesp.has(i)).length;
+        return <div className="impsel">
+          {lista.length > 0 ? <><div className="row"><b>Piezas a importar: {nSel} de {lista.length}</b><span className="sp" /><span className="mut">Tildadas:</span><button className="btn sm" onClick={() => setQuit(new Set())}>Todas</button><button className="btn sm" onClick={() => setQuit(new Set(lista.map(x => x.i)))}>Ninguna</button></div>
+            {pvImp && <div className="row"><b>Pieza para despachar: {nDesp} de {hojas.length}</b><span className="sp" /><span className="mut">Despachar:</span><button className="btn sm" onClick={() => setNoDesp(new Set())}>Todas</button><button className="btn sm" onClick={() => setNoDesp(new Set(hojas.map(x => x.i)))}>Ninguna</button></div>}
+            <div className="scroll impl"><table className="tt"><thead><tr><th><span className="sr">Importar</span></th><th>Estado</th>{campos.map(c => <th key={c[0]}>{c[1]}</th>)}{pvImp && <th title="Destildala si es un subproducto que se usa para armar otra pieza: no entra al Registro de envíos">Despachar</th>}</tr></thead>
+              <tbody>{lista.map(({ r, i }) => <tr key={i} className={quit.has(i) ? 'done' : ''}><td><input type="checkbox" aria-label={'Importar ' + nomFila(r)} checked={!quit.has(i)} onChange={() => tog(i)} /></td>
+                <td>{repe[i] === 'cargada' ? <span className="tag">Ya cargada</span> : repe[i] === 'doble' ? <span className="tag warn">Repetida</span> : <span className="tag ok">Nueva</span>}</td>{campos.map(c => <td key={c[0]}>{val(r, c[0])}</td>)}
+                {pvImp && <td>{esHoja(r) ? <input type="checkbox" aria-label={'Despachar ' + nomFila(r)} checked={!noDesp.has(i)} disabled={quit.has(i)} onChange={() => setNoDesp(p => { const n = new Set(p); n.has(i) ? n.delete(i) : n.add(i); return n; })} /> : <span className="mut" title="Es un ensamblaje: se despachan sus piezas">—</span>}</td>}</tr>)}</tbody></table></div></>
+            : <p className="mut">No hay filas nuevas para importar.</p>}
+          {nSalt > 0 && <p className="mut">{nSalt === 1 ? 'La fila que ya está cargada no se muestra' : `Las ${nSalt} filas que ya están cargadas no se muestran`}: se saltean.</p>}</div>; })()}
       {conR && data.some((r, i) => cero(r, i)) && <p className="mut">{(n => n === 1 ? '1 fila nueva con Restan 0 no se importa' : n + ' filas nuevas con Restan 0 no se importan')(data.filter((r, i) => cero(r, i)).length)}: no queda nada por fabricar.</p>}
       {cambiosR.length > 0 && <div className="note impf">
         <label className="chk"><input type="checkbox" checked={actR} onChange={e => setActR(e.target.checked)} /> <b>Actualizar Cant. y Restan de {cambiosR.length} {cambiosR.length === 1 ? 'repuesto ya cargado' : 'repuestos ya cargados'}</b></label>
