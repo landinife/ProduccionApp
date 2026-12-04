@@ -403,7 +403,9 @@ export function unassign(S, id, op) {
 }
 // Clase de un proyecto: proyecto común, caso de Post Venta (pv) o caso de Taller (tl, trabajos para el propio taller)
 export const claseP = p => !p ? 'proy' : p.pv ? 'pv' : p.tl ? 'tl' : 'proy';
-export const blankTask = (tipo, proyId, pv) => ({ id: uid(), tipo, proyId: proyId || null, parentId: null, orden: '', cliente: '', entrega: '', creada: today(), codigo: '', nombre: '', cant: 1, prioridad: 'media', operacionId: '', ops: [], turno: 'normal', inicio: null, hh: 0, estado: 'pendiente', avance: 0, hhReal: 0, finReal: null, preds: [], empuje: null, ...(pv ? { origen: 'fabricada', motivo: '', cantEnv: 0, fechaEnvio: '', remito: '', destinatario: '', remitoOk: false } : {}) });
+export const blankTask = (tipo, proyId, pv) => ({ id: uid(), tipo, proyId: proyId || null, parentId: null, orden: '', cliente: '', entrega: '', creada: today(), codigo: '', nombre: '', cant: 1, prioridad: 'media', operacionId: '', ops: [], turno: 'normal', inicio: null, hh: 0, estado: 'pendiente', avance: 0, hhReal: 0, finReal: null, preds: [], empuje: null, ...(pv ? { despachar: false, origen: 'fabricada', motivo: '', cantEnv: 0, fechaEnvio: '', remito: '', destinatario: '', remitoOk: false } : {}) });
+// Post Venta (04/12): una pieza "se despacha" salvo que tenga despachar: false (los subproductos para armar otra pieza). Las piezas cargadas antes, sin el dato, se despachan.
+export const seDespacha = t => t.despachar !== false;
 
 // Habilita horas extra (para trabajo aparte) a los operarios de una tarea en turno extra, día por día desde su inicio, hasta que entre
 export function habilitarExtras(S, id, h, soloDias) {

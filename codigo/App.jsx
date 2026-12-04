@@ -194,7 +194,7 @@ function permiso(p, n, pm) {
   if (proyProg && !pm.rep && !pm.proy) return 'Este usuario es solo de consulta.';
   return null;
 }
-const CAMPOS = { nombre: 'pieza', cant: 'cantidad', restan: 'lo que resta', material: 'material', peso: 'peso', tiempoFuera: 'descartada del promedio', prioridad: 'prioridad', estado: 'estado', operacionId: 'operación', ops: 'operarios', turno: 'turno', inicio: 'inicio', hh: 'duración', hhReal: 'horas reales', avance: 'avance', entrega: 'entrega', orden: 'OV/OC', cliente: 'cliente', creada: 'fecha de carga', frenada: 'freno', origen: 'origen', motivo: 'motivo', cantEnv: 'cantidad enviada', fechaEnvio: 'fecha de envío', remito: 'N° de remito', destinatario: 'destinatario', remitoOk: 'remito verificado' };
+const CAMPOS = { nombre: 'pieza', cant: 'cantidad', restan: 'lo que resta', material: 'material', peso: 'peso', tiempoFuera: 'descartada del promedio', prioridad: 'prioridad', estado: 'estado', operacionId: 'operación', ops: 'operarios', turno: 'turno', inicio: 'inicio', hh: 'duración', hhReal: 'horas reales', avance: 'avance', entrega: 'entrega', orden: 'OV/OC', cliente: 'cliente', creada: 'fecha de carga', frenada: 'freno', despachar: 'pieza para despachar', origen: 'origen', motivo: 'motivo', cantEnv: 'cantidad enviada', fechaEnvio: 'fecha de envío', remito: 'N° de remito', destinatario: 'destinatario', remitoOk: 'remito verificado' };
 const FER2026 = [['01-01', 'Año Nuevo'], ['02-16', 'Carnaval'], ['02-17', 'Carnaval'], ['03-24', 'Día de la Memoria'], ['04-02', 'Veteranos y Caídos en Malvinas'], ['04-03', 'Viernes Santo'], ['05-01', 'Día del Trabajador'], ['05-25', 'Revolución de Mayo'], ['06-15', 'Paso a la Inmortalidad de Güemes'], ['06-20', 'Paso a la Inmortalidad de Belgrano'], ['07-09', 'Día de la Independencia'], ['08-17', 'Paso a la Inmortalidad de San Martín'], ['10-12', 'Respeto a la Diversidad Cultural'], ['11-23', 'Soberanía Nacional'], ['12-08', 'Inmaculada Concepción'], ['12-25', 'Navidad']];
 const NOLAB2026 = [['03-23', 'Día no laborable'], ['07-10', 'Día no laborable'], ['12-07', 'Día no laborable']];
 function describir(p, n) {
@@ -1440,6 +1440,9 @@ const pvEstado = t => { const c = Number(t.cant) || 0, e = Number(t.cantEnv) || 
   if (t.estado === 'terminada') return [rv ? 'Recibida, lista para enviar' : 'Lista para enviar', 'warn'];
   if (t.estado === 'en proceso') return [rv ? 'En camino' : 'En fabricación', ''];
   return [rv ? 'Pedida al proveedor' : 'Programada', '']; };
+// Fecha (AAAA-MM-DD) desde la que la pieza está lista para enviar: el fin real si la fabricamos, o el día que vuelve si es tercerizada. '' = todavía no está lista; 'sin' = lista pero sin fecha puntual.
+const pvListaDesde = t => { if (esTerc(t)) return t.tercFecha && t.tercFecha <= E.today() ? t.tercFecha.slice(0, 10) : '';
+  if (t.estado !== 'terminada') return ''; return t.finReal ? t.finReal.slice(0, 10) : 'sin'; };
 const pvAvisos = t => { const a = [], e = Number(t.cantEnv) || 0;
   if (e > 0 && !t.remito) a.push('Enviada sin N° de remito');
   if (e > 0 && t.remito && !t.remitoOk) a.push('Remito sin verificar en depósito');
@@ -1448,14 +1451,14 @@ const pvAvisos = t => { const a = [], e = Number(t.cantEnv) || 0;
   return a; };
 function RegistroPV({ ts, conCaso }) {
   const { S, V, up, ui } = useApp(); const [solo, setSolo] = useState(false);
-  const todas = ts.filter(t => !V.D[t.id].parent);
+  const todas = ts.filter(t => !V.D[t.id].parent && E.seDespacha(t));   // los subproductos (despachar: false) no se envían: no entran al registro ni a sus avisos
   const con = todas.map(t => ({ t, est: pvEstado(t), av: pvAvisos(t) }));
   const nAv = con.filter(x => x.av.length).length, nPend = con.filter(x => x.est[0] !== 'Enviada').length;
   const vis = con.filter(x => !solo || x.av.length).sort((a, b) => (b.av.length > 0) - (a.av.length > 0) || (a.est[0] === 'Enviada') - (b.est[0] === 'Enviada'));
   return <section className="pvreg"><div className="sec-h"><h2>Registro de envíos <span className="cnt">{todas.length}</span></h2>
     <div className="row"><span className="mut">{nPend} sin enviar completas</span><button className={'btn sm' + (solo ? ' pri-b' : '')} disabled={!nAv && !solo} onClick={() => setSolo(!solo)} title="Muestra solo las piezas con diferencias que revisar">{nAv ? `⚠ ${nAv} con avisos` : 'Sin avisos'}{solo ? ' (viendo solo esas)' : ''}</button></div></div>
-    {todas.length === 0 ? <Vacio ic="caja" chico t="Todavía no hay piezas cargadas">Agregá piezas con "+ Pieza" y completá los datos de envío al despacharlas.</Vacio>
-      : <div className="pvwrap"><table className="pvtab"><thead><tr>{conCaso && <th>Caso</th>}<th>Pieza</th><th>Origen</th><th>Motivo</th><th>Cant.</th><th>Estado</th><th>Envío</th><th>Remito</th><th title="El remito fue verificado en depósito">Dep. ✓</th><th>Avisos</th></tr></thead>
+    {todas.length === 0 ? <Vacio ic="caja" chico t="Todavía no hay piezas para despachar">Agregá piezas con "+ Pieza" y tildá "Pieza para despachar"; completá los datos de envío al despacharlas.</Vacio>
+      : <div className="pvwrap"><table className="pvtab"><thead><tr>{conCaso && <th>Caso</th>}<th>Pieza</th><th>Origen</th><th>Motivo</th><th>Cant.</th><th>Estado</th><th title="Fecha desde la que la pieza está lista para enviar">Lista desde</th><th>Envío</th><th>Remito</th><th title="El remito fue verificado en depósito">Dep. ✓</th><th>Avisos</th></tr></thead>
         <tbody>{vis.map(({ t, est, av }) => { const pr = S.proyectos.find(x => x.id === t.proyId) || {};
           return <tr key={t.id} className={av.length ? 'pv-av' : ''}>
             {conCaso && <td><span className="chip" style={{ '--c': pr.color }}>{pr.ini}</span> {pr.nombre}</td>}
@@ -1463,6 +1466,7 @@ function RegistroPV({ ts, conCaso }) {
             <td>{t.origen === 'reventa' ? 'Reventa' : 'Fabricada'}</td><td>{t.motivo || '—'}</td>
             <td>{Number(t.cantEnv) || 0} / {Number(t.cant) || 0}</td>
             <td><span className={'tag ' + (est[1] === 'ok' ? 'ok' : est[1] === 'warn' ? 'warn' : est[1] === 'terc' ? 'terc' : '')}>{est[0]}</span></td>
+            <td>{(() => { const ld = pvListaDesde(t); return ld === 'sin' ? <span className="mut">sin fecha</span> : ld ? fD(ld) : '—'; })()}</td>
             <td>{t.fechaEnvio ? fD(t.fechaEnvio) : '—'}{t.destinatario ? <small className="mut"> · {t.destinatario}</small> : ''}</td>
             <td>{t.remito || '—'}</td>
             <td><input type="checkbox" aria-label="Remito verificado en depósito" checked={!!t.remitoOk} disabled={!t.remito} onChange={e => up(s => E.patchTask(s, t.id, { remitoOk: e.target.checked }))} /></td>
@@ -1910,13 +1914,14 @@ function TaskEditor({ id, draft, onClose }) {
         <label>Peso total (kg)<input id="te-peso" type="number" min="0" step="0.1" value={t.peso ?? ''} placeholder="de toda la cantidad" onChange={e => set('peso', e.target.value === '' ? null : Number(e.target.value))} /></label>
         {t.nombre && t.nombre.trim() && <div className="g2 tefi"><div><b>Ficha de la pieza</b> <small className="mut">· vale para todas las veces que se fabrica (ítem de StockApp, largo y material para el costo)</small></div><FichaStockLinea k={E.claveCod(t.nombre.replace(/\s*\(parte \d+\)\s*$/i, ''))} nombre={t.nombre} /></div>}
         {pvT && <><div className="g2 fld"><b>Post venta</b><small className="mut">Dejá acá el registro de lo que se hizo y se envió: sirve para cruzarlo con los remitos de depósito.</small></div>
+          <label className="chk g2" title="Destildala si es un subproducto que se usa para armar otra pieza: no aparece en el Registro de envíos ni da avisos de envío."><input id="te-desp" type="checkbox" checked={E.seDespacha(t)} onChange={e => set('despachar', e.target.checked)} /> Pieza para despachar <small className="mut">(si no se despacha, es un subproducto para armar otra pieza)</small></label>
           <label>Origen<select id="te-ori" value={t.origen || 'fabricada'} onChange={e => set('origen', e.target.value)}><option value="fabricada">Fabricada por nosotros</option><option value="reventa">Reventa (pasa mano)</option></select></label>
           <label>Motivo<select id="te-mot" value={t.motivo || ''} onChange={e => set('motivo', e.target.value)}><option value="">—</option>{MOTIVOS_PV.map(m => <option key={m}>{m}</option>)}</select></label>
-          <label>Cantidad enviada<input id="te-cenv" type="number" min="0" value={t.cantEnv ?? ''} placeholder={'de ' + (Number(t.cant) || 0)} onChange={e => { set('cantEnv', e.target.value === '' ? '' : Number(e.target.value)); if (Number(e.target.value) > 0 && !t.fechaEnvio) set('fechaEnvio', E.today()); }} /></label>
+          {E.seDespacha(t) && <><label>Cantidad enviada<input id="te-cenv" type="number" min="0" value={t.cantEnv ?? ''} placeholder={'de ' + (Number(t.cant) || 0)} onChange={e => { set('cantEnv', e.target.value === '' ? '' : Number(e.target.value)); if (Number(e.target.value) > 0 && !t.fechaEnvio) set('fechaEnvio', E.today()); }} /></label>
           <label>Fecha de envío<input id="te-fenv" type="date" value={t.fechaEnvio || ''} onChange={e => set('fechaEnvio', e.target.value)} /></label>
           <label>N° de remito<input id="te-rem" value={t.remito || ''} onChange={e => set('remito', e.target.value)} /></label>
           <label>Destinatario / destino<input id="te-dest" value={t.destinatario || ''} onChange={e => set('destinatario', e.target.value)} /></label>
-          <label className="chk g2"><input type="checkbox" checked={!!t.remitoOk} disabled={!t.remito} onChange={e => set('remitoOk', e.target.checked)} /> Remito verificado en depósito (doble check)</label></>}
+          <label className="chk g2"><input type="checkbox" checked={!!t.remitoOk} disabled={!t.remito} onChange={e => set('remitoOk', e.target.checked)} /> Remito verificado en depósito (doble check)</label></>}</>}
         <div className="g2 fld preds"><button type="button" className="predh" aria-expanded={predOpen} onClick={() => setPredOpen(!predOpen)}>
             <span className="car">{predOpen ? '▾' : '▸'}</span><span>Empieza después de (predecesoras)</span><span className="cnt">{(t.preds || []).length}</span></button>
           {(t.preds || []).length > 0 && <div className="togs">{t.preds.map(pid => V.byId[pid] && <button key={pid} type="button" className="togb on" title="Tocá para quitarla" onClick={() => togPred(pid)}>{etiqueta(V, V.byId[pid])} ✕</button>)}</div>}
@@ -2841,7 +2846,7 @@ function Config() {
     return { Tipo: t.tipo === 'rep' ? 'Repuesto' : ({ pv: 'Post Venta', tl: 'Taller' })[E.claseP(p)] || 'Proyecto', Proyecto: p ? p.nombre : '', 'OV/OC': t.tipo === 'rep' ? root.orden : '', Cliente: t.tipo === 'rep' ? root.cliente : '', Pieza: t.nombre, 'Depende de': t.parentId ? V.byId[t.parentId].nombre : '', Cantidad: Number(t.cant) || 0, ...(t.tipo === 'rep' ? { Restan: t.estado === 'terminada' ? 0 : E.restanDe(t) } : {}), Prioridad: t.prioridad, Operación: r.parent ? '' : operName(S, t.operacionId), Operarios: r.ops.map(o => opName(S, o)).join(', '), Turno: r.parent ? '' : t.turno, Inicio: r.inicio ? r.inicio.replace('T', ' ') : '', Fin: r.fin ? r.fin.replace('T', ' ') : '', 'Horas-hombre': r.hh, 'Duración calendario (h)': r.parent ? '' : r.durCal, Estado: esTerc(t) ? 'tercerizada' : estTxt(r.estado), Proveedor: esTerc(t) ? (t.proveedor || '') : '', Vuelve: esTerc(t) && t.tercFecha ? t.tercFecha : '', 'Avance %': Math.round(r.avance), 'HH reales': r.hhReal }; };
   const exportar = () => { if (!window.XLSX) { ui.toast('No se pudo cargar el generador de Excel'); return; } const X = window.XLSX, wb = X.utils.book_new();
     const claseT = t => E.claseP(S.proyectos.find(x => x.id === t.proyId));
-    const orden = (tipo, pv) => { const out = []; const go = t => { out.push(pv === true ? { ...fila(t), Origen: t.origen === 'reventa' ? 'Reventa' : 'Fabricada', Motivo: t.motivo || '', 'Cant. enviada': Number(t.cantEnv) || 0, 'Fecha de envío': t.fechaEnvio || '', Remito: t.remito || '', Destinatario: t.destinatario || '', 'Remito verificado': t.remitoOk ? 'Sí' : 'No', Avisos: pvAvisos(t).join(' / ') } : fila(t)); (V.kids[t.id] || []).forEach(go); }; S.tareas.filter(t => t.tipo === tipo && !t.parentId && (tipo !== 'proy' || claseT(t) === (pv === true ? 'pv' : pv || 'proy'))).forEach(go); return out; };
+    const orden = (tipo, pv) => { const out = []; const go = t => { out.push(pv === true ? { ...fila(t), 'Se despacha': E.seDespacha(t) ? 'Sí' : 'No (subproducto)', 'Lista desde': E.seDespacha(t) ? (pvListaDesde(t) === 'sin' ? 'sin fecha' : pvListaDesde(t)) : '', Origen: t.origen === 'reventa' ? 'Reventa' : 'Fabricada', Motivo: t.motivo || '', 'Cant. enviada': Number(t.cantEnv) || 0, 'Fecha de envío': t.fechaEnvio || '', Remito: t.remito || '', Destinatario: t.destinatario || '', 'Remito verificado': t.remitoOk ? 'Sí' : 'No', Avisos: E.seDespacha(t) ? pvAvisos(t).join(' / ') : '' } : fila(t)); (V.kids[t.id] || []).forEach(go); }; S.tareas.filter(t => t.tipo === tipo && !t.parentId && (tipo !== 'proy' || claseT(t) === (pv === true ? 'pv' : pv || 'proy'))).forEach(go); return out; };
     X.utils.book_append_sheet(wb, X.utils.json_to_sheet(orden('rep')), 'Repuestos'); X.utils.book_append_sheet(wb, X.utils.json_to_sheet(orden('proy')), 'Proyectos'); X.utils.book_append_sheet(wb, X.utils.json_to_sheet(orden('proy', true)), 'Post Venta'); X.utils.book_append_sheet(wb, X.utils.json_to_sheet(orden('proy', 'tl')), 'Taller');
     saveFile(`produccion-${E.today()}.xlsx`, X.write(wb, { type: 'array', bookType: 'xlsx' }), ui.toast); };
   const [imp, setImp] = useState(null);
