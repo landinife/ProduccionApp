@@ -250,6 +250,10 @@ function TercerizarDlg({ id, ids, onClose }) {
   </Modal>, document.body);
 }
 // Pasar una pieza a "finalizada, sin fecha" (o ponerle fecha a una que no la tiene): pregunta cuándo se finalizó; por defecto, hoy (3/12)
+// 08/12: avisa si al finalizar estas piezas queda alguna pieza partida en pausa (faltan otras partes). Mira el estado ya finalizado (S2).
+const avisoPausa = (S2, ids) => { const vistos = new Set();
+  return ids.map(id => { const pa = E.partesAbiertas(S2, id); if (!pa || !pa.abiertas.length || vistos.has(pa.padre.id)) return ''; vistos.add(pa.padre.id);
+    return `"${pa.padre.nombre}" sigue en pausa: falta finalizar ${pa.abiertas.map(x => x.nombre).join(', ')}.`; }).filter(Boolean).join(' '); };
 function FechaFinDlg({ ids, sin, onClose }) {
   const { S, up, ui } = useApp();
   const lista = (ids || []).map(i => S.tareas.find(x => x.id === i)).filter(Boolean);
@@ -258,11 +262,14 @@ function FechaFinDlg({ ids, sin, onClose }) {
   const multi = lista.length > 1;
   const finalizar = () => {
     if (modo === 'otra' && (!fecha || fecha > E.nowDT().slice(0, 16))) { ui.toast(!fecha ? 'Elegí el día y la hora' : 'La fecha no puede ser posterior a ahora'); return; }
-    up(s => lista.reduce((a, t0) => { const t = a.tareas.find(x => x.id === t0.id); if (!t) return a; const l = E.llevado(a, t), h = l > 0 ? l : t.hhReal;
+    let ns = null;
+    up(s => { ns = lista.reduce((a, t0) => { const t = a.tareas.find(x => x.id === t0.id); if (!t) return a; const l = E.llevado(a, t), h = l > 0 ? l : t.hhReal;
       if (modo === 'hoy') return E.finalizarYEncadenar(a, t.id, h).S;
-      const b = E.finalizar(a, t.id, h); return { ...b, tareas: b.tareas.map(x => x.id === t.id ? { ...x, finReal: fecha, realFin: !!(x.inicio && x.inicio < fecha) } : x) }; }, s));
-    ui.toast(`${multi ? lista.length + ' piezas finalizadas' : 'Finalizada'} ${modo === 'hoy' ? 'hoy' : 'el ' + fDT(fecha)}. Podés deshacerlo arriba.`); onClose(); };
-  const dejar = () => { up(s => lista.reduce((a, t) => E.setEstado(a, t.id, 'sinfecha'), s)); ui.toast(`${multi ? lista.length + ' piezas quedaron' : 'Quedó'} finalizada${multi ? 's' : ''}, sin fecha puntual. Podés deshacerlo arriba.`); onClose(); };
+      const b = E.finalizar(a, t.id, h); return { ...b, tareas: b.tareas.map(x => x.id === t.id ? { ...x, finReal: fecha, realFin: !!(x.inicio && x.inicio < fecha) } : x) }; }, s); return ns; });
+    const falta = ns ? avisoPausa(ns, lista.map(t => t.id)) : '';
+    ui.toast(`${multi ? lista.length + ' piezas finalizadas' : 'Finalizada'} ${modo === 'hoy' ? 'hoy' : 'el ' + fDT(fecha)}. Podés deshacerlo arriba.${falta ? ' ' + falta : ''}`); onClose(); };
+  const dejar = () => { let ns = null; up(s => { ns = lista.reduce((a, t) => E.setEstado(a, t.id, 'sinfecha'), s); return ns; }); const falta = ns ? avisoPausa(ns, lista.map(t => t.id)) : '';
+    ui.toast(`${multi ? lista.length + ' piezas quedaron' : 'Quedó'} finalizada${multi ? 's' : ''}, sin fecha puntual. Podés deshacerlo arriba.${falta ? ' ' + falta : ''}`); onClose(); };
   return createPortal(<Modal title={multi ? `¿Cuándo se finalizaron? · ${lista.length} piezas` : '¿Cuándo se finalizó? · ' + lista[0].nombre} onClose={onClose} foot={<><span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button>{sin && <button className="btn" onClick={dejar}>Dejar sin fecha</button>}<button className="btn pri-b" data-enter onClick={finalizar}>Finalizar</button></>}>
     {multi && <p className="mut">{lista.map(t => t.nombre).join(' · ')}</p>}
     <label className="chk"><input type="radio" name="ff-modo" checked={modo === 'hoy'} onChange={() => setModo('hoy')} /> Hoy (ahora)</label>
@@ -937,7 +944,7 @@ function aplicarRestan(S, up, ui, id, v, op = {}) {
   const n = v === '' || v == null ? null : Number(String(v).replace(',', '.'));
   if (sep) ui.toast(`Entrega parcial: ${sep} ${sep === 1 ? 'unidad quedó finalizada' : 'unidades quedaron finalizadas'} con las horas hechas y ${n === 1 ? 'resta 1' : 'restan ' + n}. Podés deshacerlo arriba.`);
   if (n === 0 && t.estado !== 'terminada' && E.llevado(S, t) > 0) ui.modal({ k: 'fechaFin', ids: [id], sin: true });   // 8/12: con horas hechas pregunta cuándo se finalizó (Hoy / Otra fecha / Dejar sin fecha)
-  else if (n === 0 && t.estado !== 'terminada') ui.confirmar({ titulo: '¿Pasarla a finalizada?', texto: `No resta nada por fabricar de "${t.nombre}". ${E.llevado(S, t) > 0 ? 'Se finaliza ahora con las horas que lleva.' : 'Queda como finalizada sin día puntual, sin horas.'} Podés deshacerlo arriba.`, si: 'Sí, finalizar', onSi: () => { up(s => finRestan(s, id)); ui.toast('Finalizada'); } });
+  else if (n === 0 && t.estado !== 'terminada') ui.confirmar({ titulo: '¿Pasarla a finalizada?', texto: `No resta nada por fabricar de "${t.nombre}". ${E.llevado(S, t) > 0 ? 'Se finaliza ahora con las horas que lleva.' : 'Queda como finalizada sin día puntual, sin horas.'} Podés deshacerlo arriba.`, si: 'Sí, finalizar', onSi: () => { let ns = null; up(s => { ns = finRestan(s, id); return ns; }); const falta = ns ? avisoPausa(ns, [id]) : ''; ui.toast('Finalizada' + (falta ? '. ' + falta : '')); } });
 }
 const hijosDe = (V, id) => (V.kids[id] || []).reduce((a, c) => { const x = V.SUB[c.id] || V.D[c.id]; return { hh: a.hh + (x.hh || 0), hhReal: a.hhReal + (x.hhReal || 0) }; }, { hh: 0, hhReal: 0 });
 function TaskTable({ roots, tipo, vis, collapsed, toggle, orden, universo, conFin }) {
@@ -1902,7 +1909,7 @@ function TaskEditor({ id, draft, onClose }) {
             const hueco = E.primerHueco(S, tt);
             return <div className="pisa"><span>⚠ {p.slice(0, 2).map(x => <span key={x.tarea.id + x.op}><b>{opName(S, x.op)}</b> está ocupado con <b>{x.tarea.nombre}</b> hasta {fDT(x.fin)}. </span>)}{p.length > 2 && <span className="mut">y {p.length - 2} más. </span>}</span>
               <button type="button" className="btn sm pri-b" onClick={() => set('inicio', hueco)}>Empezar cuando se libere: {fDT(hueco)}</button></div>; })()}</label>
-        <label className="hh-ch">Horas-hombre (trabajo total)<span className="incalc"><input id="te-hh" type="number" min="0" step="0.5" value={t.hh} onChange={e => { setHhTocado(true); set('hh', e.target.value); }} /><CalcBtn cant={E.unidadesDe(t)} titulo={(t.nombre || 'Pieza') + ' · duración'} onUse={v => { setHhTocado(true); set('hh', Math.round(v * 100) / 100); }} /></span>{(() => { const sg = !parent && !t.corte ? E.sugerirHoras(S, t) : null; return sg && Math.abs(sg.hh - hh) > 0.01 ? <button type="button" className="btn sm sug-b" title="La sugerencia no se aplica sola" onClick={() => { setHhTocado(true); set('hh', sg.hh); }}>Sugerir {fN(sg.hh)} h ({sg.fuente === 'familia' ? 'familia' : 'promedio'})</button> : null; })()}
+        <label className="hh-ch" title="Estimación del trabajo total: con ella se programa el calendario y la carga de los operarios">Horas-hombre planificadas<span className="incalc"><input id="te-hh" type="number" min="0" step="0.5" value={t.hh} onChange={e => { setHhTocado(true); set('hh', e.target.value); }} /><CalcBtn cant={E.unidadesDe(t)} titulo={(t.nombre || 'Pieza') + ' · duración'} onUse={v => { setHhTocado(true); set('hh', Math.round(v * 100) / 100); }} /></span>{(() => { const sg = !parent && !t.corte ? E.sugerirHoras(S, t) : null; return sg && Math.abs(sg.hh - hh) > 0.01 ? <button type="button" className="btn sm sug-b" title="La sugerencia no se aplica sola" onClick={() => { setHhTocado(true); set('hh', sg.hh); }}>Sugerir {fN(sg.hh)} h ({sg.fuente === 'familia' ? 'familia' : 'promedio'})</button> : null; })()}
           {!hist && !parent && !t.corte && <SugFam k={E.claveCod(t.nombre)} nombre={t.nombre} />}
           {hist && <small className="hint">{hist.n ? <>Se hizo {hist.n} {hist.n === 1 ? 'vez' : 'veces'}</> : 'Base medida, sin fabricaciones todavía'}{hist.fam ? <> <span className="tag fam">familia {hist.fam.nombre}</span>{hist.nPiezas > 1 ? ` (${hist.nPiezas} piezas)` : ''}</> : ''}: {fHM(hist.porUnidad)} reales por unidad{unTxt(hist)}{(() => { const sug = Math.max(0.5, Math.round(hist.porUnidad * Math.max(1, Number(t.cant) || 1) * 2) / 2); return Math.abs(sug - hh) > 0.01 ? '' : ' (ya aplicado)'; })()}</small>}</label></div>
         <label>{t.estado === 'terminada' ? 'Fin planificado' : 'Fin'}<input id="te-fin" type="datetime-local" value={w ? w.end : ''} disabled={!t.inicio} onChange={e => setFin(e.target.value)} /></label>
@@ -1927,10 +1934,11 @@ function TaskEditor({ id, draft, onClose }) {
               : <small className="hint">Cargá cuándo terminó: te calculo las horas reales y el Gantt y el calendario pasan a mostrar lo que duró (hoy muestran lo planificado).</small>}</label>; })()}
         <div className="g2 hx4">
           <label>Avance %<input id="te-av" type="number" min="0" max="100" step="5" value={t.estado === 'terminada' ? 100 : t.avance} disabled={t.estado === 'terminada'} onChange={e => set('avance', e.target.value)} /></label>
-          <label>Horas-hombre reales<span className="incalc"><input id="te-real" type="number" min="0" step="0.5" value={t.hhReal} onChange={e => set('hhReal', e.target.value)} /><CalcBtn cant={E.unidadesDe(t)} titulo={(t.nombre || 'Pieza') + ' · horas reales'} onUse={v => set('hhReal', Math.round(v * 100) / 100)} /></span></label>
+          <label title="Lo que la pieza llevó de verdad (cronómetro o carga a mano). Son las que entran a Tiempos y Costos, a los promedios y a Estadísticas">Horas-hombre reales<span className="incalc"><input id="te-real" type="number" min="0" step="0.5" value={t.hhReal} onChange={e => set('hhReal', e.target.value)} /><CalcBtn cant={E.unidadesDe(t)} titulo={(t.nombre || 'Pieza') + ' · horas reales'} onUse={v => set('hhReal', Math.round(v * 100) / 100)} /></span></label>
           <label title="Horas de trabajo que no pasan por el calendario del operario (por ejemplo limpieza). Suman solo al costo de la pieza y del proyecto.">Horas adicionales<input id="te-hx" type="number" min="0" step="0.5" value={t.hhExtra ?? ''} onChange={e => set('hhExtra', e.target.value)} /></label>
           <div className="hxtot"><span className="hxl">Horas totales</span><div id="te-htot" className="hxval">{fN((Number(t.hhReal) || 0) + (Number(t.hhExtra) || 0))}</div></div>
         </div>
+        <small className="hint g2">Planificadas = la estimación con la que se programa (arriba). Reales = lo que llevó de verdad; con ellas se arman los promedios y el costo. Horas totales = reales + adicionales.</small>
         <label className="chk g2"><input id="te-stk" type="checkbox" checked={!!t.stock} onChange={e => set('stock', e.target.checked)} /> Pieza de stock: costea sus horas adicionales y no entra al promedio de Tiempos</label>
         <label className="g2">Observaciones<textarea id="te-obs" rows="2" value={t.obs || ''} onChange={e => set('obs', e.target.value)} placeholder="Recordatorios y pendientes de esta pieza" /></label>
         <label>Material<select id="te-mat" value={t.material || ''} onChange={e => set('material', e.target.value)}><option value="">—</option>{(S.materiales || []).map(m => <option key={m.id} value={m.id}>{m.nombre}</option>)}</select>
@@ -2609,17 +2617,21 @@ function Importer({ mode, proyId, onClose }) {
   const cols = rows ? Array.from({ length: Math.max(...rows.map(r => r.length)) }, (_, i) => i) : [];
   const data = rows ? rows.slice(head ? 1 : 0) : [];
   const val = (r, k) => map[k] === '' || map[k] == null ? '' : String(r[map[k]] == null ? '' : r[map[k]]).trim();
-  /* Filas ya cargadas: repuestos = misma OV/OC + misma pieza; árbol = misma pieza bajo el mismo padre en este proyecto.
+  /* Filas ya cargadas: repuestos = misma OV/OC + misma pieza; árbol = misma pieza en la misma ruta (todos sus ancestros: equipo › sección › pieza) en este proyecto.
+     Antes se comparaba solo con el padre inmediato: como "Mecanizado", "Soldado" y "Corte Manual" se llaman igual en cada equipo, una pieza repetida en varios equipos
+     se salteaba como "ya cargada" o "repetida" y quedaba sin cargar (08/12). Ahora la ruta completa las distingue.
      No distingue mayúsculas, espacios, el prefijo "------ " ni el "(parte N)" de las tareas frenadas. */
   const [saltar, setSaltar] = useState(true);
   const limpia = s => String(s || '').replace(/^-+\s*/, '').replace(/\s*\(parte \d+\)\s*$/i, '').toLowerCase().replace(/\s+/g, ' ').trim();
   const clave = (ctx, nombre) => limpia(ctx) + '|' + limpia(nombre);
+  /* Ruta del árbol: nombres de todos los ancestros, del primer nivel hasta el padre inmediato ("equipo > sección"). */
+  const rutaDe = (t, porId) => { const o = []; for (let p = porId.get(t.parentId), g = 0; p && g < 30; p = porId.get(p.parentId), g++) o.unshift(limpia(p.nombre)); return o.join(' > '); };
   const nomFila = r => [val(r, 'codigo'), val(r, 'nombre')].filter(Boolean).join(' ');
   const yaEstan = useMemo(() => { const porId = new Map(S.tareas.map(t => [t.id, t])); const m = new Map();
     S.tareas.forEach(t => { if (mode === 'rep' ? t.tipo !== 'rep' || !limpia(t.orden) : t.tipo !== 'proy' || t.proyId !== proyId) return;
-      const ctx = mode === 'rep' ? t.orden : ((porId.get(t.parentId) || {}).nombre || ''); const k = clave(ctx, t.nombre); if (!m.has(k)) m.set(k, t.id); });
+      const ctx = mode === 'rep' ? t.orden : rutaDe(t, porId); const k = clave(ctx, t.nombre); if (!m.has(k)) m.set(k, t.id); });
     return m; }, [S.tareas, mode, proyId]);
-  const ctxFila = (r, nomPorN) => { if (mode === 'rep') return val(r, 'orden'); const n = val(r, 'n'), i = n.lastIndexOf('.'); return i > 0 ? (nomPorN[n.slice(0, i)] || '') : ''; };
+  const ctxFila = (r, nomPorN) => { if (mode === 'rep') return val(r, 'orden'); const p = val(r, 'n').split('.'), o = []; for (let k = 1; k < p.length; k++) o.push(limpia(nomPorN[p.slice(0, k).join('.')] || '')); return o.join(' > '); };
   const repe = (() => { const nomPorN = {}; if (mode !== 'rep') data.forEach(r => { const n = val(r, 'n'); if (n) nomPorN[n] = nomFila(r); });
     const vis = new Set(); return data.map(r => { if (!limpia(nomFila(r)) || (mode === 'rep' && !val(r, 'orden'))) return '';
       const k = clave(ctxFila(r, nomPorN), nomFila(r)); const e = yaEstan.has(k) ? 'cargada' : vis.has(k) ? 'doble' : ''; vis.add(k); return e; }); })();
