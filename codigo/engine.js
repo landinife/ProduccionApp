@@ -921,6 +921,23 @@ export function primerHueco(S, t) {
 // ---- Orden manual de las filas (▲▼ en la tabla, arrastrar en el Gantt) ----
 export function ordenarHermanos(S, ids) { const pos = {}; ids.forEach((x, k) => { pos[x] = (k + 1) * 10; });
   return { ...S, tareas: S.tareas.map(x => pos[x.id] !== undefined && x.pos !== pos[x.id] ? { ...x, pos: pos[x.id] } : x) }; }
+// ---- Agrupar arrastrando en el Gantt: pasar una tarea a otro padre (o al primer nivel) ----
+// Solo dentro del mismo proyecto; las partes de una pieza partida se quedan con su pieza; no se puede meter una tarea dentro de sus propias hijas.
+export function puedeMoverA(S, id, padreId) {
+  const t = S.tareas.find(x => x.id === id); if (!t) return false;
+  if ((t.parentId || null) === (padreId || null)) return true;   // mismo padre: solo cambia el orden
+  if (t.parte) return false;
+  if (!padreId) return true;
+  const p = S.tareas.find(x => x.id === padreId); if (!p || p.id === id) return false;
+  if (p.tipo !== t.tipo || p.proyId !== t.proyId || p.parte || p.partes) return false;
+  return !descendants(S, id).includes(padreId);
+}
+// ids = orden final de los hijos del nuevo padre, con la tarea incluida
+export function moverTarea(S, id, padreId, ids) {
+  if (!puedeMoverA(S, id, padreId || null)) return S;
+  const t = S.tareas.find(x => x.id === id);
+  const S2 = (t.parentId || null) === (padreId || null) ? S : { ...S, tareas: S.tareas.map(x => x.id === id ? { ...x, parentId: padreId || null } : x) };
+  return ordenarHermanos(S2, ids); }
 // ---- Juntar tareas: adelanta las pendientes para cerrar huecos, sin pasar por delante de lo que esperan ----
 export function compactar(S, op) {
   const now = nowDT(); const cls = t => t.turno === 'extra' ? 'extra' : 'normal';
