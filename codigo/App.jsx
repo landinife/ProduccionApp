@@ -271,6 +271,18 @@ function FechaFinDlg({ ids, sin, onClose }) {
     <p className="mut">Con fecha, {multi ? 'las piezas entran' : 'la pieza entra'} a Tiempos y Costos y a los promedios. {sin ? '"Dejar sin fecha" las deja como estaban: finalizadas sin día puntual.' : ''}</p>
   </Modal>, document.body);
 }
+// Editor de la tarea (8/12): al elegir "finalizada, sin fecha puntual" pregunta cuándo se finalizó. No guarda nada: carga el fin real en lo que se está editando (se guarda con Guardar). onElegir(null) = dejar sin fecha
+function FechaFinEdDlg({ onElegir, onClose }) {
+  const { ui } = useApp(); const [modo, setModo] = useState('hoy'); const [fecha, setFecha] = useState(() => E.nowDT().slice(0, 16));
+  const ok = () => { if (modo === 'otra' && (!fecha || fecha > E.nowDT().slice(0, 16))) { ui.toast(!fecha ? 'Elegí el día y la hora' : 'La fecha no puede ser posterior a ahora'); return; } onElegir(modo === 'hoy' ? E.nowDT() : modo === 'otra' ? fecha : null); onClose(); };
+  return createPortal(<Modal title="¿Cuándo se finalizó?" arriba onClose={onClose} foot={<><span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" data-enter onClick={ok}>Aceptar</button></>}>
+    <label className="chk"><input type="radio" name="ffe-modo" checked={modo === 'hoy'} onChange={() => setModo('hoy')} /> Hoy (ahora)</label>
+    <label className="chk"><input type="radio" name="ffe-modo" checked={modo === 'otra'} onChange={() => setModo('otra')} /> Otra fecha</label>
+    {modo === 'otra' && <label className="fld">Día y hora en que se finalizó<input type="datetime-local" value={fecha} max={E.nowDT().slice(0, 16)} onChange={e => setFecha(e.target.value)} /></label>}
+    <label className="chk"><input type="radio" name="ffe-modo" checked={modo === 'sin'} onChange={() => setModo('sin')} /> Dejar sin fecha</label>
+    <p className="mut">Con fecha, la pieza entra a Tiempos y Costos y a los promedios. Sin fecha queda finalizada sin día puntual. Se guarda al tocar Guardar.</p>
+  </Modal>, document.body);
+}
 // Si algún operario de la tarea ya tiene otra en curso, avisa antes de pausarla (la pausa deja lo hecho registrado y lo que falta sigue en la cola)
 function avisarOcupado(S, ui, otras, ops, nombre, onSi) {
   const quien = [...new Set(otras.flatMap(x => x.ops.filter(o => ops.includes(o))))].map(o => opName(S, o)).join(' y ');
@@ -492,10 +504,13 @@ function RetomarDlg({ id, onClose }) {
 function Kpi({ l, v, s, tone, onClick, on }) { const c = 'kpi' + (tone ? ' ' + tone : '') + (onClick ? ' click' : '') + (on ? ' on' : ''); const inner = <><span>{l}{onClick && <i className="kar">{on ? '▴' : '▾'}</i>}</span><b>{v}</b>{s && <em>{s}</em>}</>;
   return onClick ? <button type="button" className={c} aria-expanded={!!on} onClick={onClick}>{inner}</button> : <div className={c}>{inner}</div>; }
 
+// Entregas en riesgo (8/12): solo cuenta lo que todavía falta. El fin se toma de las piezas hoja sin finalizar;
+// lo ya finalizado (aunque haya cerrado después de la entrega) no pone en riesgo nada, y sin piezas abiertas no aparece.
+function finPend(V, ids) { return ids.map(id => V.byId[id]).filter(t => t && !V.D[t.id].parent && t.estado !== 'terminada').map(t => V.D[t.id].fin).filter(Boolean).sort().pop() || null; }
 function riesgos(S, V) {
   const out = [];
-  S.tareas.forEach(t => { if (t.tipo === 'rep' && !t.parentId && t.entrega) { const r = V.D[t.id]; if (r.estado !== 'terminada' && r.fin && r.fin.slice(0, 10) > t.entrega) out.push({ id: t.id, txt: `${t.orden} ${t.nombre}`, dias: E.diffDays(t.entrega, r.fin.slice(0, 10)) }); } });
-  S.proyectos.forEach(p => { if (!p.entrega) return; const f = S.tareas.filter(t => t.proyId === p.id).map(t => V.D[t.id].fin).filter(Boolean).sort().pop(); if (f && f.slice(0, 10) > p.entrega) out.push({ proy: p.id, txt: p.nombre, dias: E.diffDays(p.entrega, f.slice(0, 10)) }); });
+  S.tareas.forEach(t => { if (t.tipo === 'rep' && !t.parentId && t.entrega) { const f = finPend(V, [t.id, ...E.descendants(S, t.id)]); if (f && f.slice(0, 10) > t.entrega) out.push({ id: t.id, txt: `${t.orden} ${t.nombre}`, dias: E.diffDays(t.entrega, f.slice(0, 10)) }); } });
+  S.proyectos.forEach(p => { if (!p.entrega) return; const f = finPend(V, S.tareas.filter(t => t.proyId === p.id).map(t => t.id)); if (f && f.slice(0, 10) > p.entrega) out.push({ proy: p.id, txt: p.nombre, dias: E.diffDays(p.entrega, f.slice(0, 10)) }); });
   return out;
 }
 function flatten(roots, V, collapsed, vis, orden) {
@@ -613,7 +628,7 @@ function Alertas({ tipo, days, ops, wk, cerrar }) {
       const rs = riesgos(S, V);
     const ultima = ids => ids.map(id => V.byId[id]).filter(t => t && !V.D[t.id].parent && t.estado !== 'terminada').sort((a, b) => (V.D[b.id].fin || '') < (V.D[a.id].fin || '') ? -1 : 1)[0];
     cont = rs.length ? rs.map(x => { const ids = x.proy ? S.tareas.filter(t => t.proyId === x.proy).map(t => t.id) : [x.id, ...E.descendants(S, x.id)]; const u = ultima(ids); const ent = x.proy ? (S.proyectos.find(p => p.id === x.proy) || {}).entrega : V.byId[x.id].entrega;
-      return fila(x.id || x.proy, <><b>{x.txt}</b><span className="mut">entrega {fD(ent)} · termina {fD((x.proy ? ids.map(i => V.D[i].fin).filter(Boolean).sort().pop() : V.D[x.id].fin || '').slice(0, 10))} · <span className="c-bad">+{x.dias} {x.dias === 1 ? 'día' : 'días'}</span></span>
+      return fila(x.id || x.proy, <><b>{x.txt}</b><span className="mut">entrega {fD(ent)} · termina {fD((finPend(V, ids) || '').slice(0, 10))} · <span className="c-bad">+{x.dias} {x.dias === 1 ? 'día' : 'días'}</span></span>
         {u && <span className="mut">La que termina más tarde: <button className="al-t" onClick={() => abrir(u.id)}><Chip t={u} small /> {etiqueta(V, u)}</button> · {u.ops.map(o => opName(S, o)).join(', ') || 'sin operario'} · {u.turno === 'extra' ? 'horas extra' : u.turno === 'ambos' ? 'normal + extra' : 'turno normal'} · fin {fDT(V.D[u.id].fin)}</span>}</>,
         <>{x.proy ? <button className="btn sm" onClick={() => { try { const cl = E.claseP(S.proyectos.find(p => p.id === x.proy)); localStorage.setItem('produccionapp-' + cl + '-actual', x.proy); ui.tab(cl === 'pv' ? 'postventa' : cl === 'tl' ? 'internos' : 'proyectos'); } catch (e) { } }}>Ver proyecto</button> : <button className="btn sm" onClick={() => abrir(x.id)}>Abrir</button>}
           {u && u.ops.length > 0 && u.turno === 'normal' && <button className="btn sm" title="Que la última tarea use también las horas extra de cada día" onClick={() => { up(s => E.patchTask(s, u.id, { turno: 'ambos' }, true)); ui.toast('Ahora usa el turno normal y las horas extra. Habilitá extras en el operario si hace falta.'); }}>Sumarle horas extra</button>}
@@ -921,7 +936,8 @@ function aplicarRestan(S, up, ui, id, v, op = {}) {
   let sep = 0; up(s => { const r = E.ponerRestan(s, id, v, op); sep = r.sep; return r.S; });
   const n = v === '' || v == null ? null : Number(String(v).replace(',', '.'));
   if (sep) ui.toast(`Entrega parcial: ${sep} ${sep === 1 ? 'unidad quedó finalizada' : 'unidades quedaron finalizadas'} con las horas hechas y ${n === 1 ? 'resta 1' : 'restan ' + n}. Podés deshacerlo arriba.`);
-  if (n === 0 && t.estado !== 'terminada') ui.confirmar({ titulo: '¿Pasarla a finalizada?', texto: `No resta nada por fabricar de "${t.nombre}". ${E.llevado(S, t) > 0 ? 'Se finaliza ahora con las horas que lleva.' : 'Queda como finalizada sin día puntual, sin horas.'} Podés deshacerlo arriba.`, si: 'Sí, finalizar', onSi: () => { up(s => finRestan(s, id)); ui.toast('Finalizada'); } });
+  if (n === 0 && t.estado !== 'terminada' && E.llevado(S, t) > 0) ui.modal({ k: 'fechaFin', ids: [id], sin: true });   // 8/12: con horas hechas pregunta cuándo se finalizó (Hoy / Otra fecha / Dejar sin fecha)
+  else if (n === 0 && t.estado !== 'terminada') ui.confirmar({ titulo: '¿Pasarla a finalizada?', texto: `No resta nada por fabricar de "${t.nombre}". ${E.llevado(S, t) > 0 ? 'Se finaliza ahora con las horas que lleva.' : 'Queda como finalizada sin día puntual, sin horas.'} Podés deshacerlo arriba.`, si: 'Sí, finalizar', onSi: () => { up(s => finRestan(s, id)); ui.toast('Finalizada'); } });
 }
 const hijosDe = (V, id) => (V.kids[id] || []).reduce((a, c) => { const x = V.SUB[c.id] || V.D[c.id]; return { hh: a.hh + (x.hh || 0), hhReal: a.hhReal + (x.hhReal || 0) }; }, { hh: 0, hhReal: 0 });
 function TaskTable({ roots, tipo, vis, collapsed, toggle, orden, universo, conFin }) {
@@ -1786,13 +1802,14 @@ function Proyectos({ pv = false, tl = false }) {
 function TaskEditor({ id, draft, onClose }) {
   const { S, V, up, ui } = useApp();
   const orig = id ? S.tareas.find(t => t.id === id) : draft;
-  const [hhTocado, setHhTocado] = useState(!!id); const [t, setT] = useState(orig); const [procs, setProcs] = useState([]); /* pieza nueva (29/11): otros procesos que se suman como partes al guardar */ const [predOpen, setPredOpen] = useState(false); const [pq, setPq] = useState(''); const [calOp, setCalOp] = useState(false);
+  const [hhTocado, setHhTocado] = useState(!!id); const [t, setT] = useState(orig); const [procs, setProcs] = useState([]); /* pieza nueva (29/11): otros procesos que se suman como partes al guardar */ const [predOpen, setPredOpen] = useState(false); const [pq, setPq] = useState(''); const [calOp, setCalOp] = useState(false); const [calOtro, setCalOtro] = useState(false); const [askFin, setAskFin] = useState(false);
   if (!orig || !t) return null;
   const isNew = !id, parent = !!id && !!V.D[id] && V.D[id].parent, root = !t.parentId;
   const set = (k, v) => setT(p => ({ ...p, [k]: v })); const pvT = t.tipo === 'proy' && !!(S.proyectos.find(x => x.id === t.proyId) || {}).pv;
   const n = Math.max(1, t.ops.length), hh = Number(t.hh) || 0;
   const w = t.inicio ? E.addWork(S, t.inicio, hh / n, t.turno, t.ops) : null;
   const hhEntre = fin => t.inicio && fin && fin > t.inicio ? Math.round(E.workBetween(S, t.inicio, fin, t.turno, t.ops) * n * 100) / 100 : 0;
+  const finDesdeDlg = v => { if (v === null) { setT(p => ({ ...p, estado: 'terminada', sinFecha: true, finReal: null, realFin: false })); return; } const h = hhEntre(v); setT(p => ({ ...p, estado: 'terminada', sinFecha: false, proximo: null, finReal: v, realFin: !!(p.inicio && p.inicio < v), ...(h > 0 ? { hhReal: h } : {}) })); };
   const setFinReal = v => { if (!v) { setT(p => ({ ...p, realFin: false })); return; } const h = hhEntre(v); setT(p => ({ ...p, finReal: v, realFin: true, ...(h > 0 ? { hhReal: h } : {}) })); };
   const setFin = v => { if (!t.inicio || !v) return; const h = E.workBetween(S, t.inicio, v, t.turno, t.ops) * n; if (h > 0) set('hh', Math.round(h * 100) / 100); };
   const togOp = o => set('ops', t.ops.includes(o) ? t.ops.filter(x => x !== o) : [...t.ops, o]);
@@ -1900,8 +1917,8 @@ function TaskEditor({ id, draft, onClose }) {
                 <select value={p.op} aria-label="Operario" onChange={e => setP('op', e.target.value)}><option value="">Sin asignar</option>{aptos.length > 0 && <optgroup label="Hacen esta operación">{aptos.map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</optgroup>}<optgroup label="Todos">{S.operarios.filter(o => o.activo && !aptos.includes(o)).map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</optgroup></select>
                 <input type="number" min="0" step="0.5" value={p.hh} placeholder="HH" aria-label="Horas-hombre" onChange={e => setP('hh', e.target.value)} />
                 <button type="button" className="btn sm" title="Quitar este proceso" onClick={() => setProcs(l => l.filter((y, j) => j !== i))}>✕</button></div>; })}
-          <div><button type="button" className="btn sm" onClick={() => setProcs(l => [...l, { operacionId: '', op: '', hh: '' }])}>+ Otro proceso</button>{procs.length > 0 && <small className="mut"> · El proceso 1 es el de arriba ({t.operacionId ? operName(S, t.operacionId) : 'sin operación'}, {fN(hh)} HH).</small>}</div></div>}
-        <label>Estado<select id="te-est" value={sinF(t) ? 'sinfecha' : estDe(t)} onChange={e => { const v = e.target.value; setT(p => v === 'sinfecha' ? { ...p, estado: 'terminada', sinFecha: true, finReal: null, realFin: false } : { ...p, estado: v, sinFecha: false, proximo: v === 'proximo' ? (p.proximo || E.nowDT()) : null }); }}><option>pendiente</option><option value="proximo">próximo a realizar</option><option>en proceso</option><option value="terminada">finalizada</option><option value="sinfecha">finalizada, sin fecha puntual</option></select></label>
+          <div><button type="button" className="btn sm" onClick={() => setProcs(l => [...l, { operacionId: '', op: '', hh: '' }])}>+ Otro proceso</button> <button type="button" className="btn sm" title="Mirar el calendario de los operarios: días y horas libres" onClick={() => setCalOtro(true)}>📅 Ver calendario</button>{procs.length > 0 && <small className="mut"> · El proceso 1 es el de arriba ({t.operacionId ? operName(S, t.operacionId) : 'sin operación'}, {fN(hh)} HH).</small>}</div></div>}
+        <label>Estado<select id="te-est" value={sinF(t) ? 'sinfecha' : estDe(t)} onChange={e => { const v = e.target.value; if (v === 'sinfecha' && !sinF(t)) { setAskFin(true); return; } setT(p => v === 'sinfecha' ? { ...p, estado: 'terminada', sinFecha: true, finReal: null, realFin: false } : { ...p, estado: v, sinFecha: false, proximo: v === 'proximo' ? (p.proximo || E.nowDT()) : null }); }}><option>pendiente</option><option value="proximo">próximo a realizar</option><option>en proceso</option><option value="terminada">finalizada</option><option value="sinfecha">finalizada, sin fecha puntual</option></select></label>
         {sinF(t) && <div className="g2"><small className="hint">Finalizada sin día ni hora puntual: no tiene fecha de fin real y no corre lo que viene detrás. Las horas reales que cargues suman al proyecto, pero no entran al promedio de Tiempos.</small></div>}
         {t.estado === 'terminada' && !t.sinFecha && (() => { const h = t.realFin ? hhEntre(t.finReal) : 0, malo = t.realFin && t.finReal && t.inicio && t.finReal <= t.inicio;
           return <label>Fin real<span className="incalc"><input id="te-finr" type="datetime-local" value={t.realFin ? (t.finReal || '').slice(0, 16) : ''} min={t.inicio || undefined} onChange={e => setFinReal(e.target.value)} /><button type="button" className="btn sm" title="Poner la fecha y hora actual" onClick={() => setFinReal(E.nowDT())}>Ahora</button></span>
@@ -1939,6 +1956,8 @@ function TaskEditor({ id, draft, onClose }) {
                 {scope.filter(x => !(t.preds || []).includes(x.id) && (!pq.trim() || etiqueta(V, x).toLowerCase().includes(pq.trim().toLowerCase()))).length === 0 && <small className="mut">Ninguna pieza coincide con "{pq}".</small>}</div></>}
           </div>}</div></>}
     </div>
+    {askFin && <FechaFinEdDlg onElegir={finDesdeDlg} onClose={() => setAskFin(false)} />}
+    {calOtro && <CalOpDlg opIni={(procs.find(x => x.op) || {}).op || t.ops[0]} asignados={[...new Set([...t.ops, ...procs.map(x => x.op).filter(Boolean)])]} onClose={() => setCalOtro(false)} />}
     {calOp && <CalOpDlg opIni={t.ops[0]} asignados={t.ops} onElegir={(ini, op, solo) => setT(p => ({ ...p, ops: solo ? [op] : p.ops.includes(op) ? p.ops : [...p.ops, op], inicio: ini }))} onClose={() => setCalOp(false)} />}
   </Modal>;
 }
@@ -2276,7 +2295,7 @@ function Taller({ cab }) {
 // Programar operarios (27/11): elegís operarios y tareas; la app las reparte una detrás de otra hasta donde llegan. Sin horas, no se programa.
 function ProgramarOpDlg({ onClose }) {
   const { S, up, ui } = useApp();
-  const [opIds, setOpIds] = useState([]); const [sel, setSel] = useState([]); const [hs, setHs] = useState({}); const [turno, setTurno] = useState('normal');
+  const [opIds, setOpIds] = useState([]); const [cal, setCal] = useState(false); const [sel, setSel] = useState([]); const [hs, setHs] = useState({}); const [turno, setTurno] = useState('normal');
   const ops = S.operarios.filter(o => o.activo);
   const cands = useMemo(() => S.tareas.filter(t => E.isLeaf(S, t.id) && E.esPend(t) && !t.tercerizada && !E.estaFrenada(t)).sort((a, b) => String(a.nombre || '').localeCompare(String(b.nombre || ''))), [S.tareas]);
   const hhOf = t => hs[t.id] !== undefined && String(hs[t.id]).trim() !== '' ? (Number(String(hs[t.id]).replace(',', '.')) || 0) : (Number(t.hh) || 0);
@@ -2287,10 +2306,10 @@ function ProgramarOpDlg({ onClose }) {
   // días entre la primera y la última tarea del plan, en UTC para no mover fechas
   const dias = useMemo(() => { if (!r.plan.length) return []; const ini = r.plan.reduce((a, x) => x.ini.slice(0, 10) < a ? x.ini.slice(0, 10) : a, '9999'), fin = r.plan.reduce((a, x) => x.fin.slice(0, 10) > a ? x.fin.slice(0, 10) : a, ''); const out = []; let t = Date.parse(ini + 'T00:00:00Z'), e = Date.parse(fin + 'T00:00:00Z'); for (let g = 0; t <= e && g < 62; g++, t += 86400000) out.push(new Date(t).toISOString().slice(0, 10)); return out; }, [r]);
   const opsSel = ops.filter(o => opIds.includes(o.id));
-  return <Modal title="Programar operarios" onClose={onClose} wide foot={<><button className="btn" onClick={onClose}>Cancelar</button><button className="btn ok-b" disabled={!r.plan.length} onClick={aplicar}>Programar {r.plan.length ? `${r.plan.length} ${r.plan.length === 1 ? 'tarea' : 'tareas'}` : ''}</button></>}>
+  return <><Modal title="Programar operarios" onClose={onClose} wide foot={<><button className="btn" onClick={onClose}>Cancelar</button><button className="btn ok-b" disabled={!r.plan.length} onClick={aplicar}>Programar {r.plan.length ? `${r.plan.length} ${r.plan.length === 1 ? 'tarea' : 'tareas'}` : ''}</button></>}>
     <p className="mut">1) Elegí operarios. 2) Marcá las tareas. 3) Cargá o aplicá las horas (la sugerencia no se aplica sola). La app reparte cada tarea al operario que la termina antes, detrás de lo que ya tiene.</p>
     <div className="row wrap"><span className="mut">Operarios</span>{ops.map(o => <button key={o.id} className={'togb' + (opIds.includes(o.id) ? ' on' : '')} onClick={() => togg(opIds, setOpIds, o.id)}>{o.nombre}</button>)}</div>
-    <label className="row">Turno<select value={turno} onChange={e => setTurno(e.target.value)} aria-label="Turno"><option value="normal">Normal</option><option value="extra">Horas extra</option><option value="ambos">Normal + extras</option></select></label>
+    <label className="row">Turno<select value={turno} onChange={e => setTurno(e.target.value)} aria-label="Turno"><option value="normal">Normal</option><option value="extra">Horas extra</option><option value="ambos">Normal + extras</option></select><button type="button" className="btn sm" title="Mirar el calendario de los operarios: días y horas libres" onClick={() => setCal(true)}>📅 Ver calendario</button></label>
     <div className="tbl-w" style={{ maxHeight: 280, overflow: 'auto' }}>{cands.length === 0 && <p className="mut">No hay tareas pendientes para programar.</p>}
       {cands.map(t => { const h = hhOf(t), sug = E.sugerirHoras(S, t); return <div key={t.id} className="pgo-f">
         <label className="row pgo-n" title={t.nombre}><input type="checkbox" checked={sel.includes(t.id)} onChange={() => togg(sel, setSel, t.id)} /> {t.nombre}{t.cant > 1 ? ` (x${t.cant})` : ''}</label>
@@ -2302,7 +2321,7 @@ function ProgramarOpDlg({ onClose }) {
     {r.noPudo.length > 0 && <div className="aviso-b"><b>No se programan:</b>{r.noPudo.map((x, i) => <p key={i} className="mut">• {x.nombre ? x.nombre + ': ' : ''}{x.motivo}</p>)}</div>}
     {r.plan.length > 0 && <div className="tbl-w"><table className="tbl"><thead><tr><th>Operario</th>{dias.map(d => <th key={d}>{d.slice(8)}/{d.slice(5, 7)}</th>)}</tr></thead>
       <tbody>{opsSel.map(o => <tr key={o.id}><td>{o.nombre}</td>{dias.map(d => <td key={d}>{r.plan.filter(x => x.op === o.id && x.ini.slice(0, 10) <= d && x.fin.slice(0, 10) >= d).map(x => <div key={x.id} className="mut" style={{ fontSize: '.8em' }}>{x.nombre}</div>)}</td>)}</tr>)}</tbody></table></div>}
-  </Modal>;
+  </Modal>{cal && <CalOpDlg opIni={opIds[0]} asignados={opIds} onClose={() => setCal(false)} />}</>;
 }
 function Operarios() {
   const { pm } = useApp(); const verCal = pm.admin || pm.rep || pm.proy; const [prog, setProg] = useState(false);
