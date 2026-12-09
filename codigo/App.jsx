@@ -2882,6 +2882,89 @@ function ListEdit({ title, items, onAdd, onDel, render, addLabel, extra, nota, r
     {items.length === 0 && <p className="mut">Nada cargado todavía.</p>}
     {items.map((it, i) => <div key={it.id || i} className={'lrow' + (rowClass ? rowClass(it) : '')}>{render(it, i)}<button className="btn sm danger" onClick={() => { const nom = typeof it === 'string' ? it : (it.nombre || it.email || ''); ui.confirmar({ titulo: '¿Borrar' + (nom ? ` “${nom}”` : ' este elemento') + '?', texto: 'Se borra de la lista. Podés deshacerlo arriba.', si: 'Sí, borrar', peligro: true, onSi: () => onDel(it, i) }); }}>Borrar</button></div>)}</section>;
 }
+/* ===== Copia automática a Google Drive (9/12): solo el dueño; una por día al abrir la app; deja las últimas 30 =====
+   Usa el acceso de Google (Google Identity Services) con permiso "drive.file": la app solo ve los archivos que ella misma crea.
+   El ID de cliente es público (no es una clave secreta). Mientras esté vacío, la función queda apagada. */
+const DRIVE_CLIENT_ID = '177510210481-hvburi53k9p7807c7u395mk65mc2sm11.apps.googleusercontent.com';   // ← pegar acá el ID de cliente de Google Cloud (termina en .apps.googleusercontent.com)
+const DRIVE_CARPETA = 'Copias ProducciónApp', DRIVE_PREF = 'produccionapp-copia-', DRIVE_GUARDAR = 30, DRIVE_KEY = 'produccionapp-drive-';
+const lsLeer = k => { try { return localStorage.getItem(DRIVE_KEY + k) || ''; } catch (e) { return ''; } };
+const lsPoner = (k, v) => { try { localStorage.setItem(DRIVE_KEY + k, v); } catch (e) { } };
+const drv = { on: lsLeer('on') === '1', ultima: lsLeer('ultima'), estado: '', pend: false, ocupado: false, oyentes: new Set() };
+const drvSet = p => { Object.assign(drv, p); drv.oyentes.forEach(f => f()); };
+const useDrv = () => { const [, f] = useState(0); useEffect(() => { const g = () => f(x => x + 1); drv.oyentes.add(g); return () => { drv.oyentes.delete(g); }; }, []); return drv; };
+let gisP = null;
+const cargarGis = () => gisP || (gisP = new Promise((ok, no) => {
+  if (window.google && window.google.accounts && window.google.accounts.oauth2) return ok();
+  const s = document.createElement('script'); s.src = 'https://accounts.google.com/gsi/client'; s.async = true; s.onload = () => ok();
+  s.onerror = () => { gisP = null; no(new Error('No se pudo cargar el acceso de Google (¿hay internet?)')); }; document.head.appendChild(s);
+}));
+const pedirToken = async mail => { await cargarGis(); return new Promise((ok, no) => {
+  const tc = window.google.accounts.oauth2.initTokenClient({ client_id: DRIVE_CLIENT_ID, scope: 'https://www.googleapis.com/auth/drive.file', hint: mail,
+    callback: r => r && r.access_token ? ok(r.access_token) : no(new Error((r && r.error) || 'sin permiso')),
+    error_callback: e => no(new Error((e && e.type) || 'cancelado')) });
+  tc.requestAccessToken({ prompt: '' });   // '' = solo muestra ventana si hace falta dar el permiso
+}); };
+const msgDrive = e => { const m = (e && e.message) || ''; return m === 'popup_failed_to_open' ? 'el navegador bloqueó la ventana de Google; tocá «Hacer una copia ahora»' : m === 'popup_closed' ? 'se cerró la ventana de Google antes de dar el permiso' : m === 'access_denied' ? 'no diste el permiso en Google' : m || 'error'; };
+const driveApi = async (tok, url, op) => {
+  const r = await fetch(url, { ...(op || {}), headers: { Authorization: 'Bearer ' + tok, ...((op && op.headers) || {}) } });
+  if (r.status === 204) return {};
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error('Drive: ' + ((j.error && j.error.message) || r.status).toString().slice(0, 140));
+  return j;
+};
+const driveCarpeta = async tok => {
+  const q = encodeURIComponent(`name = '${DRIVE_CARPETA}' and mimeType = 'application/vnd.google-apps.folder' and trashed = false`);
+  const b = await driveApi(tok, `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id)&pageSize=1`);
+  if (b.files && b.files[0]) return b.files[0].id;
+  const c = await driveApi(tok, 'https://www.googleapis.com/drive/v3/files?fields=id', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ name: DRIVE_CARPETA, mimeType: 'application/vnd.google-apps.folder' }) });
+  return c.id;
+};
+const driveLista = async (tok, fid) => {
+  const q = encodeURIComponent(`'${fid}' in parents and trashed = false`);
+  const b = await driveApi(tok, `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=200`);
+  return (b.files || []).filter(f => f.name.startsWith(DRIVE_PREF)).sort((a, c) => c.name.localeCompare(a.name));
+};
+// auto: copia del día (si ya hay una de hoy no sube otra). Manual: sube siempre, con la hora en el nombre.
+async function copiarADrive(S, mail, auto, toast) {
+  if (drv.ocupado) return;
+  if (!DRIVE_CLIENT_ID) { toast('Falta cargar el ID de cliente de Google en el código'); return; }
+  drvSet({ ocupado: true, estado: 'Copiando a Drive…' });
+  try {
+    const tok = await pedirToken(mail);
+    const quien = await driveApi(tok, 'https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)');
+    const cuenta = quien.user && quien.user.emailAddress;
+    if (cuenta && cuenta.toLowerCase() !== mail.toLowerCase()) throw new Error(`Elegiste la cuenta ${cuenta}; tiene que ser ${mail}`);
+    const fid = await driveCarpeta(tok), lista = await driveLista(tok, fid), hoy = E.today(), base = DRIVE_PREF + hoy;
+    if (auto && lista.some(f => f.name.startsWith(base))) { lsPoner('ultima', hoy); drvSet({ ultima: hoy, pend: false, estado: '' }); return; }
+    const nombre = base + (auto ? '' : '-' + E.nowDT().slice(11, 16).replace(':', '')) + '.json', lim = 'pa' + Date.now();
+    const cuerpo = `--${lim}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify({ name: nombre, parents: [fid], mimeType: 'application/json' })}\r\n--${lim}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(S)}\r\n--${lim}--`;
+    const nuevo = await driveApi(tok, 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name', { method: 'POST', headers: { 'Content-Type': 'multipart/related; boundary=' + lim }, body: cuerpo });
+    const todas = [{ id: nuevo.id, name: nombre }, ...lista].sort((a, c) => c.name.localeCompare(a.name));
+    for (const f of todas.slice(DRIVE_GUARDAR)) { try { await driveApi(tok, 'https://www.googleapis.com/drive/v3/files/' + f.id, { method: 'DELETE' }); } catch (e) { } }
+    lsPoner('on', '1'); lsPoner('ultima', hoy); drvSet({ on: true, ultima: hoy, pend: false, estado: '' });
+    toast('Copia guardada en tu Drive (' + DRIVE_CARPETA + ')');
+  } catch (e) {
+    drvSet({ pend: true, estado: 'No se pudo hacer la copia: ' + msgDrive(e) });
+    toast(auto ? 'Copia a Drive pendiente: Configuración → Datos → «Hacer una copia ahora»' : 'No se pudo hacer la copia en Drive');
+  } finally { drvSet({ ocupado: false }); }
+}
+function useCopiaDrive(S, ses, tk, toast) {
+  const Sr = useRef(S); Sr.current = S; const dia = useRef('');
+  useEffect(() => {
+    const hoy = E.today();
+    if (!ses || !ses.dueno || !DRIVE_CLIENT_ID || !drv.on || dia.current === hoy || drv.ultima === hoy) return;
+    dia.current = hoy; setTimeout(() => copiarADrive(Sr.current, ses.email, true, toast), 6000);   // unos segundos después de abrir, ya con todo cargado
+  }, [tk]);
+}
+function DriveCopia({ S, ses, ui }) {
+  const d = useDrv(), fecha = d.ultima ? d.ultima.split('-').reverse().join('/') : '';
+  return <div className="blanco"><b>Copia automática a Google Drive</b>
+    {!DRIVE_CLIENT_ID ? <span className="mut">Todavía no está configurada (falta el ID de cliente de Google en el código).</span> : <>
+      <span className="mut">{d.on ? `Activada${fecha ? '. Última copia: ' + fecha : ''}. Se hace sola al abrir la app (una por día), en la carpeta «${DRIVE_CARPETA}» de ${ses.email}. Quedan las últimas ${DRIVE_GUARDAR}.` : `Desactivada. Al activarla se pide permiso a Google (solo para los archivos que crea esta app) y se hace la primera copia en la carpeta «${DRIVE_CARPETA}» de ${ses.email}.`}</span>
+      {d.estado && <span className={d.pend ? 'mut' : ''}>{d.estado}</span>}
+      <div className="row"><button className="btn pri-b" disabled={d.ocupado} onClick={() => copiarADrive(S, ses.email, false, ui.toast)}>{d.on ? 'Hacer una copia ahora' : 'Activar y hacer la primera copia'}</button>
+        {d.on && <button className="btn" onClick={() => { lsPoner('on', ''); drvSet({ on: false, pend: false, estado: '' }); ui.toast('Copia automática desactivada'); }}>Desactivar</button>}</div></>}</div>;
+}
 const PlCtx = createContext({ c: () => '', h: t => t });
 const CFG_SECS = ['Atajos de teclado', 'Operarios', 'Días que viene (ocasionales)', 'Cargar ausencias (calendario)', 'Calendario de ausencias', 'Motivos de ausencia', 'Ausencias', 'Operaciones', 'Códigos de operación', 'Tarifas de mano de obra', 'Materiales', 'Corte de serrucho', 'Sobrante de chapa', 'Horarios laborales', 'Feriados', 'Usuarios y permisos', 'Color de énfasis', 'Datos', 'Registro de cambios', 'Sesión'];
 function Atajos() {
@@ -3014,6 +3097,7 @@ function Config() {
         : <><button className="btn pri-b" onClick={() => setConf(true)}>Empezar en blanco con mis datos</button><span className="mut">Saca los datos de ejemplo para que cargues los tuyos.</span></>}</div>
       {(S.historico || []).length > 0 && <p className="mut">Historial importado: {S.historico.length} fabricaciones. Se ven en la pestaña Tiempos y Costos con origen "planilla".</p>}
       {imp && <ImportHist d={imp} onClose={() => setImp(null)} />}
+      {ses && ses.dueno && <DriveCopia S={S} ses={ses} ui={ui} />}
       <p className="mut">{ses ? 'Los datos se guardan en la nube y se comparten con todos los usuarios. Bajá una copia de seguridad cada tanto.' : 'En esta vista previa los cambios se guardan solo en este navegador.'}</p></section>
     <section className={'card full' + PL.c('Registro de cambios')}><div className="sec-h"><h2>{PL.h('Registro de cambios')}</h2>
         <select id="log-q" value={lq} onChange={e => setLq(e.target.value)} aria-label="Usuario"><option value="">Todos los usuarios</option>{S.usuarios.map(u => <option key={u.id} value={u.id}>{u.nombre}</option>)}</select></div>
@@ -3938,6 +4022,7 @@ export function App({ db, ses, S0 }) {
   const pm = { admin: !!yo.admin, rep: !!yo.admin || yo.rep === 'editar', proy: !!yo.admin || yo.proy === 'editar' }; const pmRef = useRef(pm); pmRef.current = pm; const yoRef = useRef(yo); yoRef.current = yo;
   const [tk, setTk] = useState(0); useEffect(() => { const i = setInterval(() => setTk(x => x + 1), 60000); return () => clearInterval(i); }, []);
   const V = useMemo(() => E.derive(S), [S, tk]);   // tk: al pasar el tiempo, "sigue en proceso" se recalcula
+  useCopiaDrive(S, ses, tk, setToast);   // copia diaria a Drive (solo el dueño y si la activó en Configuración → Datos)
   // una pieza en proceso que se pasó de hora sigue ocupando el día: corre lo que viene detrás (solo el admin; no entra al deshacer)
   useEffect(() => { if (!pmRef.current.admin) return; const p = ref.current, r = E.sostener(p); if (!r.n) return; ref.current = r.S; setS(r.S); db.escribir(p, r.S, setToast); }, [S, tk]);
   // si un cambio propio deja una tarea en horas extra sin extras habilitadas, se ofrece habilitarlas
