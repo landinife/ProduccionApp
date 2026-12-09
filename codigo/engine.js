@@ -237,7 +237,8 @@ export function partesAbiertas(S, id) {
   const hojas = []; const rec = x => { if (esGrupo(S, x)) S.tareas.filter(y => y.parentId === x.id).forEach(rec); else hojas.push(x); };
   // 02/12: si es un ensamblaje con procesos propios, "en pausa" mira solo sus partes (las hijas reales son otras piezas)
   if (conHijasReales(S, t)) S.tareas.filter(y => y.parentId === t.id && y.parte).forEach(rec); else rec(t);
-  return { padre: t, abiertas: hojas.filter(x => x.estado !== 'terminada' && !sinTrabajo(x)) };
+  const ord = hojas.every(x => x.parentId === t.id) ? ordenarPartes(hojas) : hojas;   // se ordena con todas las partes (las finalizadas dan el lugar de cada proceso)
+  return { padre: t, abiertas: ord.filter(x => x.estado !== 'terminada' && !sinTrabajo(x)) };   // las que faltan, en el orden en que se cargaron
 }
 // Sin empezar: pendiente o próximo a realizar (estado 'proximo', 10/11). Para el motor (planificar, calendario, juntar) son lo mismo.
 export const esPend = t => !!t && (t.estado === 'pendiente' || t.estado === 'proximo');
@@ -715,6 +716,27 @@ export function puedeCorte(S, t) {
 }
 // Ensamblaje con hijas reales (no partes). Si es de primer nivel o un grupo, no tiene trabajo propio: solo suma lo que tiene adentro.
 export const conHijasReales = (S, t) => !!t && S.tareas.some(x => x.parentId === t.id && !x.parte);
+// Orden de las partes de una pieza (09/12): siempre en el orden en que se fueron agregando, sin importar su estado.
+// "(parte N)" vale N; un proceso o corte ("(Torno)", "(Fresadora)", "(corte)") va detrás de la parte de la que depende (preds) y,
+// si no depende de ninguna, detrás de la parte anterior de la lista. Así parte 1, proceso, parte 3, proceso... salen como se cargaron.
+export const nParte = t => t.parte ? Number((String(t.nombre || '').match(/\(parte (\d+)\)\s*$/) || [])[1]) || 0 : 0;
+export function rangosPartes(ps) {
+  const by = {}, idx = {}; ps.forEach((x, i) => { by[x.id] = x; idx[x.id] = i; });
+  const rk = new Map(), vis = new Set();
+  const go = t => {
+    if (rk.has(t.id)) return rk.get(t.id); if (vis.has(t.id)) return 0; vis.add(t.id);
+    const n = nParte(t); let r;
+    if (n > 0) r = n;
+    else { const pr = (t.preds || []).filter(p => by[p]).map(p => go(by[p])), i = idx[t.id]; r = pr.length ? Math.max(...pr) + 0.5 : (i > 0 ? go(ps[i - 1]) + 0.25 : 0); }
+    rk.set(t.id, r); return r; };
+  ps.forEach(go); return rk;
+}
+// Recibe los hermanos de una lista y deja las partes en su orden de carga, ocupando los mismos lugares (lo demás no se mueve)
+export function ordenarPartes(l) {
+  const ps = l.filter(x => x.parte); if (ps.length < 2) return l;
+  const rk = rangosPartes(ps), ord = ps.map((t, i) => [t, i]).sort((a, b) => (rk.get(a[0].id) - rk.get(b[0].id)) || (a[1] - b[1])).map(x => x[0]);
+  let k = 0; return l.map(x => x.parte ? ord[k++] : x);
+}
 export const sinTrabajoPropio = (S, t) => !!t && conHijasReales(S, t) && (!t.parentId || !!t.agrupa);
 // horas de corte sugeridas: promedio por unidad de los cortes finalizados de la misma pieza (por código) × cantidad
 export function corteSug(S, t) {
@@ -967,6 +989,29 @@ export function codOp(S, nombre) {
 // clave para reconocer la misma pieza en otras órdenes: el código completo, o el nombre si no tiene código
 // también reconoce los códigos TPF-XXXX-0000 (TPF-AMCL, TPF-FP, TPF-PF…), que van a la sub-pestaña "Otros"
 export const claveCod = nombre => { const m = /TPF(?:[RD]|-[A-Z]{2,})[\w\-./]*/i.exec(nombre || ''); return m ? m[0].toUpperCase().replace(/\.SLDPRT$/, '').replace(/[-./]+$/, '') : (nombre || '').replace(/\s*\((?:parte \d+|corte)\)\s*$/i, '').trim().toLowerCase(); };
+// Hacer seguidas las piezas iguales (09/12): al poner una pieza "en proceso" o "próximo a realizar", busca el mismo código pendiente en otro lugar
+// (Repuestos: otras OV/OC; Proyectos, Post Venta y Taller: otros equipos o proyectos) para recomendar fabricarlas una detrás de la otra.
+export function seguidasDe(S, t) {
+  if (!t || (t.tipo !== 'rep' && t.tipo !== 'proy') || t.estado === 'terminada') return null;
+  const k = claveCod(t.nombre); if (!k) return null;
+  const byId = {}; S.tareas.forEach(x => { byId[x.id] = x; });
+  const raiz = x => { let a = x, g = 0; while (a.parentId && byId[a.parentId] && g++ < 30) a = byId[a.parentId]; return a; };
+  const hijas = {}; S.tareas.forEach(x => { if (x.parentId) hijas[x.parentId] = (hijas[x.parentId] || 0) + 1; });
+  const mi = raiz(t), base = t.parte && t.parentId && byId[t.parentId] ? byId[t.parentId] : t;
+  const otras = S.tareas.filter(o => {
+    if (o.id === t.id || o.tipo !== t.tipo || o.tercerizada || o.parte || o.agrupa || o.estado === 'terminada' || !(o.estado === 'pendiente' || o.estado === 'proximo')) return false;
+    if (hijas[o.id] && !o.partes) return false;            // solo piezas con trabajo propio (o partidas), no ensamblajes con hijas
+    if (claveCod(o.nombre) !== k || o.id === base.id) return false;
+    return t.tipo === 'rep' ? raiz(o).id !== mi.id : o.parentId !== base.parentId || o.proyId !== base.proyId; });
+  if (!otras.length) return null;
+  const mult = x => { let m = 1, a = x.parentId && byId[x.parentId], g = 0; while (a && g++ < 30) { m *= Math.max(1, Number(a.cant) || 1); a = a.parentId && byId[a.parentId]; } return m; };   // cantidad total: la de la pieza por la de sus padres
+  const cantDe = x => x.tipo === 'rep' ? restanDe(x) : Math.max(1, Number(x.cant) || 1) * mult(x);
+  const empezada = x => x.estado === 'en proceso' || Number(x.hhReal) > 0 || Number(x.avance) > 0 || (!!x.partes && S.tareas.some(y => y.parentId === x.id && y.parte && y.estado === 'terminada'));
+  const lugar = o => { const r = raiz(o); if (o.tipo === 'rep') return `${r.orden || 'sin OV/OC'}${r.cliente ? ' · ' + r.cliente : ''}`;
+    const pr = (S.proyectos || []).find(x => x.id === o.proyId), pa = o.parentId && byId[o.parentId]; return `${pr ? pr.nombre : 'Proyecto'}${pa ? ' › ' + nomBase(pa.nombre) : ''}`; };
+  const lista = otras.map(o => ({ id: o.id, lugar: lugar(o), cant: cantDe(o), prox: esProximo(o), emp: empezada(o) })).sort((a, b) => (b.emp - a.emp));   // las ya empezadas primero
+  return { k, nombre: nomBase(t.nombre), cant: cantDe(base), otras: lista, total: lista.reduce((a, x) => a + x.cant, 0) + cantDe(base), rep: t.tipo === 'rep' };
+}
 // serie del código (TPFR, TPFD u Otros) y número único de pieza: los últimos dígitos de TPFR-111-222-333-4444
 export const serieCod = k => { const m = /^TPF([RD])/i.exec(k || ''); return m ? 'TPF' + m[1].toUpperCase() : /^TPF-/i.test(k || '') ? 'Otros' : ''; };
 // número correlativo único: el último grupo de números pegado al TPFR / TPFD (TPFR-111-222-3333 → 3333); lo que venga después (-B2, rev 3…) no cuenta

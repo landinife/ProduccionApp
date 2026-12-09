@@ -521,13 +521,12 @@ function riesgos(S, V) {
   return out;
 }
 function flatten(roots, V, collapsed, vis, orden) {
-  const so = orden || (l => l.length > 1 && l.every(x => nParte(x) > 0) ? l.map((t, i) => [t, i]).sort((a, b) => nParte(a[0]) - nParte(b[0]) || a[1] - b[1]).map(x => x[0]) : l);
+  const so = l => E.ordenarPartes((orden || (x => x))(l));   // las partes de una pieza siempre en el orden en que se cargaron (parte 1, proceso 2, ...), aunque haya filtros u orden por columna
   const out = []; const go = (t, depth) => { if (vis && !vis(t)) return; const ch = V.kids[t.id] || []; out.push({ t, depth, hasKids: ch.length > 0 }); if (!collapsed.has(t.id)) so(ch).forEach(c => go(c, depth + 1)); };
   so(roots).forEach(r => go(r, 0)); return out;
 }
 // Orden de las piezas de un proyecto: el que fijaste a mano (▲▼) o, si no, por etapa de fabricación
-const nParte = t => t.parte ? Number((t.nombre.match(/\(parte (\d+)\)\s*$/) || [])[1]) || 0 : 0;   // las partes de una pieza partida van en orden: parte 1, 2, 3...
-const ordenProy = S => l => l.map((t, i) => [t, i]).sort((a, b) => ((a[0].pos ?? 1e9) - (b[0].pos ?? 1e9)) || ((E.etapaDe(S, a[0]) ?? 999) - (E.etapaDe(S, b[0]) ?? 999)) || (nParte(a[0]) - nParte(b[0])) || (a[1] - b[1])).map(x => x[0]);
+const ordenProy = S => l => E.ordenarPartes(l.map((t, i) => [t, i]).sort((a, b) => ((a[0].pos ?? 1e9) - (b[0].pos ?? 1e9)) || ((E.etapaDe(S, a[0]) ?? 999) - (E.etapaDe(S, b[0]) ?? 999)) || (a[1] - b[1])).map(x => x[0]));
 const useSet = () => { const [s, set] = useState(() => new Set()); const tog = id => set(p => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; }); return [s, tog, set]; };
 
 /* ================= RESUMEN ================= */
@@ -1066,11 +1065,11 @@ function TaskTable({ roots, tipo, vis, collapsed, toggle, orden, universo, conFi
   // con una barra de color a la izquierda que une sus filas y un fondo suave del mismo color; las partes dicen "parte 2 de 3".
   const GJ = {}; { let gi = -1, cur = null; rows.forEach(({ t, depth, hasKids }, i) => { if (depth === 0) cur = hasKids ? ++gi : null; if (cur === null) return;
     const sig = rows[i + 1]; GJ[t.id] = { c: GJ_PAL[cur % GJ_PAL.length], ini: depth === 0, fin: !sig || sig.depth === 0 }; }); }
-  const marcaJunta = t => { if (t.parte && t.parentId) { const nP = x => Number((x.nombre.match(/\(parte (\d+)\)\s*$/) || [])[1]) || 0, ps = (V.kids[t.parentId] || []).filter(x => x.parte).sort((x, y) => nP(x) - nP(y)); const i = ps.findIndex(x => x.id === t.id);
+  const marcaJunta = t => { if (t.parte && t.parentId) { const ps = E.ordenarPartes(V.kids[t.parentId] || []).filter(x => x.parte); const i = ps.findIndex(x => x.id === t.id);
       return ps.length > 1 && i >= 0 ? <span className="tjun" title={`Parte ${i + 1} de ${ps.length} de la misma pieza: se suman para las horas, el promedio y el costo`}>{t.corte ? '✂ ' : ''}parte {i + 1} de {ps.length}</span> : null; }
     if (t.partes) { const n = (V.kids[t.id] || []).filter(x => x.parte).length; if (!n) return null;
       // Si ya se hizo alguna parte y ninguna de las que faltan está corriendo, el padre está en pausa: dice cuál lo deja así (30/11)
-      const pa = E.partesAbiertas(S, t.id), ab = pa ? pa.abiertas : [], hecha = (V.kids[t.id] || []).some(x => x.parte && x.estado === 'terminada'), nomP = x => (x.nombre.match(/\((parte \d+|corte)\)\s*$/) || [, x.nombre])[1];
+      const pa = E.partesAbiertas(S, t.id), ab = pa ? pa.abiertas : [], hecha = (V.kids[t.id] || []).some(x => x.parte && x.estado === 'terminada'), nomP = x => (x.nombre.match(/\(([^()]+)\)\s*$/) || [, x.nombre])[1];
       const pausa = hecha && ab.length > 0 && !ab.some(x => E.corriendo(x));
       if ((V.kids[t.id] || []).some(x => !x.parte)) return <span className="tjun tjun-p" title="Ensamblaje con procesos propios (por ejemplo soldadura o armado del conjunto): suma sus piezas más estos procesos">{n === 1 ? '1 proceso propio' : n + ' procesos propios'}</span>;   // 02/12
       return <span className={'tjun tjun-p' + (pausa ? ' warn' : '')} title={pausa ? `En pausa: falta finalizar ${ab.map(x => x.nombre).join(', ')}` : 'Pieza partida (por una pausa, un cambio de turno o el corte de material): suma sus partes'}>partida en {n}{pausa ? ` · en pausa: falta ${ab.map(nomP).join(', ')}` : ''}</span>; }
@@ -1169,7 +1168,7 @@ function OrdChart({ ord, mes }) {
 }
 /* ================= REPUESTOS ================= */
 function Repuestos() {
-  const { S, V, ui } = useApp();
+  const { S, V, ui } = useApp(); useTopH();   // useTopH: el buscador fijo se pega debajo del encabezado
   const [mes, setMes] = useState(E.today().slice(0, 7)); const [f, setF] = useState({ e: '', c: '', o: '', p: '', q: '' });
   const [vp, setVp] = useVistaProc(); const [plg, togG, setPlg] = usePlegados('rep-grupos', { terminada: true });
   const roots = S.tareas.filter(t => t.tipo === 'rep' && !t.parentId);
@@ -1203,11 +1202,11 @@ function Repuestos() {
       const ordenes = Object.values(por).map(o => ({ ...o, ts: o.ts.filter(t => vis(t, '')) }));
       return <PendProc donde={'en las órdenes abiertas' + (f.c || f.o || f.p || q ? ' · con los filtros de abajo, sin el de estado' : '')} ts={ordenes.flatMap(o => o.ts)} ordenes={ordenes} />; })()}
     <section>
+      <div className="busca-fija"><input id="rf-q" data-busca type="search" placeholder="Buscar OV, pieza o cliente" title="Atajo: Ctrl + B" aria-label="Buscar OV, pieza o cliente" value={f.q} onChange={e => setF({ ...f, q: e.target.value })} />{f.q && <button className="btn sm" onClick={() => setF({ ...f, q: '' })}>Limpiar</button>}<span className="mut kbdh">Ctrl + B</span></div>
       <div className="sec-h"><div className="row">
         {sel('e', [['activas', 'Sin las finalizadas'], ['pendiente', 'Pendiente'], ['proximo', 'Próximo a realizar'], ['en proceso', 'En proceso'], ['terminada', 'Finalizada']], 'Todo estado')}<button className="btn sm" onClick={() => { const todos = ['curso', 'pausa', 'proximo', 'pendiente', 'terminada'].every(k => plg[k]); const n = Object.fromEntries(['curso', 'pausa', 'proximo', 'pendiente', 'terminada'].map(k => [k, !todos])); setPlg(n); }}>{['curso', 'pausa', 'proximo', 'pendiente', 'terminada'].every(k => plg[k]) ? 'Abrir grupos' : 'Cerrar grupos'}</button>
         {sel('c', clientes.map(c => [c, c]), 'Todo cliente')}
         {sel('o', S.operarios.map(o => [o.id, o.nombre]), 'Todo operario')}
-        <input id="rf-q" type="search" placeholder="Buscar OV, pieza o cliente" value={f.q} onChange={e => setF({ ...f, q: e.target.value })} />
         {sel('p', [['alta', 'Alta'], ['media', 'Media'], ['baja', 'Baja']], 'Toda prioridad')}
       </div><div className="row">
         <button className="btn" onClick={() => ui.tab('tiempos')}>Historial de tiempos →</button>
@@ -1219,9 +1218,9 @@ function Repuestos() {
             const grupo = r => { const e = V.D[r.id].estado; return e === 'terminada' ? 'terminada' : e === 'pendiente' || e === 'proximo' ? (prx(r.id) ? 'proximo' : 'pendiente') : corre(r.id) ? 'curso' : 'pausa'; };
             const G = [...SECC, ['terminada', 'Finalizadas', 'var(--ok)']];
             const ord_ = roots.slice().sort((a, b) => PRI[a.prioridad] - PRI[b.prioridad]);
-            return G.map(([k, l, c]) => { if (vp === 'proceso' && k !== 'terminada') return k === 'curso' ? <TableroProc key="tab" roots={ord_.filter(r => grupo(r) !== 'terminada')} vis={vis} tabla={(rs, v) => <TaskTable roots={rs} tipo="rep" vis={v} universo={ord_} />} /> : null; const rs = ord_.filter(r => grupo(r) === k && vis(r)); if (!rs.length && k !== 'curso') return null;
+            const out = G.map(([k, l, c]) => { if (vp === 'proceso' && k !== 'terminada') return k === 'curso' ? <TableroProc key="tab" roots={ord_.filter(r => grupo(r) !== 'terminada')} vis={vis} tabla={(rs, v) => <TaskTable roots={rs} tipo="rep" vis={v} universo={ord_} />} /> : null; const rs = ord_.filter(r => grupo(r) === k && vis(r)); if (!rs.length && k !== 'curso') return null;
               return <GrupoEstado key={k} k={k} l={l} c={c} n={rs.length} plg={plg} tog={togG} nota={<>{k === 'pausa' && <span className="mut">empezadas que no se están haciendo ahora</span>}{k === 'proximo' && <span className="mut">órdenes con piezas marcadas para hacer primero</span>}</>}>
-                {rs.length ? <TaskTable roots={rs} tipo="rep" vis={vis} universo={ord_} conFin={k === 'terminada'} /> : <p className="mut pad">Ningún repuesto en curso en este momento.</p>}</GrupoEstado>; }); })()}
+                {rs.length ? <TaskTable roots={rs} tipo="rep" vis={vis} universo={ord_} conFin={k === 'terminada'} /> : <p className="mut pad">Ningún repuesto en curso en este momento.</p>}</GrupoEstado>; }); out.splice(Math.max(0, out.length - 1), 0, <PiezasSumadas key="sumadas" rep ts={roots} visQ={t => vis(t, '')} />); return out; })()}
     </section>
   </div>;
 }
@@ -1379,6 +1378,7 @@ function ProyTabs({ pid, setPid, info, lista }) {
   const { S } = useApp(); const L = lista || S.proyectos; const ref = useRef(null);
   const act = L.filter(x => !x.terminado);
   useTopH();
+  useEffect(() => { const el = ref.current; if (!el) return; const f = () => document.documentElement.style.setProperty('--ptabh', el.offsetHeight + 'px'); f(); const ro = new ResizeObserver(f); ro.observe(el); return () => { ro.disconnect(); document.documentElement.style.removeProperty('--ptabh'); }; }, [!!(lista || S.proyectos).length]);   // el buscador fijo se pega debajo de las pestañas
   useEffect(() => { const b = ref.current && ref.current.querySelector('.ptab.on'); if (b && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }, [pid]);
   if (!L.length) return null;
   const tab = (pr, k) => { const i = info(pr); const late = !pr.terminado && pr.entrega && i.fin && i.fin.slice(0, 10) > pr.entrega;
@@ -1554,6 +1554,43 @@ const ppHoja = (V, t) => {
 /* Tipo de orden según cómo empieza el número: OV…, OC… u otra. */
 const ppTipoOrd = o => { const x = String(o || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); return x.startsWith('OV') ? 'OV' : x.startsWith('OC') ? 'OC' : 'otra'; };
 
+// Piezas sumadas (09/12): al pie de la lista de tareas, las piezas que se fabrican (sin el padre), con el mismo código juntas y las cantidades sumadas
+function PiezasSumadas({ ts, visQ, rep }) {
+  const { S, V, ui } = useApp(); const [ab, setAb] = useState(() => prefG('sumadas-ab' + (rep ? '-rep' : ''), true));
+  const L = useMemo(() => {
+    const g = {};
+    const mult = t => { let m = 1, a = t.parentId && V.byId[t.parentId], n = 0; while (a && n++ < 30) { m *= Math.max(1, Number(a.cant) || 1); a = a.parentId && V.byId[a.parentId]; } return m; };   // cantidad total = la de la pieza por la de sus padres
+    ts.forEach(t => { if (t.parte || t.agrupa || t.tercerizada || V.D[t.id].estado === 'terminada' || (!rep && (V.kids[t.id] || []).length && !t.partes) || (visQ && !visQ(t))) return;
+      const k = claveP(t); const o = g[k] || (g[k] = { k, nom: k.replace(/^N:/, ''), desc: E.nomBase(t.nombre), ids: [], cant: 0, hh: 0, lug: [], proc: 0, ops: new Set() });
+      const pa = t.parentId && V.byId[t.parentId], m = rep ? 1 : mult(t), c = rep ? E.restanDe(t) : Math.max(1, Number(t.cant) || 1) * m;
+      if (c <= 0) return;
+      o.ids.push(t.id); o.cant += c; o.hh += (Number(V.D[t.id].hh != null ? V.D[t.id].hh : t.hh) || 0) * (rep ? 1 : m);
+      o.lug.push({ id: t.id, pad: rep ? `${t.orden || 'sin OV/OC'}${t.cliente ? ' · ' + t.cliente : ''}` : pa ? E.nomBase(pa.nombre) : 'sin padre', c });
+      if (t.estado === 'en proceso' || V.D[t.id].estado === 'en proceso') o.proc++;
+      [t, ...(rep ? E.descendants(S, t.id).map(i => V.byId[i]).filter(Boolean) : [])].forEach(x => { const op = (S.operaciones || []).find(y => y.id === x.operacionId); if (op) o.ops.add(op.nombre); }); });
+    return Object.values(g).map(o => ({ ...o, op: [...o.ops].join(' / ') })).sort((a, b) => (a.op || '~').localeCompare(b.op || '~', 'es') || a.nom.localeCompare(b.nom, 'es', { numeric: true }));
+  }, [ts, V, S.operaciones, visQ, rep]);
+  const nPz = L.reduce((a, o) => a + o.cant, 0);
+  return <section className="sumadas">
+    <div className="sec-h"><button className="dgrp-t fin-t" onClick={() => { setAb(!ab); guardaG('sumadas-ab' + (rep ? '-rep' : ''), !ab); }} aria-expanded={ab}><span className="car">{ab ? '▾' : '▸'}</span><h2>Piezas a fabricar, sumadas <span className="cnt">{L.length}</span></h2></button>
+      <span className="mut">{rep ? 'Lo que resta fabricar de cada código, sumando todas las OV/OC' : 'Las piezas sin su padre, con la cantidad total de cada código (la de la pieza por la de sus padres)'} · {nPz} {nPz === 1 ? 'unidad' : 'unidades'} en total</span></div>
+    {ab && (L.length ? <div className="scroll"><table className="tt sumtab"><thead><tr><th>Pieza</th><th className="num">Cantidad total</th><th>{rep ? 'OV/OC' : 'Dónde está'}</th><th>Operación</th><th className="num">HH plan</th></tr></thead>
+      <tbody>{L.map(o => <tr key={o.k} className={o.proc ? 'enproc' : ''}>
+        <td><button className="lnk" title={o.ids.length > 1 ? 'Editar a la vez todas las veces que aparece esta pieza' : 'Abrir la pieza'} onClick={() => o.ids.length > 1 ? ui.modal({ k: 'lote', ids: o.ids, titulo: o.nom }) : ui.modal({ k: 'task', id: o.ids[0] })}><b>{o.desc.split(' ')[0]}</b>{o.desc.includes(' ') ? ' ' + o.desc.slice(o.desc.indexOf(' ') + 1) : ''}</button>{o.proc > 0 && <span className="tag"> en proceso</span>}</td>
+        <td className="num"><b>{o.cant}</b></td>
+        <td className="sum-lug">{o.lug.length > 1 ? <span title={o.lug.map(x => `${x.pad}: ${x.c}`).join('\n')}>{o.lug.length} lugares · {o.lug.slice(0, 3).map(x => `${x.pad} (${x.c})`).join(', ')}{o.lug.length > 3 ? '…' : ''}</span> : <span className="mut">{o.lug[0].pad}</span>}</td>
+        <td>{o.op || <span className="mut">—</span>}</td><td className="num">{fN(o.hh)}</td></tr>)}</tbody></table></div> : <p className="mut">No hay piezas pendientes{visQ ? ' con esta búsqueda' : ''}.</p>)}
+  </section>;
+}
+// Sugerencia al arrancar una pieza (09/12): si el mismo código está pendiente en otro lugar, recomienda hacerlas una detrás de la otra
+function SugSeguidas({ sug, onClose }) {
+  const { S, up, ui } = useApp(); const pend = sug.otras.filter(x => { const t = S.tareas.find(y => y.id === x.id); return t && t.estado === 'pendiente' && !x.prox; });
+  return <div className="sugseg" role="status"><div className="sugseg-h"><span className="sugseg-ic" aria-hidden="true">💡</span><b>Hacelas seguidas</b><button className="btn ghost sm" onClick={onClose} aria-label="Cerrar la sugerencia">✕</button></div>
+    <p><b>{sug.nombre}</b> ({sug.cant} {sug.cant === 1 ? 'unidad' : 'unidades'}) también está pendiente {sug.rep ? 'en otras OV/OC' : 'en otros lugares'}. Conviene fabricarlas una detrás de la otra: son <b>{sug.total}</b> en total.</p>
+    <ul>{sug.otras.slice(0, 5).map(x => <li key={x.id} className={x.emp ? 'emp' : ''}>{x.lugar} · <b>{x.cant}</b>{x.emp ? <span className="tag emp-t">ya empezada</span> : ''}{x.prox ? ' · ya es próxima' : ''}</li>)}{sug.otras.length > 5 && <li className="mut">y {sug.otras.length - 5} más…</li>}</ul>
+    <div className="row">{pend.length > 0 && <button className="btn pri-b sm" onClick={() => { up(s => pend.reduce((a, x) => E.setProximo(a, x.id, true), s)); ui.toast(`Marcadas como próximas a realizar: ${pend.length}`); onClose(); }}>Marcar las otras como próximas a realizar</button>}<button className="btn sm" onClick={onClose}>Ahora no</button></div>
+  </div>;
+}
 function PendProc({ ts, donde, ordenes }) {
   const { S, V, ui } = useApp(); const [ab, setAb] = useState(() => prefG('pend-proc', true)); const tog = () => { setAb(!ab); guardaG('pend-proc', !ab); };
   const [ver, setVer_] = useState(null);   // lista abierta debajo de los anillos: { q: 'piezas' | 'OV' | 'OC' | 'otra', op: id o null }
@@ -1750,13 +1787,14 @@ function Proyectos({ pv = false, tl = false }) {
   const diasEnt = p.entrega ? E.diffDays(hoyD, p.entrega) : null;
   const pvForm = <><label>Cliente<input id="p-cli" value={p.cliente || ''} onChange={e => setP('cliente', e.target.value)} /></label><label>Equipo / N° de serie<input id="p-eq" value={p.equipo || ''} onChange={e => setP('equipo', e.target.value)} placeholder="equipo y serie" /></label><label>OV original<input id="p-ov" value={p.ov || ''} onChange={e => setP('ov', e.target.value)} /></label></>;
   const vistaMov = v => { setVistaM(v); guardaG('movil-vista', v); };
-  const buscador = <div className="pbusca"><input type="search" placeholder="Buscar pieza por código o descripción" value={q} onChange={e => setQ(e.target.value)} aria-label="Buscar pieza" />{qn && <span className="mut">{nQ ? `${nQ} ${nQ === 1 ? 'pieza encontrada' : 'piezas encontradas'}` : 'Ninguna pieza coincide'}</span>}{qn && <button className="btn sm" onClick={() => setQ('')}>Limpiar</button>}
+  const buscador = <div className="pbusca"><input data-busca type="search" placeholder="Buscar pieza por código o descripción" title="Atajo: Ctrl + B" value={q} onChange={e => setQ(e.target.value)} aria-label="Buscar pieza" />{!qn && <span className="mut kbdh">Ctrl + B</span>}{qn && <span className="mut">{nQ ? `${nQ} ${nQ === 1 ? 'pieza encontrada' : 'piezas encontradas'}` : 'Ninguna pieza coincide'}</span>}{qn && <button className="btn sm" onClick={() => setQ('')}>Limpiar</button>}
       {lotes.map(g => <button key={g.k} className="btn sm pri-b" title="Editar a la vez todas las veces que aparece esta pieza en el proyecto" onClick={() => ui.modal({ k: 'lote', ids: g.ids, titulo: g.nom })}>✎ Editar en lote: {g.nom} (×{g.ids.length})</button>)}</div>;
   const ganttSec = <section><div className="sec-h"><div className="row"><h2>Árbol de piezas y Gantt</h2><div className="seg">{[['oculto', 'Oculto', 'M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c5 0 9 4.5 10 7a13 13 0 0 1-3 4M6.6 6.6C4.4 8 2.8 10 2 12c1 2.5 5 7 10 7a9.6 9.6 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2'], ['compacto', 'Compacto', 'M4 9h16M4 15h16M12 3v3l-2-2M12 3l2 2M12 21v-3l-2 2M12 21l2-2'], ['completo', 'Completo', 'M4 4h16v16H4zM4 9h16M4 14h16']].map(([k, l, d]) => <button key={k} className={altoG === k ? 'on' : ''} onClick={() => { setAltoG(k); guardaG('alto-' + p.id, k); }}><svg viewBox="0 0 24 24"><path d={d} /></svg>{l}</button>)}</div></div>
         {altoG !== 'oculto' && <span className="mut legend"><i className="lg t" />hoy <i className="lg d" />entrega</span>}</div>
       {altoG === 'oculto' ? <p className="mut">Oculto ({rows.length} {rows.length === 1 ? 'fila' : 'filas'}). Elegí Compacto o Completo para verlo.</p>
         : <Gantt rows={rows} ts={i.ts} pv={pv} entrega={p.entrega} color={p.color} collapsed={colV} toggle={tog} alto={altoG} todo={c => setCol(c ? new Set(i.ts.filter(t => (V.kids[t.id] || []).length).map(t => t.id)) : new Set())} />}</section>;
   const tablas = <><section><div className="sec-h"><h2>Pendientes y en proceso <span className="cnt">{nAct}</span></h2><VistaSel v={vp} set={setVp} /><span className="mut">Mayús + Espacio (Shift + Space) marca la fila · en la casilla alcanza con Espacio</span></div>{vp === 'proceso' ? <TableroProc roots={roots} vis={visAct} tabla={(rs, v) => <TaskTable roots={rs} tipo="proy" vis={v} collapsed={colV} toggle={tog} orden={ord} />} /> : <SeccEstado roots={roots} vis={visAct} tabla={v => <TaskTable roots={roots} tipo="proy" vis={v} collapsed={colV} toggle={tog} orden={ord} />} />}</section>
+    <PiezasSumadas ts={i.ts} visQ={visQ} />
     <section className="finsec"><div className="sec-h"><button className="dgrp-t fin-t" onClick={() => { setVerFin(!verFin); guardaG('verfin', !verFin); }}><span className="car">{verFin ? '▾' : '▸'}</span><h2>Finalizadas <span className="cnt ok">{nFin}</span></h2></button></div>
       {verFin && (nFin ? <TaskTable roots={roots} tipo="proy" vis={visFin} collapsed={colV} toggle={tog} orden={ord} conFin /> : <Vacio ic="reloj" chico t="Todavía no hay piezas finalizadas en este proyecto" />)}</section></>;
   const kpis = <div className="kpis">
@@ -1780,6 +1818,7 @@ function Proyectos({ pv = false, tl = false }) {
         <button className="btn danger" onClick={() => { const nt = S.tareas.filter(t => t.proyId === p.id).length; ui.confirmar({ titulo: caso ? '¿Borrar el caso?' : '¿Borrar el proyecto?', texto: `Se borra “${p.nombre}”${nt ? ` y sus ${nt} tarea${nt === 1 ? '' : 's'}` : ''}. Si solo terminó, mejor usá “Marcar como terminado”. Podés deshacerlo arriba.`, si: 'Sí, borrar', peligro: true, onSi: () => { up(s => ({ ...s, proyectos: s.proyectos.filter(x => x.id !== p.id), tareas: s.tareas.filter(t => t.proyId !== p.id) })); setPid(null); ui.toast('Proyecto borrado. Podés deshacerlo arriba.'); } }); }}>Borrar proyecto</button>
       </div>;
   const tablasMovil = <><section><div className="sec-h"><h2>Pendientes y en proceso <span className="cnt">{nAct}</span></h2></div><SeccEstado roots={roots} vis={visAct} tabla={v => <TablaMovil roots={roots} vis={v} orden={ord} />} /></section>
+    <PiezasSumadas ts={i.ts} visQ={visQ} />
     <section className="finsec"><div className="sec-h"><button className="dgrp-t fin-t" onClick={() => { setVerFin(!verFin); guardaG('verfin', !verFin); }}><span className="car">{verFin ? '▾' : '▸'}</span><h2>Finalizadas <span className="cnt ok">{nFin}</span></h2></button></div>
       {verFin && (nFin ? <TablaMovil roots={roots} vis={visFin} orden={ord} /> : <Vacio ic="reloj" chico t="Todavía no hay piezas finalizadas en este proyecto" />)}</section></>;
   if (movil) return <div className="view pmovil">{tabs}
@@ -1809,7 +1848,7 @@ function Proyectos({ pv = false, tl = false }) {
       {datosForm}
       {kpis}
     </section>
-    <div className="pbusca"><input type="search" placeholder="Buscar pieza por código o descripción" value={q} onChange={e => setQ(e.target.value)} aria-label="Buscar pieza" />{qn && <span className="mut">{nQ ? `${nQ} ${nQ === 1 ? 'pieza encontrada' : 'piezas encontradas'}` : 'Ninguna pieza coincide'}</span>}{qn && <button className="btn sm" onClick={() => setQ('')}>Limpiar</button>}
+    <div className="pbusca"><input data-busca type="search" placeholder="Buscar pieza por código o descripción" title="Atajo: Ctrl + B" value={q} onChange={e => setQ(e.target.value)} aria-label="Buscar pieza" />{!qn && <span className="mut kbdh">Ctrl + B</span>}{qn && <span className="mut">{nQ ? `${nQ} ${nQ === 1 ? 'pieza encontrada' : 'piezas encontradas'}` : 'Ninguna pieza coincide'}</span>}{qn && <button className="btn sm" onClick={() => setQ('')}>Limpiar</button>}
       {lotes.map(g => <button key={g.k} className="btn sm pri-b" title="Editar a la vez todas las veces que aparece esta pieza en el proyecto" onClick={() => ui.modal({ k: 'lote', ids: g.ids, titulo: g.nom })}>✎ Editar en lote: {g.nom} (×{g.ids.length})</button>)}</div>
     {det && <Desglose roots={roots} ts={i.ts} vista={det} hhv={hhv} setHhv={setHhv} color={p.color} prev={i.prev} cerrar={() => setDet(null)} />}
     <section><div className="sec-h"><div className="row"><h2>Árbol de piezas y Gantt</h2><div className="seg">{[['oculto', 'Oculto', 'M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c5 0 9 4.5 10 7a13 13 0 0 1-3 4M6.6 6.6C4.4 8 2.8 10 2 12c1 2.5 5 7 10 7a9.6 9.6 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2'], ['compacto', 'Compacto', 'M4 9h16M4 15h16M12 3v3l-2-2M12 3l2 2M12 21v-3l-2 2M12 21l2-2'], ['completo', 'Completo', 'M4 4h16v16H4zM4 9h16M4 14h16']].map(([k, l, d]) => <button key={k} className={altoG === k ? 'on' : ''} onClick={() => { setAltoG(k); guardaG('alto-' + p.id, k); }}><svg viewBox="0 0 24 24"><path d={d} /></svg>{l}</button>)}</div></div>
@@ -1819,6 +1858,7 @@ function Proyectos({ pv = false, tl = false }) {
     {pv && <SalidasPV p={p} />}{pv && <RegistroPV ts={i.ts} />}
         <PendProc donde={(caso ? 'en este caso' : 'en este proyecto') + (qn ? ' · con la búsqueda' : '')} ts={visQ ? i.ts.filter(visQ) : i.ts} />
         <section><div className="sec-h"><h2>Pendientes y en proceso <span className="cnt">{nAct}</span></h2><VistaSel v={vp} set={setVp} /><span className="mut">Mayús + Espacio (Shift + Space) marca la fila · en la casilla alcanza con Espacio</span></div>{vp === 'proceso' ? <TableroProc roots={roots} vis={visAct} tabla={(rs, v) => <TaskTable roots={rs} tipo="proy" vis={v} collapsed={colV} toggle={tog} orden={ord} />} /> : <SeccEstado roots={roots} vis={visAct} tabla={v => <TaskTable roots={roots} tipo="proy" vis={v} collapsed={colV} toggle={tog} orden={ord} />} />}</section>
+    <PiezasSumadas ts={i.ts} visQ={visQ} />
     <section className="finsec"><div className="sec-h"><button className="dgrp-t fin-t" onClick={() => { setVerFin(!verFin); guardaG('verfin', !verFin); }}><span className="car">{verFin ? '▾' : '▸'}</span><h2>Finalizadas <span className="cnt ok">{nFin}</span></h2></button></div>
       {verFin && (nFin ? <TaskTable roots={roots} tipo="proy" vis={visFin} collapsed={colV} toggle={tog} orden={ord} conFin /> : <Vacio ic="reloj" chico t="Todavía no hay piezas finalizadas en este proyecto" />)}</section>
   </div>;
@@ -3413,8 +3453,11 @@ function FichaDlg({ k, nombre, onClose }) {
   const fam = FAMS.find(x => x.id === famId) || null, esUn = famId === '+' ? tipoNueva === 'union' : E.porUnion(fam), fb = fam && fam.ficha && (fam.ficha.stockId || fam.ficha.chapa || fam.ficha.noMat) ? fam.ficha : null;
   const [usarFam, setUsarFam] = useState(() => !E.matPropio(f0)); const conFam = !!fb && usarFam;
   const [paraFam, setParaFam] = useState(false);
+  const [abMat, setAbMat] = useState(() => !conFam && !f0.stockId && !f0.chapa && !f0.noMat);   // el selector de material se abre solo si todavía no hay material elegido
   const fv = conFam ? { ...f, stockId: fb.stockId || '', chapa: !!fb.chapa, noMat: !!fb.noMat, corteU: f.corteU === '' && fb.corteU != null ? fb.corteU : f.corteU } : f;   // lo que vale para la pieza
   const items = stock && stock.items ? stock.items : [], it = items.find(i => i.id === fv.stockId);
+  // lo que quedó elegido, a la vista arriba de la ficha (desplegable como la familia)
+  const matTxt = fv.noMat ? 'No consume material de stock' : fv.chapa ? 'Sale de chapa (nesting)' + (it ? ' · ' + nomIt(it) : ' · falta elegir la chapa') : it ? nomIt(it) + ' · ' + uIt(it) : fv.stockId ? 'Ítem de StockApp (no se encuentra)' : '';
   const qq = q.trim().toLowerCase(), lst = items.filter(i => !qq || `${i.codigo} ${i.descripcion} ${i.formato || ''}`.toLowerCase().includes(qq)).sort((a, b) => (a.codigo || '').localeCompare(b.codigo || '')).slice(0, 80);
   const num = v => v === '' || v == null ? null : Number(v);
   const ff = { ...fv, uniones: num(f.uniones), largoU: num(f.largoU), corteU: fv.corteU === '' || fv.corteU == null ? null : Number(fv.corteU), consumoU: num(f.consumoU), pesoU: num(f.pesoU), rectA: num(f.rectA), rectB: num(f.rectB), material: f.material || (fam && fam.ficha && fam.ficha.material) || '' };
@@ -3454,6 +3497,11 @@ function FichaDlg({ k, nombre, onClose }) {
         {fam && esUn && (() => { const fu = E.famUnion(S, fam), un = Number(f.uniones) || 0; return <small className="mut">{fu && fu.porUnion != null ? <>Tiempo de la familia: <b>{fHM(fu.porUnion)}</b> por unión ({baseTxt(fu)}{fu.nPiezas ? `, ${fu.nPiezas} ${fu.nPiezas === 1 ? 'pieza' : 'piezas'}` : ''}){un > 0 ? <> → esta pieza: <b>{fHM(fu.porUnion * un)}</b> por unidad ({un} {un === 1 ? 'unión' : 'uniones'}).</> : '. Cargá las uniones para calcular el de esta pieza.'}{fu.sinUn > 0 ? ` ${fu.sinUn} ${fu.sinUn === 1 ? 'fabricación no cuenta' : 'fabricaciones no cuentan'}: a su pieza le faltan las uniones.` : ''}</> : 'La familia todavía no tiene fabricaciones con uniones ni base medida (cargala en Familias).'}</small>; })()}
         {fam && !esUn && (() => { const h = E.historial(S, nombre && E.claveCod(nombre) === k ? nombre : k); return <small className="mut">{h && h.fam && h.fam.id === fam.id ? <>Tiempo de la familia: <b>{fHM(h.porUnidad)}</b> por unidad (promedio de {h.n} {h.n === 1 ? 'vez' : 'veces'}, {h.nPiezas} {h.nPiezas === 1 ? 'pieza' : 'piezas'}).</> : famId !== f0.familia ? 'Al guardar, esta pieza toma el tiempo de la familia.' : 'La familia todavía no tiene fabricaciones.'}</small>; })()}
       </div>
+      <div className={'fichad-mat ' + (matTxt ? 'ok' : 'vacio')}>
+        <label>Material de la pieza <small className="mut">lo que se descuenta de StockApp</small>
+          <button type="button" className="fichad-matsel" aria-expanded={abMat && !conFam} aria-label={'Material de la pieza: ' + (matTxt || 'sin material elegido')} disabled={conFam || !pm.admin} onClick={() => setAbMat(v => !v)}>
+            <span className="fm-ic" aria-hidden="true">{matTxt ? '✓' : '!'}</span><span className="fm-tx">{conFam ? 'De la familia: ' : ''}{matTxt || '— Sin material elegido (tocá para elegirlo)'}</span>{!conFam && <span className="fm-car" aria-hidden="true">{abMat ? '▴' : '▾'}</span>}</button></label>
+      </div>
       {conFam ? <div className="fichad-famat"><p>Material de la familia: <b>{fb.noMat ? 'no consume material de stock' : (fb.chapa ? 'sale de chapa · ' : '') + (it ? nomIt(it) : fb.stockId ? 'ítem de StockApp' : '—')}</b></p>
         {pm.admin && <button type="button" className="btn sm" onClick={() => { setUsarFam(false); set({ stockId: fb.stockId || '', chapa: !!fb.chapa, noMat: !!fb.noMat }); }}>Elegir otro material para esta pieza</button>}
         {!fb.chapa && !fb.noMat && <><div className="dos">
@@ -3463,16 +3511,16 @@ function FichaDlg({ k, nombre, onClose }) {
         {it && <p className={c ? 'mut' : 'note'}>{c ? <>Consume <b>{fQ(c.q)} {u}</b> por unidad ({consTxt(c)}).</> : u.toLowerCase() === 'kg' ? 'Este ítem va en kg: cargá el peso por unidad abajo.' : 'Falta el largo del plano de esta pieza.'}</p>}</>}{fb.chapa && rectUI}</div>
       : <>{fam && pm.admin && <label className="chk"><input type="checkbox" checked={paraFam || (!fb && famId !== '')} disabled={!fb} onChange={e => setParaFam(e.target.checked)} /> {fb ? 'Guardar este material también como el de la familia' : 'Este material queda como el de la familia (todavía no tiene)'}</label>}
         {fb && <button type="button" className="lnk sm" onClick={() => setUsarFam(true)}>Usar el material de la familia</button>}
-      <div className="fichad-tipo" role="radiogroup" aria-label="Material de la pieza">{[['stock', 'Barra o material de StockApp'], ['chapa', 'Sale de chapa (nesting)'], ['no', 'No consume material de stock']].map(([v, l]) => { const on = v === 'chapa' ? f.chapa : v === 'no' ? f.noMat : !f.chapa && !f.noMat;
-        return <label key={v} className={'togb' + (on ? ' on' : '')}><input type="radio" name="tipomat" checked={on} onChange={() => set({ chapa: v === 'chapa', noMat: v === 'no' })} hidden />{l}</label>; })}</div>
-      {f.chapa && <p className="mut">Se controla con el programa de nesting: no entra al aviso de material. Elegí la chapa de StockApp y cargá los dos lados del rectángulo de corte: el costo sale de la fracción de chapa que ocupa. Si la chapa va en kg, o no cargás el rectángulo, se usa el peso por unidad (Propiedades físicas / Mass Properties de SolidWorks).</p>}
-      {f.noMat && <p className="mut">Por ejemplo un plegado, pulido o armado sobre una pieza que ya salió de stock, o un servicio: no entra al aviso ni a "sin verificar".</p>}
+      {abMat && <div className="fichad-tipo" role="radiogroup" aria-label="Tipo de material de la pieza">{[['stock', 'Barra o material de StockApp'], ['chapa', 'Sale de chapa (nesting)'], ['no', 'No consume material de stock']].map(([v, l]) => { const on = v === 'chapa' ? f.chapa : v === 'no' ? f.noMat : !f.chapa && !f.noMat;
+        return <label key={v} className={'togb' + (on ? ' on' : '')}><input type="radio" name="tipomat" checked={on} onChange={() => { set({ chapa: v === 'chapa', noMat: v === 'no' }); if (v === 'no') setAbMat(false); }} hidden />{l}</label>; })}</div>}
+      {abMat && f.chapa && <p className="mut">Se controla con el programa de nesting: no entra al aviso de material. Elegí la chapa de StockApp y cargá los dos lados del rectángulo de corte: el costo sale de la fracción de chapa que ocupa. Si la chapa va en kg, o no cargás el rectángulo, se usa el peso por unidad (Propiedades físicas / Mass Properties de SolidWorks).</p>}
+      {abMat && f.noMat && <p className="mut">Por ejemplo un plegado, pulido o armado sobre una pieza que ya salió de stock, o un servicio: no entra al aviso ni a "sin verificar".</p>}
       {!f.noMat && <>
-        <h3>Material de StockApp</h3>
-        {!items.length ? <p className="note">{stock && stock.error ? 'No se puede leer StockApp con este usuario.' : 'No hay ítems en StockApp.'}</p> : <>
-          <input type="search" placeholder="Buscar en StockApp: código, descripción o diámetro (por ejemplo Ø20 304)" value={q} onChange={e => setQ(e.target.value)} />
-          <select size={7} className="fichad-it" value={f.stockId} onChange={e => set({ stockId: e.target.value })} aria-label="Ítem de StockApp">{it && !lst.includes(it) && <option value={it.id}>{nomIt(it)} · {it.unidad}</option>}{lst.map(i => <option key={i.id} value={i.id}>{nomIt(i)} · {i.unidad}{E.esChapaIt(i) ? ' (chapa)' : ''}</option>)}</select>
-          {it && <p className="mut">Elegido: <b>{nomIt(it)}</b> · se cuenta en <b>{u}</b> · stock {fQ(it.stock)} {u}{E.medidaIt(it) ? ` · medida ${fN(E.medidaIt(it))} mm` : ''}{Number(it.kgm) > 0 ? ` · ${fN(it.kgm)} kg/m` : ''}{E.esChapaIt(it) && !f.chapa ? ' · es una chapa: ¿no conviene tildar "Sale de chapa"?' : ''}</p>}{f.chapa && rectUI}</>}
+        {abMat && <h3>Material de StockApp</h3>}
+        {!items.length ? !abMat ? null : <p className="note">{stock && stock.error ? 'No se puede leer StockApp con este usuario.' : 'No hay ítems en StockApp.'}</p> : <>
+          {abMat && <><input type="search" placeholder="Buscar en StockApp: código, descripción o diámetro (por ejemplo Ø20 304)" value={q} onChange={e => setQ(e.target.value)} />
+          <select size={7} className="fichad-it" value={f.stockId} onChange={e => { set({ stockId: e.target.value }); if (e.target.value && !f.chapa) setAbMat(false); }} aria-label="Ítem de StockApp">{it && !lst.includes(it) && <option value={it.id}>{nomIt(it)} · {it.unidad}</option>}{lst.map(i => <option key={i.id} value={i.id}>{nomIt(i)} · {i.unidad}{E.esChapaIt(i) ? ' (chapa)' : ''}</option>)}</select></>}
+          {abMat && it && <p className="mut">Elegido: <b>{nomIt(it)}</b> · se cuenta en <b>{u}</b> · stock {fQ(it.stock)} {u}{E.medidaIt(it) ? ` · medida ${fN(E.medidaIt(it))} mm` : ''}{Number(it.kgm) > 0 ? ` · ${fN(it.kgm)} kg/m` : ''}{E.esChapaIt(it) && !f.chapa ? ' · es una chapa: ¿no conviene tildar "Sale de chapa"?' : ''}</p>}{f.chapa && rectUI}</>}
         {!f.chapa && <><div className="dos">
           <label>Largo del plano (mm)<input type="number" min="0" step="1" value={f.largoU} onChange={e => set({ largoU: e.target.value })} placeholder="pieza terminada" /></label>
           <label>Corte de serrucho (mm)<input type="number" min="0" step="0.5" value={f.corteU} onChange={e => set({ corteU: e.target.value })} placeholder={it ? `${fN(E.corteDe(S, it))} (de Configuración)` : 'de Configuración'} /></label>
@@ -3534,7 +3582,7 @@ function Tiempos() {
     <div className="ptabs tchips" role="tablist">{series.map(([k, l]) => <button key={k || 'sin'} role="tab" aria-selected={serie === k} className={'ptab' + (serie === k ? ' on' : '')} onClick={() => { setSerie(k); setFop(''); }}><b>{l}</b><small className="mut">{G.filter(g => g.serie === k).length}</small></button>)}</div>
     <section>
       <div className="sec-h"><h2>Tiempos y Costos</h2><div className="row">
-        <input id="ti-q" type="search" placeholder="Buscar código o pieza" value={q} onChange={e => setQ(e.target.value)} />
+        <input id="ti-q" data-busca title="Atajo: Ctrl + B" type="search" placeholder="Buscar código o pieza" value={q} onChange={e => setQ(e.target.value)} />
         <button className="btn sm" onClick={() => setAb(ab.length ? [] : vis.map(g => g.k))}>{ab.length ? 'Cerrar todas' : 'Abrir todas'}</button>
         <select id="ti-ord" aria-label="Ordenar" value={orden} onChange={e => setOrden(e.target.value)}><option value="num">Orden: número correlativo</option><option value="costo-d">Orden: mayor costo</option><option value="costo-a">Orden: menor costo</option><option value="falta">Orden: costo incompleto primero</option></select>
         {pm.admin && sel.length > 0 && <button className="btn pri-b" onClick={() => setAgr(true)} title="Las piezas tildadas pasan a compartir el tiempo estándar">Agrupar en familia (Group) <small>{sel.length}</small></button>}
@@ -4014,7 +4062,7 @@ function Estadisticas() {
 export function App({ db, ses, S0 }) {
   const [S, setS] = useState(() => S0 || db.inicial()); const ref = useRef(S); const hist = useRef([]); const fut = useRef([]); const local = useRef(false); const malas = useRef(null); const prevT = useRef(null); const [nh, setNh] = useState(0); const [nf, setNf] = useState(0);
   const [tab, setTab] = useState(() => { let h = (location.hash || '').slice(1); if (h === 'taller') h = 'operarios'; /* la pestaña Taller de antes ahora es Operarios */ return TABS.some(t => t[0] === h) ? h : 'resumen'; });
-  const [modal, setModal] = useState(null); const [toast, setToast] = useState(null); const [aviso, setAviso] = useState(null);
+  const [modal, setModal] = useState(null); const [toast, setToast] = useState(null); const [aviso, setAviso] = useState(null); const [sugSeg, setSugSeg] = useState(null); const prevSeg = useRef(null);
   const [uid, setUid] = useState(() => { try { return localStorage.getItem(KEY + '-uid') || 'u1'; } catch (e) { return 'u1'; } });
   const yo = ses ? (S.usuarios.find(u => u.email === ses.email) || (ses.dueno ? { id: ses.email, email: ses.email, nombre: ses.nombre || 'Dueño', admin: true } : { id: ses.email, email: ses.email, nombre: ses.email, admin: false, rep: 'ver', proy: 'ver' }))
     : (S.usuarios.find(u => u.id === uid) || S.usuarios.find(u => u.admin) || S.usuarios[0]);
@@ -4025,6 +4073,11 @@ export function App({ db, ses, S0 }) {
   useCopiaDrive(S, ses, tk, setToast);   // copia diaria a Drive (solo el dueño y si la activó en Configuración → Datos)
   // una pieza en proceso que se pasó de hora sigue ocupando el día: corre lo que viene detrás (solo el admin; no entra al deshacer)
   useEffect(() => { if (!pmRef.current.admin) return; const p = ref.current, r = E.sostener(p); if (!r.n) return; ref.current = r.S; setS(r.S); db.escribir(p, r.S, setToast); }, [S, tk]);
+  // al poner una pieza "en proceso" o "próximo a realizar" (cambio propio), sugiere hacer seguidas las que tienen el mismo código en otro lugar
+  useEffect(() => { const tp = prevSeg.current; prevSeg.current = S.tareas; if (!tp || tp === S.tareas || !local.current) return;
+    const antes = new Map(tp.map(t => [t.id, t])), cam = S.tareas.filter(t => { const o = antes.get(t.id); return o && t.estado !== 'terminada' && ((t.estado === 'en proceso' && o.estado !== 'en proceso') || (E.esProximo(t) && !E.esProximo(o))); });
+    if (!cam.length || cam.length > 3) return; const sg = E.seguidasDe(S, cam[0]); if (sg) setSugSeg(sg); }, [S.tareas]);
+  useEffect(() => { if (!sugSeg) return; const t = setTimeout(() => setSugSeg(null), 45000); return () => clearTimeout(t); }, [sugSeg]);
   // si un cambio propio deja una tarea en horas extra sin extras habilitadas, se ofrece habilitarlas
   useEffect(() => { const ahora = new Set(S.tareas.filter(t => t.turno === 'extra' && t.ops.length && t.inicio && t.estado !== 'terminada' && V.D[t.id] && !V.D[t.id].parent && !V.D[t.id].ok).map(t => t.id));
     const antes = malas.current; malas.current = ahora; const tp = prevT.current; prevT.current = S.tareas; if (!antes || !local.current) { local.current = false; return; } local.current = false;
@@ -4041,6 +4094,12 @@ export function App({ db, ses, S0 }) {
       if (campo) return; e.preventDefault(); if (document.activeElement && document.activeElement.blur && el.tagName === 'INPUT') document.activeElement.blur();
       if (key === 'y' || (key === 'z' && e.shiftKey)) redo(); else undo(); };
     window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [undo, redo]);
+  // Ctrl+B: salta al buscador de la pantalla (Repuestos, Proyectos, Post Venta, Taller, Tiempos); no actúa con una ventana abierta
+  useEffect(() => { const k = e => { if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'b') return;
+      if (document.querySelector('.ovl')) return;
+      const el = [...document.querySelectorAll('[data-busca]')].find(x => x.offsetParent !== null); if (!el) return;
+      e.preventDefault(); el.focus(); el.select(); if (el.scrollIntoView) el.scrollIntoView({ block: 'nearest' }); };
+    window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, []);
   // cambios que llegan de otros usuarios (Firebase): se muestran al instante; el deshacer se reinicia para no pisar lo ajeno
   useEffect(() => db.escuchar ? db.escuchar((R, remoto) => { ref.current = R; setS(R); if (remoto) { hist.current = []; fut.current = []; setNh(0); setNf(0); } }) : undefined, []);
   useEffect(() => { document.documentElement.style.setProperty('--accent', S.cfg.accent); }, [S.cfg.accent]);
@@ -4087,6 +4146,7 @@ export function App({ db, ses, S0 }) {
       {modal && modal.k === 'meter' && <MeterDlg {...modal} onClose={close} />}
       {modal && modal.k === 'extras' && <ExtrasAviso ids={modal.ids} onClose={close} />}
       {aviso && <ExtrasAviso ids={aviso} onClose={() => setAviso(null)} />}
+      {sugSeg && !aviso && <SugSeguidas sug={sugSeg} onClose={() => setSugSeg(null)} />}
       {modal && modal.k === 'lote' && <LoteEditor ids={modal.ids} titulo={modal.titulo} onClose={close} />}
       {modal && modal.k === 'imp' && <Importer mode={modal.mode} proyId={modal.proyId} onClose={close} />}
       {modal && modal.k === 'asig' && <AsigDlg {...modal} onClose={close} />}
