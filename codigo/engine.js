@@ -1588,6 +1588,13 @@ export function sample() {
   mk('e3', P1, { codigo: 'ESC-300', nombre: 'Sistema de agitación', cant: 1, operacionId: 'k6', ops: ['o6'], inicio: at(1), hh: 27 });
   mk('e4', P1, { codigo: 'ESC-400', nombre: 'Armado final y prueba de estanqueidad', cant: 1, operacionId: 'k6', ops: ['o6', 'o7'], inicio: at(6), hh: 36, preds: ['e23', 'e3'] });
   // Proyecto TRA (lo habitual: en horas extra)
+  // Árbol como lo arma la importación: padre > sección (Mecanizado / Soldado) > pieza; el "Dónde está" de las piezas sumadas tiene que mostrar el padre, no la sección
+  mk('s1', P1, { codigo: 'ESC-900', nombre: 'Conjunto de transmisión', cant: 2 });
+  mk('s11', P1, { parentId: 's1', nombre: 'Mecanizado', cant: 1 });
+  mk('s12', P1, { parentId: 's1', nombre: 'Soldado', cant: 1 });
+  mk('s111', P1, { parentId: 's11', codigo: 'ESC-132', nombre: 'Buje torneado', cant: 3, operacionId: 'k3', hh: 2 });
+  mk('s112', P1, { parentId: 's11', codigo: 'ESC-140', nombre: 'Polea mecanizada', cant: 1, operacionId: 'k3', hh: 5 });
+  mk('s121', P1, { parentId: 's12', codigo: 'ESC-132', nombre: 'Buje torneado', cant: 1, operacionId: 'k5', hh: 1 });
   mk('t1', P2, { codigo: 'TRA-010', nombre: 'Soportes de riel', cant: 40, operacionId: 'k5', ops: ['o8'], turno: 'extra', inicio: at(0, '17:00'), hh: 8, estado: 'en proceso', avance: 25, hhReal: 2 });
   mk('t2', P2, { codigo: 'TRA-020', nombre: 'Curvas de riel 90°', cant: 8, operacionId: 'k2', ops: ['o9'], turno: 'extra', inicio: at(0, '17:00'), hh: 6 });
   mk('t3', P2, { codigo: 'TRA-030', nombre: 'Ganchos de colgado', cant: 600 });

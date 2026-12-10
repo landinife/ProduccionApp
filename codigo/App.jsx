@@ -1559,13 +1559,18 @@ function PiezasSumadas({ ts, visQ, rep }) {
   const { S, V, ui } = useApp(); const [ab, setAb] = useState(() => prefG('sumadas-ab' + (rep ? '-rep' : ''), true));
   const L = useMemo(() => {
     const g = {};
+    /* "Dónde está": el padre de arriba, no la sección/operación (Mecanizado, Soldado, Corte Manual, Ensamble…) que la importación pone en el medio (10/12) */
+    const sinAc = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const nSec = new Set(['mecanizado', 'soldado', 'corte manual', 'corte', 'ensamble', 'ensamblado', ...(S.operaciones || []).map(o => o.nombre)].map(sinAc));
+    const padreSup = t => { let p = t.parentId && V.byId[t.parentId], n = 0; while (p && p.parentId && V.byId[p.parentId] && nSec.has(sinAc(E.nomBase(p.nombre))) && n++ < 10) p = V.byId[p.parentId]; return p; };
     const mult = t => { let m = 1, a = t.parentId && V.byId[t.parentId], n = 0; while (a && n++ < 30) { m *= Math.max(1, Number(a.cant) || 1); a = a.parentId && V.byId[a.parentId]; } return m; };   // cantidad total = la de la pieza por la de sus padres
     ts.forEach(t => { if (t.parte || t.agrupa || t.tercerizada || V.D[t.id].estado === 'terminada' || (!rep && (V.kids[t.id] || []).length && !t.partes) || (visQ && !visQ(t))) return;
       const k = claveP(t); const o = g[k] || (g[k] = { k, nom: k.replace(/^N:/, ''), desc: E.nomBase(t.nombre), ids: [], cant: 0, hh: 0, lug: [], proc: 0, ops: new Set() });
-      const pa = t.parentId && V.byId[t.parentId], m = rep ? 1 : mult(t), c = rep ? E.restanDe(t) : Math.max(1, Number(t.cant) || 1) * m;
+      const pa = padreSup(t), m = rep ? 1 : mult(t), c = rep ? E.restanDe(t) : Math.max(1, Number(t.cant) || 1) * m;
       if (c <= 0) return;
       o.ids.push(t.id); o.cant += c; o.hh += (Number(V.D[t.id].hh != null ? V.D[t.id].hh : t.hh) || 0) * (rep ? 1 : m);
-      o.lug.push({ id: t.id, pad: rep ? `${t.orden || 'sin OV/OC'}${t.cliente ? ' · ' + t.cliente : ''}` : pa ? E.nomBase(pa.nombre) : 'sin padre', c });
+      const padN = rep ? `${t.orden || 'sin OV/OC'}${t.cliente ? ' · ' + t.cliente : ''}` : pa ? E.nomBase(pa.nombre) : 'sin padre', yaL = o.lug.find(x => x.pad === padN);   // mismo padre por dos secciones: un solo lugar
+      if (yaL) yaL.c += c; else o.lug.push({ id: t.id, pad: padN, c });
       if (t.estado === 'en proceso' || V.D[t.id].estado === 'en proceso') o.proc++;
       [t, ...(rep ? E.descendants(S, t.id).map(i => V.byId[i]).filter(Boolean) : [])].forEach(x => { const op = (S.operaciones || []).find(y => y.id === x.operacionId); if (op) o.ops.add(op.nombre); }); });
     return Object.values(g).map(o => ({ ...o, op: [...o.ops].join(' / ') })).sort((a, b) => (a.op || '~').localeCompare(b.op || '~', 'es') || a.nom.localeCompare(b.nom, 'es', { numeric: true }));
@@ -1574,12 +1579,12 @@ function PiezasSumadas({ ts, visQ, rep }) {
   return <section className="sumadas">
     <div className="sec-h"><button className="dgrp-t fin-t" onClick={() => { setAb(!ab); guardaG('sumadas-ab' + (rep ? '-rep' : ''), !ab); }} aria-expanded={ab}><span className="car">{ab ? '▾' : '▸'}</span><h2>Piezas a fabricar, sumadas <span className="cnt">{L.length}</span></h2></button>
       <span className="mut">{rep ? 'Lo que resta fabricar de cada código, sumando todas las OV/OC' : 'Las piezas sin su padre, con la cantidad total de cada código (la de la pieza por la de sus padres)'} · {nPz} {nPz === 1 ? 'unidad' : 'unidades'} en total</span></div>
-    {ab && (L.length ? <div className="scroll"><table className="tt sumtab"><thead><tr><th>Pieza</th><th className="num">Cantidad total</th><th>{rep ? 'OV/OC' : 'Dónde está'}</th><th>Operación</th><th className="num">HH plan</th></tr></thead>
+    {ab && (L.length ? <div className="scroll"><table className="tt sumtab"><thead><tr><th>Pieza</th><th className="num">Cantidad total</th><th>{rep ? 'OV/OC' : 'Dónde está'}</th><th className="num">HH plan</th></tr></thead>
       <tbody>{L.map(o => <tr key={o.k} className={o.proc ? 'enproc' : ''}>
         <td><button className="lnk" title={o.ids.length > 1 ? 'Editar a la vez todas las veces que aparece esta pieza' : 'Abrir la pieza'} onClick={() => o.ids.length > 1 ? ui.modal({ k: 'lote', ids: o.ids, titulo: o.nom }) : ui.modal({ k: 'task', id: o.ids[0] })}><b>{o.desc.split(' ')[0]}</b>{o.desc.includes(' ') ? ' ' + o.desc.slice(o.desc.indexOf(' ') + 1) : ''}</button>{o.proc > 0 && <span className="tag"> en proceso</span>}</td>
         <td className="num"><b>{o.cant}</b></td>
         <td className="sum-lug">{o.lug.length > 1 ? <span title={o.lug.map(x => `${x.pad}: ${x.c}`).join('\n')}>{o.lug.length} lugares · {o.lug.slice(0, 3).map(x => `${x.pad} (${x.c})`).join(', ')}{o.lug.length > 3 ? '…' : ''}</span> : <span className="mut">{o.lug[0].pad}</span>}</td>
-        <td>{o.op || <span className="mut">—</span>}</td><td className="num">{fN(o.hh)}</td></tr>)}</tbody></table></div> : <p className="mut">No hay piezas pendientes{visQ ? ' con esta búsqueda' : ''}.</p>)}
+        <td className="num">{fN(o.hh)}</td></tr>)}</tbody></table></div> : <p className="mut">No hay piezas pendientes{visQ ? ' con esta búsqueda' : ''}.</p>)}
   </section>;
 }
 // Sugerencia al arrancar una pieza (09/12): si el mismo código está pendiente en otro lugar, recomienda hacerlas una detrás de la otra
