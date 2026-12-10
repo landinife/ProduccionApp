@@ -1678,7 +1678,7 @@ button.pproc-at:hover, button.pproc-at[aria-pressed="true"] { background: color-
 
 /* Piezas sumadas al pie de la lista y sugerencia de hacer seguidas las iguales (09/12) */
 .sumtab td, .sumtab th { padding: 6px 8px; white-space: normal; overflow: visible; } .sumtab .sum-lug { min-width: 220px; max-width: 420px; font-size: 13px; overflow-wrap: anywhere; } .sumtab tr.enproc td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
-.sumtab .lnk { text-align: left; }
+.sumtab .lnk { text-align: left; color: #fff; } :root[data-theme="light"] .sumtab .lnk { color: var(--ink); }   /* letras blancas (más legibles) en la tabla de piezas sumadas; en el tema claro, el color de texto */
 .sugseg { position: fixed; left: 50%; transform: translateX(-50%); bottom: 18px; z-index: 58; width: min(460px, calc(100vw - 24px)); padding: 14px 16px; border-radius: 16px; background: var(--solid, var(--panel)); border: 1.5px solid color-mix(in srgb, var(--accent) 55%, var(--line)); box-shadow: 0 18px 50px rgba(0,0,0,.5); }
 .sugseg-h { display: flex; align-items: center; gap: 8px; } .sugseg-h b { flex: 1; font-size: 15px; }
 .sugseg p { margin: 8px 0 6px; font-size: 14px; } .sugseg ul { margin: 0 0 10px; padding-left: 18px; font-size: 13px; } .sugseg li { margin: 2px 0; }
