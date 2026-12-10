@@ -254,6 +254,50 @@ function TercerizarDlg({ id, ids, onClose }) {
 const avisoPausa = (S2, ids) => { const vistos = new Set();
   return ids.map(id => { const pa = E.partesAbiertas(S2, id); if (!pa || !pa.abiertas.length || vistos.has(pa.padre.id)) return ''; vistos.add(pa.padre.id);
     return `"${pa.padre.nombre}" sigue en pausa: falta finalizar ${pa.abiertas.map(x => x.nombre).join(', ')}.`; }).filter(Boolean).join(' '); };
+// Cerrar en lote (10/12): finalizar juntas varias piezas iguales o de la misma familia (aunque estén en padres distintos) y repartir las horas reales entre ellas.
+function CierreLoteDlg({ ids, onClose }) {
+  const { S, V, up, ui } = useApp();
+  const lista = ids.map(i => S.tareas.find(x => x.id === i)).filter(t => t && (t.estado !== 'terminada' || t.sinFecha) && !t.tercerizada && !S.tareas.some(c => c.parentId === t.id));
+  const kF0 = t => E.claveCod((t.nombre || '').replace(/\s*\(parte \d+\)\s*$/i, ''));
+  const [tot, setTot] = useState(''); const [base, setBase] = useState(() => lista.length && lista.every(t => E.familiaDe(S, kF0(t))) ? 'fam' : 'cant'); const [modo, setModo] = useState('hoy'); const [fecha, setFecha] = useState(() => E.nowDT().slice(0, 16));
+  if (!lista.length) return null;
+  const n2 = v => Math.round(v * 100) / 100, kF = t => E.claveCod((t.nombre || '').replace(/\s*\(parte \d+\)\s*$/i, ''));
+  // 'fam': estimación de la familia de cada pieza (por unión: sus uniones × horas por unión; por pieza: horas por unidad × cantidad); sin estimación, sus horas planificadas
+  const estFam = t => { const hi = E.historial(S, t.nombre); return hi && hi.fam && hi.porUnidad > 0 ? hi.porUnidad * E.unidadesDe(t) : Number(t.hh) || 0; };
+  const w = t => base === 'cant' ? Math.max(1, Number(t.cant) || 1) : base === 'plan' ? Number(t.hh) || 0 : base === 'fam' ? estFam(t) : 1;
+  const W = lista.reduce((a, t) => a + w(t), 0) || lista.length, T = tot === '' ? null : Math.max(0, Number(tot) || 0);
+  const llev = t => { const l = E.llevado(S, t); return l > 0 ? l : Number(t.hhReal) || 0; };
+  const nuevo = (() => { if (T === null) return lista.map(llev); let acum = 0; return lista.map((t, i) => { const v = i === lista.length - 1 ? n2(T - acum) : n2(T * (W === lista.length && !lista.some(x => w(x)) ? 1 : w(t)) / W); acum += v; return v; }); })();
+  const hhAct = lista.reduce((a, t) => a + llev(t), 0), hhPlan = lista.reduce((a, t) => a + (Number(t.hh) || 0), 0), cantT = lista.reduce((a, t) => a + Math.max(1, Number(t.cant) || 1), 0);
+  const fams = lista.map(t => E.familiaDe(S, kF(t))), nCod = new Set(lista.map(claveP)).size;
+  const mezcla = nCod > 1 && (fams.some(f => !f) || new Set(fams.map(f => f && f.id)).size > 1);
+  const finalizar = () => {
+    if (modo === 'otra' && (!fecha || fecha > E.nowDT().slice(0, 16))) { ui.toast(!fecha ? 'Elegí el día y la hora' : 'La fecha no puede ser posterior a ahora'); return; }
+    let ns = null;
+    up(s0 => { ns = lista.reduce((a, t0, i) => { const t = a.tareas.find(x => x.id === t0.id); if (!t) return a; const h = nuevo[i];
+      if (modo === 'sin') return E.finalizarSinFecha(a, t.id, h);
+      if (modo === 'hoy') return E.finalizarYEncadenar(a, t.id, h).S;
+      const b = E.finalizar(a, t.id, h); return { ...b, tareas: b.tareas.map(x => x.id === t.id ? { ...x, finReal: fecha, realFin: !!(x.inicio && x.inicio < fecha) } : x) }; }, s0); return ns; });
+    const falta = ns ? avisoPausa(ns, lista.map(t => t.id)) : '';
+    ui.toast(`${lista.length} ${lista.length === 1 ? 'pieza finalizada' : 'piezas finalizadas'}${T !== null ? ` · ${fN(T)} h repartidas` : ''}. Podés deshacerlo arriba.${falta ? ' ' + falta : ''}`); onClose(); };
+  return createPortal(<Modal title={`Cerrar en lote · ${lista.length} ${lista.length === 1 ? 'pieza' : 'piezas'}`} onClose={onClose} wide foot={<><span className="mut">{fN(cantT)} unidades en total</span><span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" data-enter onClick={finalizar}>Finalizar las {lista.length}</button></>}>
+    <p className="mut">Se finalizan todas juntas. Las horas reales que pongas son el total del lote: la app las reparte entre las piezas y cada una queda con su parte (para Tiempos y Costos y los promedios). Si dejás el total vacío, cada pieza queda con las horas que ya lleva.</p>
+    {mezcla && <p className="note">Ojo: no todas son de la misma familia de tiempo. Revisá que de verdad se hayan fabricado juntas.</p>}
+    <div className="form lote">
+      <label>Horas reales totales del lote<span className="incalc"><input type="number" min="0" step="0.25" placeholder={'hoy suman ' + fN(hhAct) + (hhPlan ? ' · plan ' + fN(hhPlan) : '')} value={tot} onChange={e => setTot(e.target.value)} /><CalcBtn cant={cantT} titulo="Horas reales totales del lote" onUse={v => setTot(String(n2(v)))} /></span></label>
+      <label>Repartir según<select value={base} onChange={e => setBase(e.target.value)}><option value="fam">Estimación de la familia (por unión o por pieza)</option><option value="cant">Cantidad de unidades de cada pieza</option><option value="plan">Horas planificadas de cada pieza</option><option value="igual">Partes iguales</option></select></label>
+    </div>
+    <div className="row wrap"><label className="chk"><input type="radio" name="cl-modo" checked={modo === 'hoy'} onChange={() => setModo('hoy')} /> Se finalizaron hoy (ahora)</label>
+      <label className="chk"><input type="radio" name="cl-modo" checked={modo === 'otra'} onChange={() => setModo('otra')} /> Otra fecha</label>
+      <label className="chk"><input type="radio" name="cl-modo" checked={modo === 'sin'} onChange={() => setModo('sin')} /> Sin fecha puntual</label></div>
+    {modo === 'otra' && <label className="fld">Día y hora en que se finalizaron<input type="datetime-local" value={fecha} max={E.nowDT().slice(0, 16)} onChange={e => setFecha(e.target.value)} /></label>}
+    <div className="scroll"><table className="tt lote-t"><thead><tr><th>Pieza</th><th>Equipo / padre</th><th className="num">Cant.</th><th>Familia</th><th className="num">HH plan</th><th className="num">HH real hoy</th><th className="num">HH real final</th></tr></thead>
+      <tbody>{lista.map((t, i) => { const rt = V.rootOf(t), pa = t.parentId && V.byId[t.parentId], h0 = llev(t), h1 = nuevo[i];
+        return <tr key={t.id}><td>{t.nombre}</td><td>{rt.id === t.id ? '—' : rt.nombre + (pa && pa.id !== rt.id ? ' › ' + pa.nombre : '')}</td><td className="num">{t.cant}</td><td>{fams[i] ? fams[i].nombre : '—'}</td><td className="num">{fN(Number(t.hh) || 0)}</td>
+          <td className="num">{h0 ? fN(h0) : '—'}</td><td className="num">{Math.abs(h1 - h0) > 0.004 ? <b>{fN(h1)}</b> : fN(h1)}</td></tr>; })}</tbody></table></div>
+    <p className="mut">Con fecha ("hoy" u otra), las piezas entran a Tiempos y Costos y a los promedios. "Sin fecha puntual" las deja finalizadas sin entrar a los promedios.</p>
+  </Modal>, document.body);
+}
 function FechaFinDlg({ ids, sin, onClose }) {
   const { S, up, ui } = useApp();
   const lista = (ids || []).map(i => S.tareas.find(x => x.id === i)).filter(Boolean);
@@ -671,6 +715,22 @@ function Proximas({ filtro, donde }) {
   </section>;
 }
 
+// Lotes planificados (10/12): piezas que se planificaron juntas desde "Editar en lote"; se cierran todas juntas con un botón.
+function LotesPlan() {
+  const { S, V, up, ui } = useApp();
+  const gs = {}; S.tareas.forEach(t => { if (t.lote && V.D[t.id] && !V.D[t.id].parent) (gs[t.lote] = gs[t.lote] || { id: t.lote, nom: t.loteNom || 'Lote', ts: [] }).ts.push(t); });
+  const L = Object.values(gs).map(g => ({ ...g, ab: g.ts.filter(t => t.estado !== 'terminada' && !t.tercerizada) })).filter(g => g.ab.length);
+  if (!L.length) return null;
+  const quitar = g => { up(s => ({ ...s, tareas: s.tareas.map(t => t.lote === g.id ? { ...t, lote: null, loteNom: null } : t) })); ui.toast('El lote se deshizo: las piezas siguen como estaban'); };
+  return <section className="proxsec"><div className="sec-h"><h2>Lotes planificados <span className="cnt">{L.length}</span></h2><span className="mut">Piezas planificadas juntas en "Editar en lote". Cuando terminen, cerralas todas juntas y la app reparte las horas.</span></div>
+    {L.map(g => { const hh = g.ab.reduce((a, t) => a + (Number(t.hh) || 0), 0), un = g.ab.reduce((a, t) => a + Math.max(1, Number(t.cant) || 1), 0), ini = g.ab.map(t => t.inicio).filter(Boolean).sort()[0], fin = g.ab.map(t => V.D[t.id].fin).filter(Boolean).sort().pop(), enc = g.ab.filter(t => t.estado === 'en proceso').length;
+      return <div key={g.id} className="row wrap" style={{ alignItems: 'center', gap: 8, padding: '6px 0' }}>
+        <div style={{ flex: 1, minWidth: 220 }}><b>{g.nom}</b> <span className="mut">· {g.ab.length} {g.ab.length === 1 ? 'pieza' : 'piezas'}{g.ab.length < g.ts.length ? ` de ${g.ts.length}` : ''} · {fN(un)} u · {fN(hh)} h plan{ini ? ` · ${fDT(ini)}${fin ? ' → ' + fDT(fin) : ''}` : ''}{enc ? ` · ${enc} en proceso` : ''}</span>
+          <div className="mut" style={{ fontSize: '.85em' }}>{g.ab.map(t => t.nombre + (V.rootOf(t).id !== t.id ? ' (' + V.rootOf(t).nombre + ')' : '')).join(' · ')}</div></div>
+        <button className="btn pri-b sm" onClick={() => ui.modal({ k: 'cierreLote', ids: g.ab.map(t => t.id) })}>✔ Cerrar lote</button>
+        <button className="btn sm" title="Las piezas siguen como están; solo deja de verse como lote" onClick={() => quitar(g)}>Deshacer lote</button></div>; })}
+  </section>;
+}
 function Resumen() {
   const { S, V, up, ui } = useApp();
   const [w0, setW0] = useState(() => E.today());   // la semana arranca siempre en hoy (primera columna)
@@ -776,6 +836,7 @@ function Resumen() {
         <Kpi l="Tareas atrasadas" v={atr} tone={atr ? 'warn' : ''} s={atr ? 'debían haber empezado o terminado' : ''} onClick={() => setAl(al === 'atraso' ? null : 'atraso')} on={al === 'atraso'} />
       </div>
       {al && <Alertas tipo={al} days={days} ops={ops} wk={wk} cerrar={() => setAl(null)} />}
+      <LotesPlan />
       {vista === 'sem' ? <>
       <div className="scroll calw"><table className="cal">
         <thead><tr><th className="stk">Operario</th>{days.map(d => { const f = E.feriadoDe(S, d); return <th key={d} className={(d === hoy ? 'hoy ' : '') + (E.isWork(S, d) ? '' : 'off')}>{fDia(d)}{f && <small>{f.nombre}</small>}</th>; })}</tr></thead>
@@ -1117,6 +1178,7 @@ function TaskTable({ roots, tipo, vis, collapsed, toggle, orden, universo, conFi
       <select value="" onChange={e => estadoEnBloque(e.target.value)} aria-label="Estado"><option value="">Estado…</option><option value="pendiente">Pendiente</option><option value="proximo">Próximo a realizar</option><option value="terminada">Finalizada</option><option value="sinfecha">Finalizada, sin día puntual</option></select>
       {pr0 && pr0.pv && <select value="" onChange={e => despEnBloque(e.target.value)} aria-label="Despacho" title="Marcar o desmarcar «Pieza para despachar» en las piezas elegidas"><option value="">Despacho…</option><option value="si">Pieza para despachar</option><option value="no">Subproducto (no se despacha)</option></select>}
       <button className="btn sm pri-b" onClick={() => { const ids = vivos.filter(id => !V.D[id].parent); if (!ids.length) { ui.toast('Elegí piezas con trabajo propio (no ensamblajes generales)'); return; } ui.modal({ k: 'lote', ids }); }}>✎ Editar en lote</button>
+      <button className="btn sm" title="Finalizar juntas las piezas elegidas (iguales o de la misma familia, aunque estén en padres distintos) y repartir las horas reales entre ellas" onClick={() => { const ids = hojasSel().filter(id => { const t = S.tareas.find(x => x.id === id); return t && (t.estado !== 'terminada' || t.sinFecha) && !esTerc(t); }); if (!ids.length) { ui.toast('Nada para cerrar: las piezas elegidas ya están finalizadas o tercerizadas'); return; } ui.modal({ k: 'cierreLote', ids }); }}>✔ Cerrar en lote</button>
       <button className="btn sm terc-b" title="Las piezas elegidas las hace un proveedor: quedan finalizadas y tercerizadas" onClick={() => { const ids = vivos.filter(i => !V.D[i].parent && V.D[i].estado !== 'terminada'); if (!ids.length) { ui.toast('Elegí piezas sin finalizar y sin piezas hijas'); return; } ui.modal({ k: 'tercerizar', ids }); }}>↗ Tercerizar</button>
       <span className="sp" /><button className="btn sm danger" onClick={() => ui.confirmar({ titulo: '¿Borrar las tareas seleccionadas?', texto: `Se borran ${vivos.length} tarea${vivos.length === 1 ? '' : 's'}. Podés deshacerlo arriba.`, si: 'Sí, borrar', peligro: true, onSi: borrarSel })}>Borrar</button><button className="btn sm" onClick={() => setSel(new Set())}>Quitar selección</button></div>}
     {(activos.length > 0 || so) && <div className="fbar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12l-4.6 5.4V13l-2.8 1.4V8.4z" /></svg>
@@ -2141,41 +2203,57 @@ function DarTareas({ op, grande }) {
 }
 // Edición en lote: la misma pieza repetida en varios ensamblajes. Las horas se reparten según la cantidad de cada uno.
 function LoteEditor({ ids, titulo, onClose }) {
-  const { S, V, up, ui } = useApp();
+  const { S, V, up, ui, pm } = useApp();
   const ts = ids.map(id => V.byId[id]).filter(t => t && !V.D[t.id].parent);
   const cantT = ts.reduce((a, t) => a + (Number(t.cant) || 0), 0) || ts.length;
   const peso = t => cantT ? (Number(t.cant) || (cantT === ts.length ? 1 : 0)) / cantT : 1 / ts.length;
   const hhAct = ts.reduce((a, t) => a + (Number(t.hh) || 0), 0), realAct = ts.reduce((a, t) => a + (Number(t.hhReal) || 0), 0);
-  const [f, setF] = useState({ operacionId: '', prioridad: '', turno: '', ops: null, inicio: '', seguidas: true, hh: '', real: '', estado: '' });
+  // hhModo: 'total' (se reparte según la cantidad), 'pieza' (las mismas horas a cada pieza) o 'unidad' (horas por unidad × cantidad). Si todas son la misma pieza repetida, arranca en 'total'; si son piezas distintas, en 'pieza'.
+  const mismaPieza = new Set(ts.map(claveP)).size <= 1;
+  const FAMS = S.familias || [], kF = t => E.claveCod((t.nombre || '').replace(/\s*\(parte \d+\)\s*$/i, ''));
+  const [f, setF] = useState({ operacionId: '', prioridad: '', turno: '', ops: null, inicio: '', seguidas: true, hh: '', hhModo: mismaPieza ? 'total' : 'pieza', real: '', estado: '', famId: '', famNueva: '', tipoNueva: '' });
   const set = (k, v) => setF(p => ({ ...p, [k]: v }));
   const n2 = v => Math.round(v * 100) / 100;
-  const nuevoHH = t => f.hh !== '' ? n2(Number(f.hh) * peso(t)) : Number(t.hh) || 0;
+  const nuevoHH = t => f.hh === '' ? Number(t.hh) || 0 : f.hhModo === 'pieza' ? n2(Number(f.hh)) : f.hhModo === 'unidad' ? n2(Number(f.hh) * Math.max(1, Number(t.cant) || 1)) : n2(Number(f.hh) * peso(t));
   const nuevoReal = t => f.real !== '' ? n2(Number(f.real) * peso(t)) : Number(t.hhReal) || 0;
-  const cambia = f.operacionId || f.prioridad || f.turno || f.ops || f.inicio || f.hh !== '' || f.real !== '' || f.estado;
+  const cambia = f.operacionId || f.prioridad || f.turno || f.ops || f.inicio || f.hh !== '' || f.real !== '' || f.estado || f.famId;
   const aplicar = () => {   // pasar piezas a "En proceso": avisa si sus operarios ya tienen otras tareas en curso (se pausan)
     const otras = f.estado === 'en proceso' ? [...new Map(ts.filter(t => t.estado !== 'en proceso').flatMap(t => E.enCurso(S, f.ops || t.ops, t.id)).filter(x => !ids.includes(x.id)).map(x => [x.id, x])).values()] : [];
     if (otras.length) { ui.confirmar({ titulo: '¿Pausar lo que está en curso?', texto: `Los operarios de estas piezas ya tienen en curso: ${otras.map(x => `"${x.nombre}"`).join(', ')}. Si seguís, ${otras.length === 1 ? 'esa tarea se pausa' : 'esas tareas se pausan'} (lo hecho queda registrado y lo que falta sigue en la cola) y arrancan las piezas elegidas.`, si: 'Sí, pausar y arrancar', onSi: hacer }); return; }
     hacer(); };
+  // 10/12: si se planifica en lote (con inicio) varias piezas, quedan marcadas como un "lote" para cerrarlas juntas desde Producción
+  const nomLote = () => { const fs = ts.map(t => E.familiaDe(S, kF(t))), cods = new Set(ts.map(claveP)); const base = fs.every(x => x) && new Set(fs.map(x => x.id)).size === 1 ? fs[0].nombre : cods.size === 1 ? (ts[0].codigo || E.nomBase(ts[0].nombre)) : `${ts.length} piezas`; return `${base} · ${fD((f.inicio || '').slice(0, 10))}`; };
   const hacer = () => {
+    if (f.famId === '+' && !f.famNueva.trim()) { ui.toast('Poné el nombre de la familia nueva'); return; }
     const orden = ts.slice().sort((a, b) => (a.inicio || '9') < (b.inicio || '9') ? -1 : 1).map(t => t.id);
+    const loteId = f.inicio && ts.length > 1 ? E.uid() : null, loteNom = loteId ? nomLote() : '';
     up(s0 => { let s = s0; let cursor = f.inicio || null;
       orden.forEach(id => { const t = s.tareas.find(x => x.id === id); if (!t) return; const p = {};
         if (f.operacionId) { p.operacionId = f.operacionId; p.opAuto = false; } if (f.prioridad) p.prioridad = f.prioridad; if (f.turno) p.turno = f.turno;
         if (f.ops) p.ops = f.ops; if (f.hh !== '') p.hh = nuevoHH(t);
         if (cursor) p.inicio = cursor;
+        if (loteId) { p.lote = loteId; p.loteNom = loteNom; }
         s = E.patchTask(s, id, p, !!(cursor || f.ops || f.turno || f.hh !== ''));
         if (cursor && f.seguidas) { const t2 = s.tareas.find(x => x.id === id); cursor = E.finOf(s, t2) || cursor; }
         if (f.estado === 'sinfecha') s = E.finalizarSinFecha(s, id, nuevoReal(t));
         else if (f.estado === 'terminada') s = E.finalizar(s, id, nuevoReal(t));
         else { if (f.estado) s = E.setEstado(s, id, f.estado); if (f.real !== '') s = E.patchTask(s, id, { hhReal: nuevoReal(t), crono: { acum: nuevoReal(t), desde: null } }); }
-      }); return s; });
+      });
+      if (f.famId && pm.admin) {   // familia de tiempo en la ficha de cada pieza (igual que en la ficha o en "Agrupar en familia")
+        const ks = [...new Set(ts.map(kF).filter(Boolean))]; let fid = f.famId;
+        if (fid === '+') [s, fid] = nuevaFam(s, f.famNueva, null, f.tipoNueva);
+        s = ponFam(s, ks, fid === '-' ? '' : fid); }
+      return s; });
     ui.toast(`${ts.length} piezas actualizadas en lote`); onClose(); };
   const ops = S.operarios.filter(o => o.activo);
-  return <Modal title={'Editar en lote' + (titulo ? ' · ' + titulo : '')} onClose={onClose} wide foot={<><span className="mut">{ts.length} piezas · {fN(cantT)} unidades en total</span><span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" disabled={!cambia} onClick={aplicar}>Aplicar a las {ts.length}</button></>}>
-    <p className="mut">Lo que dejes vacío no se cambia. Las horas totales se reparten entre las piezas según la cantidad que usa cada ensamblaje, así cada equipo lleva el tiempo que le corresponde.</p>
+  return <Modal title={'Editar en lote' + (titulo ? ' · ' + titulo : '')} onClose={onClose} wide foot={<><span className="mut">{ts.length} piezas · {fN(cantT)} unidades en total</span><span className="sp" /><button className="btn" title="Finalizar juntas estas piezas y repartir las horas reales" onClick={() => ui.modal({ k: 'cierreLote', ids: ts.map(t => t.id).filter(i => { const t = V.byId[i]; return t && (t.estado !== 'terminada' || t.sinFecha) && !t.tercerizada; }) })}>✔ Cerrar en lote…</button><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" disabled={!cambia} onClick={aplicar}>Aplicar a las {ts.length}</button></>}>
+    <p className="mut">Lo que dejes vacío no se cambia. {f.hhModo === 'total' ? 'Las horas totales se reparten entre las piezas según la cantidad que usa cada ensamblaje, así cada equipo lleva el tiempo que le corresponde.' : f.hhModo === 'pieza' ? 'Cada pieza recibe las horas que pongas (no se reparten).' : 'Cada pieza recibe las horas por unidad × su cantidad.'}</p>
     <div className="form lote">
-      <label>Horas-hombre totales (plan)<span className="incalc"><input type="number" min="0" step="0.5" placeholder={'hoy suman ' + fN(hhAct)} value={f.hh} onChange={e => set('hh', e.target.value)} /><CalcBtn cant={cantT} titulo="Horas-hombre totales del lote" onUse={v => set('hh', String(Math.round(v * 100) / 100))} /></span></label>
+      <label>Horas-hombre planificadas<select value={f.hhModo} onChange={e => set('hhModo', e.target.value)}><option value="pieza">Las mismas horas a cada pieza</option><option value="unidad">Horas por unidad (× la cantidad de cada pieza)</option><option value="total">Total del lote (se reparte según la cantidad)</option></select></label>
+      <label>{f.hhModo === 'total' ? 'Horas-hombre totales (plan)' : f.hhModo === 'unidad' ? 'Horas por unidad (plan)' : 'Horas por pieza (plan)'}<span className="incalc"><input type="number" min="0" step="0.5" placeholder={'hoy suman ' + fN(hhAct)} value={f.hh} onChange={e => set('hh', e.target.value)} /><CalcBtn cant={f.hhModo === 'total' ? cantT : 1} titulo={f.hhModo === 'total' ? 'Horas-hombre totales del lote' : 'Horas-hombre de cada pieza'} onUse={v => set('hh', String(Math.round(v * 100) / 100))} /></span></label>
       <label>Horas reales totales<span className="incalc"><input type="number" min="0" step="0.25" placeholder={'hoy suman ' + fN(realAct)} value={f.real} onChange={e => set('real', e.target.value)} /><CalcBtn cant={cantT} titulo="Horas reales totales del lote" onUse={v => set('real', String(Math.round(v * 100) / 100))} /></span></label>
+      {pm.admin && <label>Familia de tiempo<select value={f.famId} onChange={e => set('famId', e.target.value)}><option value="">— no cambiar —</option><option value="-">Sin familia (tiempo propio)</option>{FAMS.map(x => <option key={x.id} value={x.id}>{x.nombre} · {E.codsFamilia(S, x.id).length} piezas</option>)}<option value="+">+ Nueva familia…</option></select></label>}
+      {pm.admin && f.famId === '+' && <div className="g2"><input autoFocus placeholder="Nombre de la familia nueva (por ejemplo Eje motor cinta)" value={f.famNueva} onChange={e => set('famNueva', e.target.value)} /><TipoFam v={f.tipoNueva} set={v => set('tipoNueva', v)} /></div>}
       <label>Estado<select value={f.estado} onChange={e => set('estado', e.target.value)}><option value="">— no cambiar —</option><option value="pendiente">Pendiente</option><option value="proximo">Próximo a realizar</option><option value="en proceso">En proceso</option><option value="terminada">Finalizada</option><option value="sinfecha">Finalizada, sin día puntual</option></select></label>
       <label>Operación<select value={f.operacionId} onChange={e => set('operacionId', e.target.value)}><option value="">— no cambiar —</option>{S.operaciones.map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select></label>
       <label>Prioridad<select value={f.prioridad} onChange={e => set('prioridad', e.target.value)}><option value="">— no cambiar —</option><option>alta</option><option>media</option><option>baja</option></select></label>
@@ -2184,11 +2262,11 @@ function LoteEditor({ ids, titulo, onClose }) {
       <label className="chk lote-seg"><input type="checkbox" checked={f.seguidas} onChange={e => set('seguidas', e.target.checked)} /> Una detrás de la otra (si no, todas arrancan a esa hora)</label>
       <div className="g2 lote-ops"><span className="mut">Operarios {f.ops ? '' : '(no cambiar)'}</span><div className="row wrap">{ops.map(o => { const on = f.ops && f.ops.includes(o.id); return <button key={o.id} className={'togb' + (on ? ' on' : '')} onClick={() => set('ops', on ? (f.ops.filter(x => x !== o.id).length ? f.ops.filter(x => x !== o.id) : null) : [...(f.ops || []), o.id])}>{o.nombre}</button>; })}</div></div>
     </div>
-    <div className="scroll"><table className="tt lote-t"><thead><tr><th>Ensamblaje</th><th>Dentro de</th><th className="num">Cant.</th><th className="num">% del total</th><th className="num">HH plan</th><th className="num">HH real</th><th>Estado</th><th>Inicio</th></tr></thead>
+    <div className="scroll"><table className="tt lote-t"><thead><tr><th>Ensamblaje</th><th>Dentro de</th><th className="num">Cant.</th><th className="num">% del total</th><th className="num">HH plan</th><th className="num">HH real</th><th>Familia</th><th>Estado</th><th>Inicio</th></tr></thead>
       <tbody>{ts.map(t => { const rt = V.rootOf(t), pa = t.parentId && V.byId[t.parentId]; const h0 = Number(t.hh) || 0, h1 = nuevoHH(t), r0 = Number(t.hhReal) || 0, r1 = nuevoReal(t);
         return <tr key={t.id}><td>{rt.id === t.id ? '—' : rt.nombre}</td><td>{pa && pa.id !== rt.id ? pa.nombre : '—'}</td><td className="num">{t.cant}</td><td className="num">{Math.round(peso(t) * 100)}%</td>
           <td className="num">{h1 !== h0 ? <><s className="mut">{fN(h0)}</s> → <b>{fN(h1)}</b></> : fN(h0)}</td><td className="num">{r1 !== r0 ? <><s className="mut">{fN(r0)}</s> → <b>{fN(r1)}</b></> : (r0 ? fN(r0) : '—')}</td>
-          <td>{estTxt(f.estado || (V.D[t.id].parent ? V.D[t.id].estado : estDe(t)))}</td><td>{fDT(t.inicio)}</td></tr>; })}</tbody></table></div>
+          <td>{(() => { const a = E.familiaDe(S, kF(t)), n = !pm.admin || !f.famId ? a : f.famId === '-' ? null : f.famId === '+' ? { id: '+', nombre: f.famNueva.trim() || 'nueva' } : FAMS.find(x => x.id === f.famId); const tx = x => x ? x.nombre : '—'; return (a ? a.id : '') !== (n ? n.id : '') ? <><s className="mut">{tx(a)}</s> → <b>{tx(n)}</b></> : tx(a); })()}</td><td>{estTxt(f.estado || (V.D[t.id].parent ? V.D[t.id].estado : estDe(t)))}</td><td>{fDT(t.inicio)}</td></tr>; })}</tbody></table></div>
   </Modal>;
 }
 // Horas extra de un operario día por día: cuántas y para qué (seguir lo del turno normal u otra tarea aparte)
@@ -4145,6 +4223,7 @@ export function App({ db, ses, S0 }) {
       {modal && modal.k === 'hoy' && <Hoy onClose={close} />}
       {modal && modal.k === 'frenar' && <FrenarDlg id={modal.id} pausa={false} onClose={close} />}
       {modal && modal.k === 'tercerizar' && <TercerizarDlg id={modal.id} ids={modal.ids} onClose={close} />}
+      {modal && modal.k === 'cierreLote' && <CierreLoteDlg ids={modal.ids} onClose={close} />}
       {modal && modal.k === 'fechaFin' && <FechaFinDlg ids={modal.ids} sin={modal.sin} onClose={close} />}
       {modal && modal.k === 'retomar' && <RetomarDlg id={modal.id} onClose={close} />}
       {modal && modal.k === 'proceso' && <ProcesoDlg id={modal.id} onClose={close} />}
