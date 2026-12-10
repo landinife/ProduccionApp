@@ -1157,7 +1157,7 @@ const descPalabras = n => new Set(String(n || '').replace(/^TPF[\w\-./]*\s*/i, '
   .split(/[^a-z0-9ø]+/).filter(w => w && !/\d/.test(w) && !['mm', 'x', 'de', 'del', 'para', 'la', 'el', 'los', 'las', 'con', 'y', 'en', 'a', 'o', 'ø'].includes(w)));
 const prefCod = k => { const m = /^(TPF[RD][-_. ]*\d{3}[-_. ]*\d{3})/i.exec(k || ''); return m ? m[1].toUpperCase().replace(/[_. ]/g, '-') : ''; };
 export function nombresPiezas(S) {   // código → último nombre conocido (tareas, historial importado y cotizaciones)
-  const m = {}; [...(S.historico || []), ...(S.cotizaciones || []), ...S.tareas].forEach(x => { if (x && x.nombre && !x.parte) { const k = claveCod(x.nombre); if (k) m[k] = x.nombre.replace(/\s*\((?:parte \d+|corte)\)\s*$/i, ''); } }); return m;
+  const m = {}; [...(S.historico || []), ...(S.cotizaciones || []), ...(S.cotizaciones || []).flatMap(q => q.desg || []), ...S.tareas].forEach(x => { if (x && x.nombre && !x.parte) { const k = claveCod(x.nombre); if (k) m[k] = x.nombre.replace(/\s*\((?:parte \d+|corte)\)\s*$/i, ''); } }); return m;
 }
 export function sugerirFamilia(S, k, nombre, NOM) {
   if (!k || familiaDe(S, k) || !(S.familias || []).length) return null;
@@ -1342,13 +1342,29 @@ export function tarifaSugerida(S, nombreOp) {
   if (/l[aá]ser/.test(n)) return f(/l[aá]ser/); if (/sold|armad/.test(n)) return f(/sold|armad/); if (/ensam|mont/.test(n)) return f(/ensam/);
   if (/torn|fres|router|centro|mecan|cnc|rectif/.test(n)) return f(/mecan/); return null;
 }
+// Subítems de una cotización (un nivel): cada uno con su operación, material, peso y horas del lote; el costo del conjunto suma el trabajo propio más el de todos (costo)
+export function cotDesg(S, desg) {
+  return (desg || []).filter(h => h && String(h.nombre || '').trim()).map(h => { const cod = codOp(S, h.nombre);
+    return { id: h.id, k: claveCod(h.nombre), nombre: String(h.nombre).trim(), nivel: 1, cant: Math.max(1, Number(h.cant) || 1), hh: Number(h.hh) || 0, hhExtra: 0, est: true, terc: false,
+      operacionId: h.operacionId || (cod && cod.operacionId) || '', material: h.material || '', peso: h.peso === '' || h.peso == null ? null : Number(h.peso) }; });
+}
+// Estimación de una cotización para un código: la más reciente (la del conjunto o la de un subítem). Solo sirve mientras no haya fabricaciones reales.
+export function cotDe(S, k) {
+  if (!k) return null; let m = null;
+  (S.cotizaciones || []).forEach(q => { const f = q.fecha || '';
+    if (claveCod(q.nombre) === k && Number(q.hh) > 0) { if (!m || f >= m.fecha) m = { k, nombre: q.nombre, fecha: f, hu: Number(q.hh) / Math.max(1, Number(q.cant) || 1), operacionId: q.operacionId || '' }; }
+    cotDesg(S, q.desg).forEach(h => { if (h.k === k && h.hh > 0 && (!m || f >= m.fecha)) m = { k, nombre: h.nombre, fecha: f, hu: h.hh / h.cant, operacionId: h.operacionId, deConjunto: q.nombre }; }); });
+  return m;
+}
 // todas las piezas con su historial y sus cotizaciones, agrupadas por código (padre) con cada vez que se hizo (hijos)
 export function tiempos(S) {
   const G = new Map();
   const g = (k, nombre) => { let x = G.get(k); if (!x) { x = { k, nombre, regs: [] }; G.set(k, x); } return x; };
   fabricaciones(S).forEach(f => { g(f.k, f.nombre).regs.push({ ...f, cot: false }); });
-  (S.cotizaciones || []).forEach(q => { const k = claveCod(q.nombre); if (!k) return; const cant = Math.max(1, Number(q.cant) || 1), hh = Number(q.hh) || 0;
-    g(k, q.nombre).regs.push({ ...q, k, cot: true, cant, hh, hu: hh / cant, fecha: q.fecha || '', ops: [] }); });
+  (S.cotizaciones || []).forEach(q => { const k = claveCod(q.nombre); if (!k) return; const cant = Math.max(1, Number(q.cant) || 1), hh = Number(q.hh) || 0, desg = cotDesg(S, q.desg);
+    g(k, q.nombre).regs.push({ ...q, k, cot: true, cant, hh, hu: hh / cant, fecha: q.fecha || '', ops: [], ...(desg.length ? { ens: true, desg } : {}) });
+    // 10/12: cada subítem de la cotización también figura como ítem propio (con su código), para consultarlo y sugerir sus horas al fabricarlo
+    desg.forEach(h => { if (!h.k) return; g(h.k, h.nombre).regs.push({ ...h, id: q.id + ':' + h.id, hid: h.id, hijaDe: q.id, padreNom: q.nombre, cot: true, hu: h.hh / h.cant, fecha: q.fecha || '', ops: [], est: false }); }); });
   return [...G.values()].map(x => {
     x.regs.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
     const v = x.regs.filter(r => !r.cot && !r.fuera && !r.stock && !r.sinF), ult = x.regs.find(r => !r.cot) || x.regs[0];
@@ -1504,7 +1520,9 @@ export function planificarGrupo(S, filtro, horas = {}, opts = {}) {
 // ---- Sugerencia de horas (27/11): solo propone; la aplica el usuario ----
 // Promedio de las piezas ya hechas de la misma familia de producto (historial), por la cantidad de la pieza.
 export function sugerirHoras(S, t) {
-  if (!t) return null; const hi = historial(S, t.nombre); if (!hi || !(hi.porUnidad > 0)) return null;
+  if (!t) return null; const hi = historial(S, t.nombre);
+  if (!hi || !(hi.porUnidad > 0)) {   // 10/12: sin fabricaciones reales, la estimación de la cotización (tentativa); con la primera fabricación real pasa a mandar el promedio
+    const q = cotDe(S, claveCod(t.nombre)); return q ? { hh: Math.max(0.5, Math.round(q.hu * unidadesDe(t) * 2) / 2), fuente: 'cotizacion' } : null; }
   return { hh: Math.max(0.5, Math.round(hi.porUnidad * unidadesDe(t) * 2) / 2), fuente: hi.fam ? 'familia' : 'promedio' };
 }
 // ---- Programar operarios (27/11): reparte las tareas elegidas entre los operarios elegidos, una detrás de otra ----

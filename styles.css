@@ -1687,3 +1687,9 @@ button.pproc-at:hover, button.pproc-at[aria-pressed="true"] { background: color-
 
 .sugseg li.emp { background: color-mix(in srgb, var(--warn) 18%, transparent); border-radius: 6px; padding: 2px 6px; list-style-position: inside; }
 .emp-t { margin-left: 6px; background: var(--warn); color: #1a1400; font-weight: 700; }
+/* Cotizar con subítems (10/12) */
+.cotsub { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 6px; padding: 10px 12px; border: 1px dashed var(--line); border-radius: var(--r); }
+.cotsub > .row { align-items: center; flex-wrap: wrap; gap: 8px; }
+.cotsub-f { padding: 8px 0 0; border-top: 1px solid var(--line); align-items: end; }
+.cotsub-t { display: flex; align-items: center; justify-content: space-between; gap: 8px; grid-column: 1 / -1; }
+.cotficha { display: flex; margin: -2px 0 2px; }
