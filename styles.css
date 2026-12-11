@@ -1733,4 +1733,4 @@ button.pproc-at:hover, button.pproc-at[aria-pressed="true"] { background: color-
 .g-pl b.n { background: color-mix(in srgb, var(--mut) 14%, transparent); color: var(--mut); text-decoration: line-through; }
 .g-pl em { font-style: normal; font-size: 11px; margin-left: 3px; white-space: nowrap; overflow: hidden; text-overflow: clip; max-width: 44px; }
 .g-pl em.s { color: var(--ok); } .g-pl em.n { color: var(--mut); }
-@media (max-width: 760px) { .gantt .g-pl { display: none; } }
+@media (max-width: 760px) { .gantt .g-pl, .g-plbtn { display: none; } }
