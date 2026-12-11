@@ -1693,3 +1693,6 @@ button.pproc-at:hover, button.pproc-at[aria-pressed="true"] { background: color-
 .cotsub-f { padding: 8px 0 0; border-top: 1px solid var(--line); align-items: end; }
 .cotsub-t { display: flex; align-items: center; justify-content: space-between; gap: 8px; grid-column: 1 / -1; }
 .cotficha { display: flex; margin: -2px 0 2px; }
+.cot-modo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.cot-modo .seg button { padding: 6px 12px; border: 1px solid var(--line); }
+.cot-modo .seg button.on { background: var(--acc, #4fb0ff); color: #0b1016; border-color: transparent; }

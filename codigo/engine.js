@@ -1343,17 +1343,23 @@ export function tarifaSugerida(S, nombreOp) {
   if (/torn|fres|router|centro|mecan|cnc|rectif/.test(n)) return f(/mecan/); return null;
 }
 // Subítems de una cotización (un nivel): cada uno con su operación, material, peso y horas del lote; el costo del conjunto suma el trabajo propio más el de todos (costo)
-export function cotDesg(S, desg) {
+// Dos formas de guardar una cotización: sin "v" (hasta el 10/12 a la tarde) la cantidad y las horas de cada subítem son las del lote completo;
+// con v = 2 la cantidad de cada subítem es POR 1 CONJUNTO (la app multiplica por la cantidad del lote) y las horas pueden ser por unidad (hhPor = 'unidad') o del lote.
+export const cotCant = q => Math.max(1, Number(q && q.cant) || 1);
+export const cotModo = q => { const v2 = !!q && q.v === 2; return { v2, porU: v2 && q.hhPor === 'unidad' }; };
+export const cotHH = q => (Number(q && q.hh) || 0) * (cotModo(q).porU ? cotCant(q) : 1);
+export function cotDesg(S, desg, q) {
+  const m = cotModo(q), f = m.v2 ? cotCant(q) : 1, fh = m.porU ? f : 1;
   return (desg || []).filter(h => h && String(h.nombre || '').trim()).map(h => { const cod = codOp(S, h.nombre);
-    return { id: h.id, k: claveCod(h.nombre), nombre: String(h.nombre).trim(), nivel: 1, cant: Math.max(1, Number(h.cant) || 1), hh: Number(h.hh) || 0, hhExtra: 0, est: true, terc: false,
-      operacionId: h.operacionId || (cod && cod.operacionId) || '', material: h.material || '', peso: h.peso === '' || h.peso == null ? null : Number(h.peso) }; });
+    return { id: h.id, k: claveCod(h.nombre), nombre: String(h.nombre).trim(), nivel: 1, cant: (Number(h.cant) > 0 ? Number(h.cant) : 1) * f, hh: (Number(h.hh) || 0) * fh, hhExtra: 0, est: true, terc: false,
+      operacionId: h.operacionId || (cod && cod.operacionId) || '', material: h.material || '', peso: h.peso === '' || h.peso == null ? null : Number(h.peso) * f }; });
 }
 // Estimación de una cotización para un código: la más reciente (la del conjunto o la de un subítem). Solo sirve mientras no haya fabricaciones reales.
 export function cotDe(S, k) {
   if (!k) return null; let m = null;
   (S.cotizaciones || []).forEach(q => { const f = q.fecha || '';
-    if (claveCod(q.nombre) === k && Number(q.hh) > 0) { if (!m || f >= m.fecha) m = { k, nombre: q.nombre, fecha: f, hu: Number(q.hh) / Math.max(1, Number(q.cant) || 1), operacionId: q.operacionId || '' }; }
-    cotDesg(S, q.desg).forEach(h => { if (h.k === k && h.hh > 0 && (!m || f >= m.fecha)) m = { k, nombre: h.nombre, fecha: f, hu: h.hh / h.cant, operacionId: h.operacionId, deConjunto: q.nombre }; }); });
+    if (claveCod(q.nombre) === k && cotHH(q) > 0) { if (!m || f >= m.fecha) m = { k, nombre: q.nombre, fecha: f, hu: cotHH(q) / cotCant(q), operacionId: q.operacionId || '' }; }
+    cotDesg(S, q.desg, q).forEach(h => { if (h.k === k && h.hh > 0 && (!m || f >= m.fecha)) m = { k, nombre: h.nombre, fecha: f, hu: h.hh / h.cant, operacionId: h.operacionId, deConjunto: q.nombre }; }); });
   return m;
 }
 // todas las piezas con su historial y sus cotizaciones, agrupadas por código (padre) con cada vez que se hizo (hijos)
@@ -1361,8 +1367,8 @@ export function tiempos(S) {
   const G = new Map();
   const g = (k, nombre) => { let x = G.get(k); if (!x) { x = { k, nombre, regs: [] }; G.set(k, x); } return x; };
   fabricaciones(S).forEach(f => { g(f.k, f.nombre).regs.push({ ...f, cot: false }); });
-  (S.cotizaciones || []).forEach(q => { const k = claveCod(q.nombre); if (!k) return; const cant = Math.max(1, Number(q.cant) || 1), hh = Number(q.hh) || 0, desg = cotDesg(S, q.desg);
-    g(k, q.nombre).regs.push({ ...q, k, cot: true, cant, hh, hu: hh / cant, fecha: q.fecha || '', ops: [], ...(desg.length ? { ens: true, desg } : {}) });
+  (S.cotizaciones || []).forEach(q => { const k = claveCod(q.nombre); if (!k) return; const cant = cotCant(q), hh = cotHH(q), desg = cotDesg(S, q.desg, q);
+    g(k, q.nombre).regs.push({ ...q, k, cot: true, cant, hh, hhIn: q.hh, hu: hh / cant, fecha: q.fecha || '', ops: [], ...(desg.length ? { ens: true, desg } : {}) });
     // 10/12: cada subítem de la cotización también figura como ítem propio (con su código), para consultarlo y sugerir sus horas al fabricarlo
     desg.forEach(h => { if (!h.k) return; g(h.k, h.nombre).regs.push({ ...h, id: q.id + ':' + h.id, hid: h.id, hijaDe: q.id, padreNom: q.nombre, cot: true, hu: h.hh / h.cant, fecha: q.fecha || '', ops: [], est: false }); }); });
   return [...G.values()].map(x => {
