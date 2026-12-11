@@ -14,6 +14,7 @@ const STOCK = [
   { id: 's6', codigo: 'AC-0101', descripcion: 'Chapa AISI 304 2 mm', area: 'aceros', formato: 'Chapa', medidas: { espesor: 2, ancho: 1500, largo: 3000 }, unidad: 'un', kgUn: 71.4, costo: 420, moneda: 'USD', stock: 6, reservas: [] }
 ];
 const FICHAS = {
+  'TPFR-200-110-020-0500': { stockId: 's5', largoU: 180 },
   'TPFR-200-110-020-0015': { stockId: 's4', largoU: 450 }, 'TPFR-200-110-020-0040': { stockId: 's2', largoU: 60 }, 'TPFR-210-130-010-0008': { stockId: 's3', largoU: 30 },
   'TPFR-120-150-010-0031': { chapa: true, stockId: 's6', pesoU: 1.8 }, 'esc-131 eje torneado': { stockId: 's1', largoU: 220 }, 'esc-132 buje torneado': { stockId: 's5', largoU: 35 }, 'esc-220 plegado de laterales': { noMat: true }
 };

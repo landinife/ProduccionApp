@@ -1088,7 +1088,7 @@ export function historial(S, nombre) {
 const hhEst = t => !!t && t.sinFecha && t.estado === 'terminada' && !t.tercerizada && !t.sinHacer && !(Number(t.hhReal) > 0) && Number(t.hh) > 0;   // sinHacer (11/12): cerrada desde "Tareas por revisar" sin haberse fabricado: no se costea
 // Horas reales por proceso de una pieza hecha en partes (11/12): las partes de la misma operación se suman (por ejemplo las que salen de una pausa); el corte va aparte.
 const procsPartes = ps => { const g = [];
-  ps.forEach(p => { const h = Number(p.hhReal) || 0; if (!(h > 0)) return; const k = p.corte ? 'corte' : 'op:' + (p.operacionId || ''); let x = g.find(y => y.k === k); if (!x) { x = { k, hh: 0, ops: [] }; g.push(x); }
+  ps.forEach(p => { const h = Number(p.hhReal) || 0; if (!(h > 0)) return; const k = p.corte ? 'corte' : 'op:' + (p.operacionId || ''); let x = g.find(y => y.k === k); if (!x) { x = { k, hh: 0, ops: [], opId: p.operacionId || '' }; g.push(x); }
     x.hh += h; (p.ops || []).forEach(o => { if (!x.ops.includes(o)) x.ops.push(o); }); });
   g.forEach(x => { x.hh = r2(x.hh); }); return g; };
 const _fab = new WeakMap();
@@ -1442,11 +1442,34 @@ export function procesosGrupo(S, g) {
   const P = new Map();
   [...g.regs].filter(r => !r.cot && r.procs && r.procs.length).reverse().forEach(r => {   // del más viejo al más nuevo: el orden de los procesos es el de aparición (tornería, fresado…)
     const cuenta = !r.fuera && !r.stock && !r.sinF;
-    r.procs.forEach(p => { let x = P.get(p.k); if (!x) { x = { k: p.k, nombre: nom(p.k), regs: [] }; P.set(p.k, x); }
+    r.procs.forEach(p => { let x = P.get(p.k); if (!x) { x = { k: p.k, nombre: nom(p.k), opId: p.opId || '', regs: [] }; P.set(p.k, x); }
       x.regs.push({ r, id: r.id, fecha: r.fecha || '', cant: r.cant, hh: p.hh, hu: p.hh / Math.max(1, Number(r.cant) || 1), ops: p.ops || [], cuenta }); }); });
+  // El promedio de cada proceso se reparte entre TODAS las veces que cuentan (si en una vez no hubo ese proceso, aporta 0): así los procesos suman el promedio de la pieza.
+  const nTot = new Set([...P.values()].flatMap(x => x.regs.filter(y => y.cuenta).map(y => y.id))).size;
   return [...P.values()].map(x => { const c = x.regs.filter(y => y.cuenta);
     x.regs.sort((a, b) => b.fecha.localeCompare(a.fecha));
-    return { ...x, n: c.length, prom: c.length ? c.reduce((a, y) => a + y.hu, 0) / c.length : null, ops: [...new Set(c.flatMap(y => y.ops))] }; });
+    return { ...x, n: c.length, nTot, prom: c.length ? c.reduce((a, y) => a + y.hu, 0) / nTot : null, ops: [...new Set(c.flatMap(y => y.ops))] }; });
+}
+// Tabla de costo por unidad de una pieza (11/12): materiales (ítem, cantidad y costo), cada proceso (tiempo promedio por unidad × tarifa) y el total.
+// Materiales y tarifas con los precios de hoy; los tiempos son el promedio de las veces que se fabricó; el material sale de la última fabricación que cuenta.
+// Un ensamblaje suma, además, el material y el trabajo de sus hijas (según esa última vez).
+export function costoDesglose(S, g, stk) {
+  const r0 = g.regs.find(r => !r.cot && !r.fuera && !r.stock && !r.sinF); if (!r0) return null;
+  const c = costo(S, r0, stk), cant = Math.max(1, Number(r0.cant) || 1), falta = [...c.falta];
+  const mats = [];
+  const addMat = (cx, f, de) => {   // f: cantidad de la pieza respecto de una unidad de la pieza principal
+    if (cx.fuente === 'stock') { const ms = cx.ms; mats.push({ nombre: cx.matNom, q: ms.q * f, u: ms.u, ch: !!ms.ch, usd: cx.mat / cant, de }); }
+    else if (cx.fuente === 'generico') mats.push({ nombre: cx.m.nombre, q: cx.peso / cant, u: 'kg', generico: true, usd: cx.mat / cant, de }); };
+  addMat(c, 1, '');
+  const vhDeProc = x => x.k.startsWith('cat:') ? vhDe(tarifaDe(S, x.k.slice(4))) : valorHora(S, g.nombre, x.opId || r0.operacionId);
+  const procs = procesosGrupo(S, g).map(x => { const vh = x.prom != null ? vhDeProc(x) : null;
+    if (x.prom != null && !vh) falta.push('tarifa de ' + x.nombre);
+    return { k: x.k, nombre: x.nombre, regs: x.regs, n: x.n, nTot: x.nTot, ops: x.ops, hu: x.prom, vh, usd: x.prom != null && vh ? x.prom * vh.valor : null }; });
+  const hijas = (c.hijas || []).map(h => { addMat(h.c, (Number(h.cant) || 1) / cant, h.nombre);
+    return { nombre: h.nombre, hu: ((Number(h.hh) || 0) + (Number(h.hhExtra) || 0)) / cant, usd: h.c.mo / cant, terc: !!h.terc }; });
+  const tiempo = procs.reduce((a, x) => a + (x.hu || 0), 0) + hijas.reduce((a, h) => a + h.hu, 0);
+  const mo = procs.reduce((a, x) => a + (x.usd || 0), 0) + hijas.reduce((a, h) => a + h.usd, 0), mat = mats.reduce((a, m) => a + m.usd, 0);
+  return { mats, procs, hijas, tiempo, mo, mat, total: mo + mat, falta: [...new Set(falta)], cant };
 }
 // completa operación (por código o historial) y, si se pide, las horas según lo que llevó antes
 export function autoCompletar(S, t, conHoras) {
