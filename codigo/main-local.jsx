@@ -2,6 +2,7 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { App, loadState } from './App.jsx';
+import * as E from './engine.js';
 const KEY = 'produccionapp-preview-v2';
 // Vista previa del aviso de material: ítems de ejemplo con el formato de StockApp y fichas para algunas piezas de ejemplo
 const STOCK = [
@@ -19,6 +20,17 @@ const FICHAS = {
 // Vista previa de familias por unión (25/11): bastidores soldados de distinto largo; el 1503 todavía sin uniones y el 1504 sin familia (para la sugerencia)
 const BAST = [['1501', '1200', 3, 1, '2026-10-02'], ['1502', '2400', 4.8, 1, '2026-10-20'], ['1503', '3000', 13, 2, '2026-11-05'], ['1504', '1800', 2.5, 1, '2026-11-12']]
   .map(([n, l, hh, cant, fecha]) => ({ id: 'hb' + n, nombre: `TPFD-009-001-${n} Bastidor caño 40x40 ${l} mm`, hh, cant, fecha }));
+// Vista previa de "Tareas por revisar" (11/12): mientras no haya datos guardados en este navegador se arma un proyecto terminado con tareas abiertas,
+// una tarea de un proyecto que ya no existe, una sin su pieza padre y un repuesto con "Restan 0"
+const revisar = S => {
+  try { if (localStorage.getItem(KEY)) return S; } catch (e) { }   // ya hay datos guardados en este navegador: no se toca nada
+  if (!S.proyectos.some(p => p.id === 'p2')) return S;
+  const rep = S.tareas.find(t => t.tipo === 'rep' && t.estado !== 'terminada' && !S.tareas.some(c => c.parentId === t.id));
+  return { ...S, proyectos: S.proyectos.map(p => p.id === 'p2' ? { ...p, terminado: true, terminadoEl: E.today() } : p),
+    tareas: [...S.tareas.map(t => rep && t.id === rep.id ? { ...t, restan: 0 } : t),
+      { ...E.blankTask('proy', 'p9'), id: 'demo-suelta1', nombre: 'Pieza de un proyecto borrado (ejemplo)', ops: ['o1'], inicio: E.nowDT().slice(0, 11) + '09:00', hh: 4 },
+      { ...E.blankTask('proy', 'p1'), id: 'demo-suelta2', parentId: 'ya-no-existe', nombre: 'Pieza sin su padre (ejemplo)', hh: 2 }] };
+};
 const conMaterial = S => {
   const fichas = { ...(S.fichas || {}) }; Object.entries(FICHAS).forEach(([k, f]) => { if (!fichas[k] || !fichas[k].stockId && !fichas[k].chapa) fichas[k] = { ...(fichas[k] || {}), ...f }; });
   const historico = [...(S.historico || [])], familias = [...(S.familias || [])];
@@ -28,7 +40,7 @@ const conMaterial = S => {
     fichas['TPFD-009-001-1502'] = { ...(fichas['TPFD-009-001-1502'] || {}), familia: 'famb', uniones: 6 };
     fichas['TPFD-009-001-1503'] = { ...(fichas['TPFD-009-001-1503'] || {}), familia: 'famb' }; }
   const fams = familias.map(f => f.id === 'famb' && f.base == null ? { ...f, base: 0.83, basePeso: 3 } : f);
-  return { ...S, fichas, historico, familias: fams, cfg: { ...S.cfg, corte: S.cfg.corte || { def: 3, rangos: [{ hasta: 50, mm: 3 }, { hasta: 200, mm: 5 }] } } };
+  return revisar({ ...S, fichas, historico, familias: fams, cfg: { ...S.cfg, corte: S.cfg.corte || { def: 3, rangos: [{ hasta: 50, mm: 3 }, { hasta: 200, mm: 5 }] } } });
 };
 const db = { inicial: () => conMaterial(loadState()), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
 createRoot(document.getElementById('root')).render(<App db={db} />);

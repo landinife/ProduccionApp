@@ -153,6 +153,11 @@ export function normStart(S, dt, turno, ops) {
 export const esGrupo = (S, t) => !!t && (!!t.partes || !!t.agrupa || !t.parentId) && S.tareas.some(x => x.parentId === t.id);
 export const hojaReal = (S, id) => !S.tareas.some(x => x.parentId === id);
 export const isLeaf = (S, id) => !esGrupo(S, S.tareas.find(x => x.id === id));   // lleva trabajo propio (se programa)
+// Proyectos, casos de Post Venta y trabajos de Taller marcados como terminados (11/12): lo que les quedó abierto no ocupa a ningún operario,
+// no se reprograma ni suma a los avisos de Producción. Se ve y se cierra desde "Tareas por revisar" (abiertasRevisar).
+const _term = new WeakMap(), _vacio = [];
+export const idsTerminados = S => { const pr = S.proyectos || _vacio; let s = _term.get(pr); if (!s) { s = new Set(pr.filter(p => p.terminado).map(p => p.id)); _term.set(pr, s); } return s; };
+export const deTerminado = (S, t) => !!t && t.tipo !== 'rep' && t.estado !== 'terminada' && idsTerminados(S).has(t.proyId);
 // etapa por defecto según el nombre de la operación (se puede cambiar en Configuración → Operaciones)
 const ETAPAS = [[/corte|router|oxicorte|plasma/, 1], [/lijad|rebab/, 2], [/plegad|curvad|rolad/, 3], [/torne|mecaniz|fresad|taladr/, 0], [/sold/, 5], [/limpi|pulid|granall/, 6], [/pintur|tratam/, 7], [/ensambl|armad|montaj/, 8]];
 export const etapaOp = o => { if (o.etapa !== undefined && o.etapa !== null && o.etapa !== '' && !isNaN(Number(o.etapa))) return Number(o.etapa); const n = (o.nombre || '').toLowerCase(); const m = ETAPAS.find(([r]) => r.test(n)); return m ? m[1] : 9; };
@@ -273,7 +278,7 @@ export function derive(S) {
   // carga por celda del calendario
   const load = {};
   S.tareas.forEach(t => {
-    const r = D[t.id]; if (r.parent) return;
+    const r = D[t.id]; if (r.parent || deTerminado(S, t)) return;   // lo abierto de un proyecto terminado no ocupa a nadie
     const solp = opSolapa(S, t);
     t.ops.forEach(op => segsCarga(S, t, r).forEach(s => {
       const add = (turno, h, sigue) => { if (h <= 0.001) return; const k = `${op}|${s.d}|${turno}`; const c = load[k] = load[k] || { h: 0, items: [] }; c.h += h; c.items.push({ id: t.id, h, sigue, m: s.m0, ...(solp ? { sol: t.operacionId } : {}) }); };
@@ -319,7 +324,7 @@ export function reflow(S, id) {
     { let p = tareas.find(t => t.id === a.parentId), g = 0; while (p && p.partes && g++ < 20) p = tareas.find(t => t.id === p.parentId);   // la pieza padre que la usa espera a que termine
       if (p && p.parentId !== undefined && !esGrupo({ tareas }, p) && p.inicio && p.estado !== 'terminada') { const fp = finOf(cur(), tareas.find(t => t.id === a.parentId)) || fin; if (p.inicio < fp) mover(p, fp); } }
     for (const op of a.ops) {
-      const pisadas = tareas.filter(x => x.id !== a.id && choque(x.turno, a.turno) && x.ops.includes(op) && x.inicio && x.estado !== 'terminada' && leaf(x.id) && !solapan(cur(), x, a) && x.inicio >= a.inicio && x.inicio < fin)
+      const pisadas = tareas.filter(x => x.id !== a.id && choque(x.turno, a.turno) && x.ops.includes(op) && x.inicio && x.estado !== 'terminada' && !deTerminado(S, x) && leaf(x.id) && !solapan(cur(), x, a) && x.inicio >= a.inicio && x.inicio < fin)
         .sort((p, q) => p.inicio < q.inicio ? -1 : 1);
       let cursor = fin;
       for (const x of pisadas) cursor = mover(tareas.find(t => t.id === x.id), cursor) || cursor;
@@ -354,6 +359,48 @@ export function delTask(S, id) {
   const ids = new Set([id, ...descendants(S, id)]);
   return { ...S, tareas: S.tareas.filter(t => !ids.has(t.id)).map(t => (t.preds || []).some(p => ids.has(p)) ? { ...t, preds: t.preds.filter(p => !ids.has(p)) } : t) };
 }
+// ---- Tareas por revisar (11/12): piezas con trabajo propio que siguen abiertas, con de dónde son y por qué podrían estar de más ----
+// cerrar = true: debería estar cerrada (su proyecto, caso o trabajo de taller está terminado o ya no existe; quedó suelta sin su pieza padre; o es un repuesto que ya no resta nada).
+// Los demás motivos solo informan (sin operario, sin fecha, atrasada, parte de una pieza partida…). Solo mira: no cambia nada.
+export function abiertasRevisar(S, now = nowDT()) {
+  const byId = new Map(S.tareas.map(t => [t.id, t])), prs = new Map((S.proyectos || []).map(p => [p.id, p]));
+  const nh = {}; S.tareas.forEach(t => { if (t.parentId) nh[t.parentId] = (nh[t.parentId] || 0) + 1; });
+  const raiz = t => { let x = t, g = 0; while (x.parentId && byId.get(x.parentId) && g++ < 50) x = byId.get(x.parentId); return x; };
+  const TIPO = { pv: 'Post Venta', tl: 'Taller', proy: 'Proyecto' }, out = [];
+  S.tareas.forEach(t => {
+    if (t.estado === 'terminada') return;
+    if (nh[t.id] && (t.partes || t.agrupa || !t.parentId)) return;   // grupo: solo resume a sus piezas
+    const rep = t.tipo === 'rep', p = rep ? null : prs.get(t.proyId), r0 = raiz(t), padre = t.parentId ? byId.get(t.parentId) : null, mot = [];
+    const tipo = rep ? 'Repuesto' : p ? TIPO[claseP(p)] : 'Sin proyecto';
+    const origen = rep ? [r0.orden, r0.cliente].filter(Boolean).join(' · ') || 'Sin OV/OC' : p ? p.nombre : '(proyecto que ya no existe)';
+    if (!rep && !p) mot.push({ t: 'Su proyecto ya no existe: quedó suelta', c: true });
+    if (p && p.terminado) mot.push({ t: `${TIPO[claseP(p)]} terminado${p.terminadoEl ? ' el ' + fD(p.terminadoEl) + '/' + p.terminadoEl.slice(0, 4) : ''}`, c: true });
+    if (t.parentId && !padre) mot.push({ t: 'Su pieza padre ya no existe: quedó suelta', c: true });
+    if (rep && conRestan(t) && restanDe(t) === 0) mot.push({ t: 'Restan 0, pero sigue abierta', c: true });
+    if (t.tercerizada) mot.push({ t: 'tercerizada', c: false });
+    if (estaFrenada(t)) mot.push({ t: 'frenada', c: false });
+    if (t.parte) mot.push({ t: 'parte de una pieza partida', c: false });
+    if (!(t.ops || []).length) mot.push({ t: 'sin operario', c: false });
+    if (!t.inicio) mot.push({ t: 'sin fecha planificada', c: false });
+    else if ((t.ops || []).length && esPend(t) && t.inicio < now) mot.push({ t: 'debía empezar el ' + fD(t.inicio.slice(0, 10)), c: false });
+    out.push({ id: t.id, tipo, origen, pieza: t.nombre, padre: padre ? padre.nombre : '', estado: esProximo(t) ? 'proximo' : t.estado, ops: t.ops || [], inicio: t.inicio || null, creada: t.creada || '', hh: Number(t.hh) || 0, llev: llevado(S, t),
+      nHijos: nh[t.id] || 0, motivos: mot, cerrar: mot.some(m => m.c) });
+  });
+  const ORD = { Proyecto: 0, 'Post Venta': 1, Taller: 2, Repuesto: 3, 'Sin proyecto': 4 };
+  return out.sort((a, b) => (b.cerrar - a.cerrar) || (ORD[a.tipo] - ORD[b.tipo]) || a.origen.localeCompare(b.origen, 'es', { numeric: true }) || (a.inicio || '9') .localeCompare(b.inicio || '9'));
+}
+// Cierra tareas abiertas como "finalizada, sin día puntual" (con las horas que llevaban). Las que nunca se hicieron (sin horas reales) quedan con sinHacer:
+// se ven como finalizadas pero no se costean ni entran a ningún promedio.
+export function cerrarAbiertas(S, ids) {
+  let S2 = S, n = 0;
+  ids.forEach(id => { const t = S2.tareas.find(x => x.id === id); if (!t || t.estado === 'terminada') return;
+    const hecho = llevado(S2, t) > 0 || Number(t.hhReal) > 0;
+    S2 = setEstado(S2, id, 'sinfecha');
+    if (!hecho) S2 = { ...S2, tareas: S2.tareas.map(x => x.id === id ? { ...x, sinHacer: true } : x) };
+    n++; });
+  return { S: S2, n };
+}
+export const borrarAbiertas = (S, ids) => ids.reduce((a, id) => a.tareas.some(x => x.id === id) ? delTask(a, id) : a, S);
 export function dupTask(S, id) {
   const ids = [id, ...descendants(S, id)]; const map = {}; ids.forEach(i => { map[i] = uid(); });
   const copies = S.tareas.filter(t => ids.includes(t.id)).map(t => ({ ...t, id: map[t.id], parentId: t.id === id ? t.parentId : map[t.parentId], nombre: t.id === id ? t.nombre + ' (copia)' : t.nombre, estado: 'pendiente', sinFecha: false, avance: 0, hhReal: 0, finReal: null, empuje: null, preds: (t.preds || []).map(p => map[p]).filter(Boolean) }));
@@ -363,7 +410,7 @@ export function dupTask(S, id) {
 // Si una tarea ya tendría que haber terminado (atrasada) y sigue abierta, se cuenta lo que le falta desde ahora.
 export function nextFree(S, op, turno, ops, tarea) {   // tarea (opcional): si es solapable, no espera a las solapables de otra operación
   const los = ops && ops.length ? ops : [op]; let c = nowDT(); const ahora = c;
-  const cola = S.tareas.filter(t => t.ops.some(o => los.includes(o)) && choque(t.turno, turno) && t.inicio && t.estado !== 'terminada' && isLeaf(S, t.id) && !solapan(S, t, tarea)).sort((a, b) => a.inicio < b.inicio ? -1 : 1);
+  const cola = S.tareas.filter(t => t.ops.some(o => los.includes(o)) && choque(t.turno, turno) && t.inicio && t.estado !== 'terminada' && !deTerminado(S, t) && isLeaf(S, t.id) && !solapan(S, t, tarea)).sort((a, b) => a.inicio < b.inicio ? -1 : 1);
   cola.forEach(t => { const f = finOf(S, t); if (!f) return;
     if (f > c) { c = f; return; }
     if (f > ahora && opSolapa(S, t)) return;   // corre a la vez con otra solapable: su fin ya está cubierto, no está atrasada
@@ -1038,7 +1085,7 @@ export function historial(S, nombre) {
 // ===== Tiempos y costos =====
 // Cada vez que se fabricó una pieza: tareas finalizadas con horas reales. Si la tarea se partió en partes, cuenta la pieza entera (suma de las partes).
 // 03/12: pieza finalizada "sin fecha" sin HH reales (por ejemplo corte láser, que siempre se estima): se costea con sus horas-hombre planificadas como estimación
-const hhEst = t => !!t && t.sinFecha && t.estado === 'terminada' && !t.tercerizada && !(Number(t.hhReal) > 0) && Number(t.hh) > 0;
+const hhEst = t => !!t && t.sinFecha && t.estado === 'terminada' && !t.tercerizada && !t.sinHacer && !(Number(t.hhReal) > 0) && Number(t.hh) > 0;   // sinHacer (11/12): cerrada desde "Tareas por revisar" sin haberse fabricado: no se costea
 const _fab = new WeakMap();
 export function fabricaciones(S) {
   let c0 = _fab.get(S.tareas); if (c0 && c0.h === S.historico) return c0.l;
@@ -1408,7 +1455,7 @@ export const darA = (S, id, op, ini) => patchTask(S, id, { ops: [op], inicio: in
 // ---- Reprogramar lo atrasado desde ahora, respetando la cola de cada operario ----
 export function reprogramar(S) {
   const now = nowDT(); let S2 = S, n = 0; const cls = t => t.turno === 'extra' ? 'extra' : 'normal';
-  const hojas = St => St.tareas.filter(t => t.inicio && t.ops.length && t.estado !== 'terminada' && isLeaf(St, t.id));
+  const hojas = St => St.tareas.filter(t => t.inicio && t.ops.length && t.estado !== 'terminada' && !deTerminado(St, t) && isLeaf(St, t.id));
   // 1) en proceso que ya debían haber terminado: se parte (lo hecho queda cerrado, el resto arranca ahora)
   hojas(S).filter(t => t.estado === 'en proceso' && (finPlan(S, t) || '') < now).forEach(t => {
     if (llevado(S2, t) >= 0.05 || Number(t.avance) > 0) { S2 = partir(S2, t.id, { correr: corriendo(t) }); n++; }
@@ -1433,7 +1480,7 @@ export function reprogramar(S) {
 // Pura: devuelve { S, n } con n = tareas que se corrieron. Se llama sola cada tanto (no pasa por el historial de deshacer).
 export function sostener(S) {
   let S2 = S, n = 0;
-  S.tareas.filter(t => isLeaf(S, t.id) && finSigue(S, t)).forEach(t => {
+  S.tareas.filter(t => !deTerminado(S, t) && isLeaf(S, t.id) && finSigue(S, t)).forEach(t => {
     const S3 = reflow(S2, t.id);
     S3.tareas.forEach((x, i) => { if (x.inicio !== S2.tareas[i].inicio) n++; });
     S2 = S3;

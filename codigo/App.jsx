@@ -126,6 +126,9 @@ const AYUDA = [
   { k: ['Cerrar en lote'], sirve: 'Finaliza juntas varias piezas iguales o de la misma familia y reparte entre ellas las horas reales del lote.',
     pasos: ['Escribí las «Horas reales totales del lote». Si lo dejás vacío, cada pieza conserva lo que ya lleva.', 'Elegí «Repartir según»: estimación de la familia (por unión o por pieza), cantidad de unidades, horas planificadas o partes iguales.', 'Elegí cuándo se finalizaron: hoy (ahora), otra fecha o sin fecha puntual.', 'Revisá la tabla (HH plan, HH real hoy, HH real final) y confirmá.'],
     ojo: ['La última pieza absorbe el redondeo para que la suma dé exacta.', 'Avisa si las piezas no son de la misma familia o si alguna quedó partida en pausa.', 'Todas las piezas llevan la misma fecha de fin.', 'Se deshace con ↶ (Deshacer).'] },
+  { k: ['Tareas por revisar'], sirve: 'Muestra las piezas que siguen abiertas y que probablemente deberían estar cerradas, con el proyecto, caso, taller u OV/OC al que pertenecen, para cerrarlas o borrarlas de una vez.',
+    pasos: ['Arriba elegí «Deberían estar cerradas» (las que el sistema marca) o «Todas las abiertas». Podés filtrar por tipo o buscar por nombre.', 'La columna «Motivo» dice por qué aparece: proyecto terminado o borrado, pieza padre borrada, «Restan 0», sin operario, sin fecha…', 'Tildá las que quieras y tocá «Cerrar las elegidas» (quedan finalizadas, sin día puntual) o «Borrar las elegidas».', 'El lápiz ✎ abre la pieza para revisarla antes de decidir.'],
+    ojo: ['Las que se cierran sin haberse fabricado (sin horas reales) no se costean ni entran a ningún promedio.', 'Borrar no está disponible para piezas con hijas: abrilas y borralas desde su editor.', 'Lo abierto de un proyecto terminado no ocupa operarios ni se reprograma, pero sigue figurando acá hasta que lo cierres.', 'Se deshace con ↶ (Deshacer).'] },
   { k: ['¿Cuándo se finaliz'], sirve: 'Deja registrado el día y la hora reales en que terminó la pieza (se ve en la columna Fin).',
     pasos: ['Elegí «Hoy (ahora)», «Otra fecha» (y cargá día y hora) o «Dejar sin fecha».', 'Confirmá.'],
     ojo: ['Una pieza finalizada sin día puntual aparece en Tiempos y Costos con su costo, pero nunca entra a un promedio. Si querés que cuente, ponele la fecha después desde la columna Fin.'] },
@@ -443,6 +446,45 @@ function CierreLoteDlg({ ids, onClose }) {
         return <tr key={t.id}><td>{t.nombre}</td><td>{rt.id === t.id ? '—' : rt.nombre + (pa && pa.id !== rt.id ? ' › ' + pa.nombre : '')}</td><td className="num">{t.cant}</td><td>{fams[i] ? fams[i].nombre : '—'}</td><td className="num">{fN(Number(t.hh) || 0)}</td>
           <td className="num">{h0 ? fN(h0) : '—'}</td><td className="num">{Math.abs(h1 - h0) > 0.004 ? <b>{fN(h1)}</b> : fN(h1)}</td></tr>; })}</tbody></table></div>
     <p className="mut">Con fecha ("hoy" u otra), las piezas entran a Tiempos y Costos y a los promedios. "Sin fecha puntual" las deja finalizadas sin entrar a los promedios.</p>
+  </Modal>, document.body);
+}
+/* Tareas por revisar (11/12): piezas abiertas que probablemente deberían estar cerradas (E.abiertasRevisar), con su origen y el motivo; se cierran o borran en lote */
+function AbiertasDlg({ onClose }) {
+  const { S, up, ui } = useApp();
+  const todas = useMemo(() => E.abiertasRevisar(S), [S.tareas, S.proyectos]);
+  const nC = todas.filter(x => x.cerrar).length;
+  const [ver, setVer] = useState(nC ? 'cerrar' : 'todas'); const [tipo, setTipo] = useState(''); const [q, setQ] = useState(''); const [sel, setSel] = useState(() => new Set());
+  const ql = q.trim().toLowerCase();
+  const lista = todas.filter(x => (ver === 'todas' || x.cerrar) && (!tipo || x.tipo === tipo) && (!ql || `${x.pieza} ${x.origen} ${x.padre}`.toLowerCase().includes(ql)));
+  const eleg = lista.filter(x => sel.has(x.id)), todasSel = lista.length > 0 && eleg.length === lista.length;
+  const tipos = [...new Set(todas.map(x => x.tipo))];
+  const tog = id => setSel(a => { const b = new Set(a); if (b.has(id)) b.delete(id); else b.add(id); return b; });
+  const togTodas = () => setSel(a => { const b = new Set(a); if (todasSel) lista.forEach(x => b.delete(x.id)); else lista.forEach(x => b.add(x.id)); return b; });
+  const cerrar = () => { const ids = eleg.map(x => x.id), sinHacer = eleg.filter(x => !(x.llev > 0)).length;
+    ui.confirmar({ titulo: `¿Cerrar ${ids.length} ${ids.length === 1 ? 'tarea' : 'tareas'}?`, si: 'Sí, cerrar',
+      texto: `Pasan a finalizadas, sin día puntual, con las horas que ya llevaban.${sinHacer ? ` ${sinHacer === 1 ? 'Una nunca se hizo (sin horas)' : sinHacer + ' nunca se hicieron (sin horas)'}: ${sinHacer === 1 ? 'no se costea' : 'no se costean'} ni ${sinHacer === 1 ? 'entra' : 'entran'} a los promedios.` : ''} Podés deshacerlo con ↶.`,
+      onSi: () => { let n = 0; up(s => { const r = E.cerrarAbiertas(s, ids); n = r.n; return r.n ? r.S : s; }); setSel(new Set()); ui.toast(`${n} ${n === 1 ? 'tarea cerrada' : 'tareas cerradas'}. Podés deshacerlo arriba.`); } }); };
+  const borrar = () => { const ids = eleg.filter(x => !x.nHijos).map(x => x.id), salt = eleg.length - ids.length; if (!ids.length) { ui.toast('Las elegidas tienen piezas hijas: abrilas y borralas desde su editor'); return; }
+    ui.confirmar({ titulo: `¿Borrar ${ids.length} ${ids.length === 1 ? 'tarea' : 'tareas'}?`, si: 'Sí, borrar', peligro: true,
+      texto: `Se borran del sistema, con sus horas y su historial.${salt ? ` ${salt} con piezas hijas ${salt === 1 ? 'no se borra' : 'no se borran'}.` : ''} Si ya se fabricaron, mejor cerrarlas. Podés deshacerlo con ↶.`,
+      onSi: () => { up(s => E.borrarAbiertas(s, ids)); setSel(new Set()); ui.toast(`${ids.length} ${ids.length === 1 ? 'tarea borrada' : 'tareas borradas'}. Podés deshacerlo arriba.`); } }); };
+  return createPortal(<Modal title="Tareas por revisar" wide onClose={onClose} foot={<><span className="mut">{eleg.length ? `${eleg.length} ${eleg.length === 1 ? 'elegida' : 'elegidas'}` : 'Tildá las que quieras cerrar o borrar'}</span><span className="sp" />
+    <button className="btn danger" disabled={!eleg.length} onClick={borrar}>Borrar las elegidas</button><button className="btn pri-b" disabled={!eleg.length} onClick={cerrar}>Cerrar las elegidas</button></>}>
+    <p className="mut">Piezas que siguen abiertas, con el proyecto, caso, taller u OV/OC al que pertenecen. Solo mira: no cambia nada hasta que cerrés o borrés las que tildes.</p>
+    <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+      <div className="seg"><button className={ver === 'cerrar' ? 'on' : ''} onClick={() => setVer('cerrar')}>Deberían estar cerradas ({nC})</button><button className={ver === 'todas' ? 'on' : ''} onClick={() => setVer('todas')}>Todas las abiertas ({todas.length})</button></div>
+      <select value={tipo} onChange={e => setTipo(e.target.value)} aria-label="Tipo"><option value="">Todos los tipos</option>{tipos.map(t => <option key={t} value={t}>{t}</option>)}</select>
+      <input type="search" placeholder="Buscar pieza, proyecto u OV/OC…" value={q} onChange={e => setQ(e.target.value)} style={{ minWidth: 200 }} /></div>
+    {!lista.length ? <p className="mut" style={{ marginTop: 12 }}>{ver === 'cerrar' ? 'No hay tareas abiertas que deban estar cerradas con estos filtros.' : 'No hay tareas abiertas con estos filtros.'}</p> :
+      <div className="scroll" style={{ marginTop: 10 }}><table className="tt"><thead><tr><th><input type="checkbox" className="selc" aria-label="Elegir todas las de la lista" checked={todasSel} onChange={togTodas} /></th><th>De dónde</th><th>Pieza</th><th>Estado</th><th>Planificada</th><th>Motivo</th><th /></tr></thead>
+        <tbody>{lista.map(x => <tr key={x.id}>
+          <td><input type="checkbox" className="selc" aria-label="Elegir" checked={sel.has(x.id)} onChange={() => tog(x.id)} /></td>
+          <td style={{ whiteSpace: 'normal', minWidth: 130 }}><b>{x.origen}</b><small className="mut" style={{ display: 'block' }}>{x.tipo}</small></td>
+          <td style={{ whiteSpace: 'normal', minWidth: 130 }}><b>{x.pieza}</b>{x.padre && <small className="mut" style={{ display: 'block' }}>en {x.padre}</small>}</td>
+          <td style={{ whiteSpace: 'normal' }}>{estTxt(x.estado)}<small className="mut" style={{ display: 'block' }}>{x.ops.length ? x.ops.map(o => opName(S, o)).join(', ') : 'sin operario'}</small></td>
+          <td style={{ whiteSpace: 'normal' }}>{x.inicio ? fDT(x.inicio) : <span className="mut">sin fecha</span>}<small className="mut" style={{ display: 'block' }}>creada {x.creada ? x.creada.slice(0, 10).split('-').reverse().join('/') : '—'}</small></td>
+          <td style={{ whiteSpace: 'normal', minWidth: 150 }}>{x.motivos.length ? x.motivos.map((m, i) => <span key={i} className={'tag ' + (m.c ? 'bad' : '')} style={{ marginRight: 4, display: 'inline-block', marginBottom: 2 }}>{m.t}</span>) : <span className="mut">—</span>}</td>
+          <td><button className="btn sm" title="Abrir la pieza para revisarla" onClick={() => ui.modal({ k: 'task', id: x.id })}>✎</button></td></tr>)}</tbody></table></div>}
   </Modal>, document.body);
 }
 function FechaFinDlg({ ids, sin, onClose }) {
@@ -814,7 +856,7 @@ function Alertas({ tipo, days, ops, wk, cerrar }) {
           <button className="btn sm" onClick={() => ui.modal({ k: 'op', id: x.o.id })}>Operario</button></>, 'bad'); }) : <p className="mut">No hay celdas sobrecargadas esta semana.</p>;
   } else if (tipo === 'empujes') {
     tit = 'Empujes sin OK';
-    const l = S.tareas.filter(t => t.empuje);
+    const l = S.tareas.filter(t => t.empuje && !E.deTerminado(S, t));
     const ok = id => up(s => ({ ...s, tareas: s.tareas.map(t => (!id || t.id === id) && t.empuje ? { ...t, empuje: null } : t) }));
     const rev = id => up(s => ({ ...s, tareas: s.tareas.map(t => (!id || t.id === id) && t.empuje ? { ...t, inicio: t.empuje, empuje: null } : t) }));
     cont = l.length ? <>{l.length > 1 && <div className="row al-top"><button className="btn sm pri-b" onClick={() => ok()}>Dar OK a todas</button><button className="btn sm" onClick={() => rev()}>Volver todas atrás</button></div>}
@@ -833,13 +875,13 @@ function Alertas({ tipo, days, ops, wk, cerrar }) {
           <button className="btn sm" title="Pone en prioridad alta todas sus tareas" onClick={() => up(s => ({ ...s, tareas: s.tareas.map(t => ids.includes(t.id) && t.prioridad !== 'alta' ? { ...t, prioridad: 'alta' } : t) }))}>Prioridad alta</button></>, 'bad'); }) : <p className="mut">No hay entregas en riesgo.</p>;
   } else if (tipo === 'atraso') {
     tit = 'Tareas atrasadas';
-    const l = S.tareas.filter(t => t.ops.length && t.inicio && t.estado !== 'terminada' && !V.D[t.id].parent && ((t.estado === 'en proceso' && V.D[t.id].sigueProc && !E.corriendo(t)) || (E.esPend(t) && t.inicio < now))).sort((a, b) => a.inicio < b.inicio ? -1 : 1);
+    const l = S.tareas.filter(t => t.ops.length && t.inicio && t.estado !== 'terminada' && !E.deTerminado(S, t) && !V.D[t.id].parent && ((t.estado === 'en proceso' && V.D[t.id].sigueProc && !E.corriendo(t)) || (E.esPend(t) && t.inicio < now))).sort((a, b) => a.inicio < b.inicio ? -1 : 1);
     cont = l.length ? <><div className="row al-top"><button className="btn sm pri-b" onClick={() => { let n = 0; up(s => { const r = E.reprogramar(s); n = r.n; return r.n ? r.S : s; }); ui.toast(n ? `${n} ${n === 1 ? 'tarea reprogramada' : 'tareas reprogramadas'} desde ahora` : 'Nada para reprogramar'); }}>Reprogramar todas desde ahora</button></div>
       {l.slice(0, 60).map(t => fila(t.id, <><button className="al-t" onClick={() => abrir(t.id)}><Chip t={t} small /> <b>{etiqueta(V, t)}</b></button><span className="mut">{E.esPend(t) ? `debía empezar ${fDT(t.inicio)}` : `debía terminar ${fDT(V.D[t.id].fin)} · ${Math.round(V.D[t.id].avance)}%`} · {t.ops.map(o => opName(S, o)).join(', ')}</span></>,
         <><button className="btn sm" onClick={() => ui.modal({ k: 'op', id: t.ops[0] })}>Operario</button><button className="btn sm" onClick={() => abrir(t.id)}>Editar</button></>, 'warn'))}{l.length > 60 && <p className="mut">y {l.length - 60} más.</p>}</> : <p className="mut">No hay tareas atrasadas.</p>;
   } else if (tipo === 'frenadas') {
     tit = 'Tareas frenadas';
-    const l = S.tareas.filter(t => E.estaFrenada(t) && !V.D[t.id].parent).sort((a, b) => (a.frenada.desde || '') < (b.frenada.desde || '') ? -1 : 1);
+    const l = S.tareas.filter(t => E.estaFrenada(t) && !E.deTerminado(S, t) && !V.D[t.id].parent).sort((a, b) => (a.frenada.desde || '') < (b.frenada.desde || '') ? -1 : 1);
     cont = l.length ? l.map(t => fila(t.id, <><button className="al-t" onClick={() => abrir(t.id)}><Chip t={t} small /> <b>{etiqueta(V, t)}</b></button>
       <span className="mut">⏸ {txtFreno(t)} · faltan {fHM(t.hh)} · {t.ops.map(o => opName(S, o)).join(', ') || 'sin operario'}{t.inicio ? ` · programada ${fDT(t.inicio)}` : ''}</span>{t.frenada.nota && <span className="fren-nota">{t.frenada.nota}</span>}</>,
       <><button className="btn sm pri-b" onClick={() => ui.modal({ k: 'retomar', id: t.id })}>Retomar</button><button className="btn sm" onClick={() => abrir(t.id)}>Editar</button></>, 'warn')) : <p className="mut">No hay tareas frenadas.</p>;
@@ -896,7 +938,7 @@ function Resumen() {
   const wk = {};
   ops.forEach(o => { let c = 0, l = 0; days.forEach(d => { const cn = E.capN(S, o.id, d), ce = E.extraDe(S, o.id, d); const ln = (V.load[`${o.id}|${d}|normal`] || {}).h || 0, le = (V.load[`${o.id}|${d}|extra`] || {}).h || 0; c += cn + ce; l += ln + le; if (semOf(ln, cn) === 'r') rojas++; if (semOf(le, ce) === 'r') rojas++; }); wk[o.id] = { c, l }; capSem += c; loadSem += l; });
   const rs = riesgos(S, V); const [al, setAl] = useState(null); const nowR = E.nowDT();
-  const atr = S.tareas.filter(t => t.ops.length && t.inicio && t.estado !== 'terminada' && !V.D[t.id].parent && ((t.estado === 'en proceso' && V.D[t.id].sigueProc && !E.corriendo(t)) || (E.esPend(t) && t.inicio < nowR))).length;
+  const atr = S.tareas.filter(t => t.ops.length && t.inicio && t.estado !== 'terminada' && !E.deTerminado(S, t) && !V.D[t.id].parent && ((t.estado === 'en proceso' && V.D[t.id].sigueProc && !E.corriendo(t)) || (E.esPend(t) && t.inicio < nowR))).length;
   const chips = (op, d, turno) => ((V.load[`${op}|${d}|${turno}`] || {}).items || []).map(it => {
     const t = V.byId[it.id]; const c = E.chipOf(S, V, t);
     if (it.sigue) return <div key={it.id + 's'} className="cchip sig" style={{ '--c': c.color }} onClick={() => ui.modal({ k: 'task', id: t.id })} title={`Sigue en la extra lo del turno normal · ${c.txt} · ${etiqueta(V, t)}`}><b>{c.txt}</b><span>↪ {t.nombre}</span><i>{fN(it.h)} h</i></div>;
@@ -977,10 +1019,11 @@ function Resumen() {
       <div className="kpis">
         <Kpi l="Carga de la semana" v={capSem ? Math.round(loadSem / capSem * 100) + '%' : '—'} s={`${fN(loadSem)} de ${fN(capSem)} h`} onClick={() => setAl(al === 'carga' ? null : 'carga')} on={al === 'carga'} />
         <Kpi l="Celdas sobrecargadas" v={rojas} tone={rojas ? 'bad' : ''} onClick={() => setAl(al === 'rojas' ? null : 'rojas')} on={al === 'rojas'} />
-        <Kpi l="Empujes sin OK" v={S.tareas.filter(t => t.empuje).length} tone={S.tareas.some(t => t.empuje) ? 'warn' : ''} onClick={() => setAl(al === 'empujes' ? null : 'empujes')} on={al === 'empujes'} />
+        <Kpi l="Empujes sin OK" v={S.tareas.filter(t => t.empuje && !E.deTerminado(S, t)).length} tone={S.tareas.some(t => t.empuje && !E.deTerminado(S, t)) ? 'warn' : ''} onClick={() => setAl(al === 'empujes' ? null : 'empujes')} on={al === 'empujes'} />
         <Kpi l="Entregas en riesgo" v={rs.length} tone={rs.length ? 'bad' : ''} s={rs[0] ? `${rs[0].txt}: +${rs[0].dias} d` : ''} onClick={() => setAl(al === 'riesgo' ? null : 'riesgo')} on={al === 'riesgo'} />
-        {(() => { const fr = S.tareas.filter(t => E.estaFrenada(t) && !V.D[t.id].parent); return <Kpi l="Tareas frenadas" v={fr.length} tone={fr.length ? 'warn' : ''} s={fr.length ? `${fN(fr.reduce((a, t) => a + (Number(t.hh) || 0), 0))} HH paradas` : ''} onClick={() => setAl(al === 'frenadas' ? null : 'frenadas')} on={al === 'frenadas'} />; })()}
+        {(() => { const fr = S.tareas.filter(t => E.estaFrenada(t) && !E.deTerminado(S, t) && !V.D[t.id].parent); return <Kpi l="Tareas frenadas" v={fr.length} tone={fr.length ? 'warn' : ''} s={fr.length ? `${fN(fr.reduce((a, t) => a + (Number(t.hh) || 0), 0))} HH paradas` : ''} onClick={() => setAl(al === 'frenadas' ? null : 'frenadas')} on={al === 'frenadas'} />; })()}
         <Kpi l="Tareas atrasadas" v={atr} tone={atr ? 'warn' : ''} s={atr ? 'debían haber empezado o terminado' : ''} onClick={() => setAl(al === 'atraso' ? null : 'atraso')} on={al === 'atraso'} />
+        {(() => { const ab = E.abiertasRevisar(S, nowR), n = ab.filter(x => x.cerrar).length; return <Kpi l="Tareas por revisar" v={n} tone={n ? 'bad' : ''} s={n ? 'abiertas que deberían estar cerradas' : `${ab.length} abiertas, ninguna de más`} onClick={() => ui.modal({ k: 'abiertas' })} />; })()}
       </div>
       {al && <Alertas tipo={al} days={days} ops={ops} wk={wk} cerrar={() => setAl(null)} />}
       <LotesPlan />
@@ -4399,6 +4442,7 @@ export function App({ db, ses, S0 }) {
       {modal && modal.k === 'frenar' && <FrenarDlg id={modal.id} pausa={false} onClose={close} />}
       {modal && modal.k === 'tercerizar' && <TercerizarDlg id={modal.id} ids={modal.ids} onClose={close} />}
       {modal && modal.k === 'cierreLote' && <CierreLoteDlg ids={modal.ids} onClose={close} />}
+      {modal && modal.k === 'abiertas' && <AbiertasDlg onClose={close} />}
       {modal && modal.k === 'fechaFin' && <FechaFinDlg ids={modal.ids} sin={modal.sin} onClose={close} />}
       {modal && modal.k === 'retomar' && <RetomarDlg id={modal.id} onClose={close} />}
       {modal && modal.k === 'proceso' && <ProcesoDlg id={modal.id} onClose={close} />}
