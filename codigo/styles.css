@@ -853,6 +853,17 @@ select.ci.est.e-pendiente { background: transparent; }
 .ttiem tr.cot td { background: color-mix(in srgb, var(--warn) 6%, var(--panel)); }
 .tdes, .tfal { display: block; font-size: 12px; }
 .ficha { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin: 0 10px 8px; padding: 8px 12px; border: 1px dashed var(--line); border-radius: var(--r); font-size: 13px; }
+.tproc { margin: 0 10px 8px; padding: 8px 12px; border: 1px dashed var(--line); border-radius: var(--r); font-size: 13px; }
+.tproc .scroll { margin: 6px 0 0; box-shadow: none; } .tprt { width: 100%; table-layout: fixed; } .tprt th:nth-child(1) { width: 26%; } .tprt th:nth-child(2) { width: 32%; } .tprt th:nth-child(3) { width: 9%; } .tprt td { vertical-align: middle; overflow-wrap: anywhere; white-space: normal; }
+.tprt .tdesg-b { margin-left: 10px; font-size: 12px; } .tprt tr.desg > td { padding: 0; border: 0; white-space: normal; } .tprt tr.desg .desgbox { margin: 4px 0 8px 18px; }
+.tprr { width: 100%; table-layout: fixed; font-size: 12.5px; } .tprr th:nth-child(1) { width: 15%; } .tprr th:nth-child(3) { width: 9%; } .tprr th:nth-child(5) { width: 11%; } .tprr th:nth-child(6) { width: 16%; } .tprr td { white-space: normal; overflow-wrap: anywhere; } .tprr tr.fuera td { opacity: .5; }
+@media (max-width: 760px) { .tproc { margin: 0 6px 8px; padding: 8px; } .tprt th { font-size: 10px; letter-spacing: 0; padding: 6px 4px; } .tprt td { padding: 6px 4px; } .tprt th:nth-child(1) { width: 27%; } .tprt th:nth-child(2) { width: 34%; } .tprt th:nth-child(3) { width: 12%; } .tprt .tdesg-b { display: block; margin: 2px 0 0; } .tprt tr.desg .desgbox { margin-left: 0; }  .tprr, .tprr tbody { display: block; width: 100%; } .tprr thead { display: none; }
+  .tprr tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; padding: 8px 0; border-bottom: 1px dashed var(--line); } .tprr tr:last-child { border-bottom: 0; }
+  .tprr td { border: 0; padding: 0; width: auto !important; text-align: left; min-width: 0; }
+  .tprr td:nth-child(1) { order: 1; font-weight: 600; } .tprr td:nth-child(6) { order: 2; margin-left: auto; } .tprr td:nth-child(2) { order: 3; flex-basis: 100%; }
+  .tprr td:nth-child(3) { order: 4; } .tprr td:nth-child(3)::before { content: 'Cant. '; color: var(--mut); }
+  .tprr td:nth-child(4) { order: 5; } .tprr td:nth-child(5) { order: 6; } .tprr td:nth-child(5)::after { content: ' HH'; color: var(--mut); }
+}
 .ficha label { display: flex; align-items: center; gap: 6px; } .ficha .ci.num { width: 84px; } .ficha select.ci { min-width: 170px; }
 #ti-ord { max-width: 230px; }
 .fhbar { gap: 10px 16px; flex-wrap: wrap; margin: 8px 0; } .tfh tr.fh-no td { opacity: .5; } .tfh td:nth-child(2) { white-space: normal; min-width: 260px; }

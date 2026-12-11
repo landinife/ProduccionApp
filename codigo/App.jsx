@@ -3817,6 +3817,29 @@ function FichaDlg({ k, nombre, onClose }) {
 }
 
 /* ================= TIEMPOS ================= */
+// Desglose por proceso de una pieza (11/12): cada proceso (Torno, Centro de Mecanizado…) con su tiempo promedio por unidad.
+// El promedio se abre y muestra cada vez que se hizo, por fecha. Las horas salen de las partes de cada fabricación (E.procesosGrupo).
+function ProcesosTiempo({ g, origen }) {
+  const { S } = useApp(); const [ab, setAb] = useState([]);
+  const P = useMemo(() => E.procesosGrupo(S, g), [S.tareas, S.historico, S.operaciones, S.tarifas, g]);
+  if (!P.length || !g.n) return null;
+  const pu = h => h < 1 ? `${fN(h * 60)} min` : fHM(h);   // por unidad: en minutos si es menos de una hora
+  const tog = k => setAb(a => a.includes(k) ? a.filter(x => x !== k) : [...a, k]);
+  return <div className="tproc"><b>Tiempo por proceso</b> <small className="mut">· promedio por unidad de cada proceso; abrí ▸ para ver cada vez que se hizo</small>
+    <div className="scroll"><table className="tt tprt"><thead><tr><th>Proceso</th><th>Promedio / unidad</th><th className="num">Veces</th><th>Operarios</th></tr></thead>
+      <tbody>{P.map(x => { const on = ab.includes(x.k), multi = x.regs.length > 1;
+        return <React.Fragment key={x.k}><tr>
+          <td><b>{x.nombre}</b></td>
+          <td>{x.prom != null ? <b>{pu(x.prom)}</b> : <span className="mut">sin promedio</span>}{multi ? <button type="button" className="lnk sm tdesg-b" aria-expanded={on} aria-label={`Ver los ${x.regs.length} registros de ${x.nombre}`} onClick={() => tog(x.k)}>{on ? '▾' : '▸'} {x.regs.length} registros</button> : <small className="mut"> · {x.regs[0].fecha ? fFecha(x.regs[0].fecha) : 'sin fecha'}</small>}</td>
+          <td className="num">{x.n}</td>
+          <td>{x.ops.length ? x.ops.map(o => opName(S, o)).join(', ') : x.regs[0].r.opsTxt ? x.regs[0].r.opsTxt : <span className="mut">—</span>}</td></tr>
+          {multi && on && <tr className="desg"><td colSpan={4}><div className="desgbox"><table className="tt tprr"><thead><tr><th>Fecha</th><th>Origen</th><th className="num">Cant.</th><th>Operarios</th><th className="num">HH</th><th className="num">Por unidad</th></tr></thead>
+            <tbody>{x.regs.map(y => <tr key={y.id} className={y.cuenta ? '' : 'fuera'}>
+              <td>{y.r.sinF ? <span className="tag">sin fecha</span> : fFecha(y.fecha)}</td><td>{origen(y.r)}</td><td className="num">{fN(y.cant)}</td>
+              <td>{y.ops.length ? y.ops.map(o => opName(S, o)).join(', ') : y.r.opsTxt ? y.r.opsTxt : <span className="mut">—</span>}</td>
+              <td className="num">{fH2(y.hh)}</td><td className="num"><b>{pu(y.hu)}</b>{!y.cuenta && <small className="mut"> · no cuenta</small>}</td></tr>)}</tbody></table></div></td></tr>}
+        </React.Fragment>; })}</tbody></table></div></div>;
+}
 // Historial de tiempos y costos por pieza: el padre es el código (con el promedio por unidad para planificar),
 // los hijos son cada vez que se fabricó. Las cotizaciones manuales se ven junto a su pieza pero no entran en el promedio.
 function Tiempos() {
@@ -3901,6 +3924,7 @@ function Tiempos() {
                   {m && pu > 0 ? <span className="mut">Material por unidad: <b>{fPlata(pu * (Number(m.precio) || 0))}</b> <span className="tag">precio genérico</span> ({fN(pu)} kg × {fPlata(m.precio)}/kg · al {fFecha(m.fecha)})</span> : <span className="mut">{fi.noMat ? 'No consume material de stock: sin costo de material.' : ms ? 'Mientras el ítem no tenga precio en StockApp, se usa el material genérico × peso.' : 'Elegí el ítem de StockApp en la ficha para tomar su precio.'}</span>}</>; })()}
               <FichaStockLinea k={g.k} nombre={g.nombre} />
             </div>}
+            {on && <ProcesosTiempo g={g} origen={origen} />}
             {on && <div className="scroll"><table className="tt ttiem"><thead><tr><th>Fecha</th><th>Origen</th><th className="num">Cant.</th><th>Operarios</th><th className="num">HH</th><th className="num">Por unidad</th><th>Material</th><th className="num">Peso total kg</th><th className="num">Costo total</th><th className="num">Costo unit.</th><th></th></tr></thead>
               <tbody>{g.regs.map(r => { const c = E.costo(S, r, STK), d = !r.cot && r.plan > 0 ? (r.hh - r.plan) / r.plan * 100 : null, abre = !dcer.includes(r.id);
                 return <React.Fragment key={(r.cot ? 'q' : 't') + r.id}><tr className={(r.fuera ? 'fuera ' : '') + (r.cot ? 'cot' : '')}>

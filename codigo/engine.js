@@ -1086,6 +1086,11 @@ export function historial(S, nombre) {
 // Cada vez que se fabricó una pieza: tareas finalizadas con horas reales. Si la tarea se partió en partes, cuenta la pieza entera (suma de las partes).
 // 03/12: pieza finalizada "sin fecha" sin HH reales (por ejemplo corte láser, que siempre se estima): se costea con sus horas-hombre planificadas como estimación
 const hhEst = t => !!t && t.sinFecha && t.estado === 'terminada' && !t.tercerizada && !t.sinHacer && !(Number(t.hhReal) > 0) && Number(t.hh) > 0;   // sinHacer (11/12): cerrada desde "Tareas por revisar" sin haberse fabricado: no se costea
+// Horas reales por proceso de una pieza hecha en partes (11/12): las partes de la misma operación se suman (por ejemplo las que salen de una pausa); el corte va aparte.
+const procsPartes = ps => { const g = [];
+  ps.forEach(p => { const h = Number(p.hhReal) || 0; if (!(h > 0)) return; const k = p.corte ? 'corte' : 'op:' + (p.operacionId || ''); let x = g.find(y => y.k === k); if (!x) { x = { k, hh: 0, ops: [] }; g.push(x); }
+    x.hh += h; (p.ops || []).forEach(o => { if (!x.ops.includes(o)) x.ops.push(o); }); });
+  g.forEach(x => { x.hh = r2(x.hh); }); return g; };
 const _fab = new WeakMap();
 export function fabricaciones(S) {
   let c0 = _fab.get(S.tareas); if (c0 && c0.h === S.historico) return c0.l;
@@ -1110,7 +1115,7 @@ export function fabricaciones(S) {
       const hh = ps.reduce((a, x) => a + (Number(x.hhReal) || 0), 0); if (!(hh > 0)) return;
       const fin = ps.map(x => x.finReal || x.inicio || '').sort().pop();
       const hc = ps.filter(x => x.corte).reduce((a, x) => a + (Number(x.hhReal) || 0), 0);   // de esas horas, las del corte de material (24/11)
-      const rP = { ...regFab(t, hh, fin, [...new Set(ps.flatMap(x => x.ops || []))]), ...(hc > 0 ? { hc } : {}) };
+      const rP = { ...regFab(t, hh, fin, [...new Set(ps.flatMap(x => x.ops || []))]), ...(hc > 0 ? { hc } : {}), procs: procsPartes(ps) };   // 11/12: horas reales por proceso (Torno, Centro…)
       if (ensP) { const out = []; desglose(t, 1, out); rP.ens = true; rP.desg = out; }   // el costo suma el de todas sus hijas
       c.push(rP);
       return;
@@ -1119,14 +1124,15 @@ export function fabricaciones(S) {
     const ens = !!t.parentId && !t.agrupa && !t.partes && (hijos[t.id] || []).some(x => !x.parte);
     const stk = !!t.stock && !t.parentId;   // pieza de stock (26/11): costea sus horas manuales, sin horas reales ni fecha puntual, y no entra al promedio de Tiempos
     if (t.estado !== 'terminada' || t.tercerizada || !(Number(t.hhReal) > 0 || (stk && Number(t.hhExtra) > 0) || hhEst(t)) || (hijos[t.id] && !ens)) return;   // las tercerizadas no se fabricaron en planta: no entran al promedio ni al costo
-    const r = regFab(t, Number(t.hhReal) || (hhEst(t) ? Number(t.hh) : 0), t.finReal || t.inicio || t.creada, t.ops || []); if (stk) r.stock = true; if (t.sinFecha && !stk) r.sinF = true; if (hhEst(t)) r.est = true;   // 03/12: finalizada sin fecha (horas estimadas, ej. corte láser): se ve y se costea, pero no entra a ningún promedio
+    const r = regFab(t, Number(t.hhReal) || (hhEst(t) ? Number(t.hh) : 0), t.finReal || t.inicio || t.creada, t.ops || []); if (stk) r.stock = true; if (t.sinFecha && !stk) r.sinF = true; if (hhEst(t)) r.est = true; if (r.hh > 0) r.procs = [{ k: 'op:' + (t.operacionId || ''), hh: r.hh, ops: t.ops || [] }];   // 03/12: finalizada sin fecha (horas estimadas, ej. corte láser): se ve y se costea, pero no entra a ningún promedio
     if (ens) { const out = []; desglose(t, 1, out); r.ens = true; r.desg = out; }
     c.push(r);
   });
   // historial importado de la planilla de tiempos: cuenta en el promedio igual que una tarea finalizada
   (S.historico || []).forEach(h => { const hh = Number(h.hh) || 0; if (!(hh > 0)) return; const cant = Math.max(1, Number(h.cant) || 1);
     c.push({ id: h.id, k: claveCod(h.nombre), nombre: h.nombre, tipo: 'hist', hist: true, fila: h.fila, operacionId: h.operacionId || '', cant, hh, hu: hh / cant, plan: 0, fecha: h.fecha || '',
-      ops: [], opsTxt: h.opsTxt || '', material: h.material || '', peso: h.peso, hhCat: h.hhCat || null, det: h.det || '', obs: h.obs || '', fuera: !!h.tiempoFuera }); });
+      ops: [], opsTxt: h.opsTxt || '', material: h.material || '', peso: h.peso, hhCat: h.hhCat || null, det: h.det || '', obs: h.obs || '', fuera: !!h.tiempoFuera,
+      procs: h.hhCat && Object.keys(h.hhCat).length ? Object.entries(h.hhCat).filter(([, v]) => Number(v) > 0).map(([id, v]) => ({ k: 'cat:' + id, hh: Number(v), ops: [] })) : [{ k: 'op:' + (h.operacionId || ''), hh, ops: [] }] }); });
   _fab.set(S.tareas, { h: S.historico, l: c }); return c;
 }
 // Piezas finalizadas que NO entran a Tiempos y Costos, con el motivo (03/12): sirve para entender por qué una pieza no aparece.
@@ -1428,6 +1434,19 @@ export function tiempos(S) {
     if (porUnion(fm) && !(unionesDe(S, x.k) > 0)) x.sinUn = fm;   // familia por unión sin las uniones de esta pieza cargadas
     return x;
   }).sort((a, b) => (a.num == null) - (b.num == null) || (a.num || 0) - (b.num || 0) || a.k.localeCompare(b.k));
+}
+// Desglose por proceso de una pieza de Tiempos y Costos (11/12): una fila por proceso con el tiempo promedio por unidad y, adentro, cada vez que se hizo (por fecha).
+// El promedio usa las mismas fabricaciones que el promedio de la pieza (sin las descartadas, de stock ni "sin fecha"); las demás se listan marcadas "no cuenta".
+export function procesosGrupo(S, g) {
+  const nom = k => k === 'corte' ? 'Corte' : k.startsWith('cat:') ? ((tarifaDe(S, k.slice(4)) || {}).nombre || 'Sin tarifa') + ' (planilla)' : ((S.operaciones || []).find(o => o.id === k.slice(3)) || {}).nombre || 'Sin operación';
+  const P = new Map();
+  [...g.regs].filter(r => !r.cot && r.procs && r.procs.length).reverse().forEach(r => {   // del más viejo al más nuevo: el orden de los procesos es el de aparición (tornería, fresado…)
+    const cuenta = !r.fuera && !r.stock && !r.sinF;
+    r.procs.forEach(p => { let x = P.get(p.k); if (!x) { x = { k: p.k, nombre: nom(p.k), regs: [] }; P.set(p.k, x); }
+      x.regs.push({ r, id: r.id, fecha: r.fecha || '', cant: r.cant, hh: p.hh, hu: p.hh / Math.max(1, Number(r.cant) || 1), ops: p.ops || [], cuenta }); }); });
+  return [...P.values()].map(x => { const c = x.regs.filter(y => y.cuenta);
+    x.regs.sort((a, b) => b.fecha.localeCompare(a.fecha));
+    return { ...x, n: c.length, prom: c.length ? c.reduce((a, y) => a + y.hu, 0) / c.length : null, ops: [...new Set(c.flatMap(y => y.ops))] }; });
 }
 // completa operación (por código o historial) y, si se pide, las horas según lo que llevó antes
 export function autoCompletar(S, t, conHoras) {

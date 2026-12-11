@@ -31,6 +31,19 @@ const revisar = S => {
       { ...E.blankTask('proy', 'p9'), id: 'demo-suelta1', nombre: 'Pieza de un proyecto borrado (ejemplo)', ops: ['o1'], inicio: E.nowDT().slice(0, 11) + '09:00', hh: 4 },
       { ...E.blankTask('proy', 'p1'), id: 'demo-suelta2', parentId: 'ya-no-existe', nombre: 'Pieza sin su padre (ejemplo)', hh: 2 }] };
 };
+// Vista previa de "Tiempo por proceso" (11/12): una pieza hecha dos veces con Torneado + Fresado (partes terminadas) y una vez cargada del historial por categoría de tarifa
+const DESG = 'TPFR-200-110-020-0500 Eje demo desglose';
+const conDesglose = S => {
+  if (S.tareas.some(t => t.id === 'dg-a') || !S.operaciones.some(o => o.id === 'k3')) return S;
+  const par = (id, padre, nombre, op, ops, hhReal, ini, fin, cantFab) => ({ ...E.blankTask('rep'), id, parentId: padre, nombre, parte: true, proceso: true, operacionId: op, ops, hh: hhReal, hhReal, estado: 'terminada', avance: 100, inicio: ini, finReal: fin, cantFab, crono: { acum: hhReal, desde: null } });
+  const pieza = (id, orden, cliente, cant, ini, fin, t1, t2, t3) => [
+    { ...E.blankTask('rep'), id, orden, cliente, nombre: DESG, cant, restan: 0, partes: true, operacionId: 'k3', ops: ['o3'], hh: t1 + t2, estado: 'terminada', avance: 100, inicio: ini, finReal: fin },
+    par(id + '1', id, DESG + ' (parte 1)', 'k3', ['o3'], t1, ini, ini.slice(0, 10) + 'T16:00', cant),
+    par(id + '2', id, DESG + ' (Fresado)', 'k4', ['o9'], t2, ini, fin, cant),
+    ...(t3 ? [par(id + '3', id, DESG + ' (parte 2)', 'k3', ['o9'], t3, ini, fin, 0)] : [])];
+  return { ...S, tareas: [...S.tareas, ...pieza('dg-a', 'Ov 4663-1', 'Camelias', 25, '2026-12-02T07:00', '2026-12-09T15:30', 30, 10, 5.7), ...pieza('dg-b', 'Ov 4702-1', 'Cabaña Norte', 10, '2026-11-20T07:00', '2026-11-24T15:30', 9, 3.5, 0)],
+    historico: [...(S.historico || []), { id: 'dg-h', nombre: DESG, hh: 20, cant: 8, fecha: '2026-10-15', fila: 41, operacionId: 'k3', hhCat: { tf1: 20 }, opsTxt: 'Hugo' }] };
+};
 const conMaterial = S => {
   const fichas = { ...(S.fichas || {}) }; Object.entries(FICHAS).forEach(([k, f]) => { if (!fichas[k] || !fichas[k].stockId && !fichas[k].chapa) fichas[k] = { ...(fichas[k] || {}), ...f }; });
   const historico = [...(S.historico || [])], familias = [...(S.familias || [])];
@@ -40,7 +53,7 @@ const conMaterial = S => {
     fichas['TPFD-009-001-1502'] = { ...(fichas['TPFD-009-001-1502'] || {}), familia: 'famb', uniones: 6 };
     fichas['TPFD-009-001-1503'] = { ...(fichas['TPFD-009-001-1503'] || {}), familia: 'famb' }; }
   const fams = familias.map(f => f.id === 'famb' && f.base == null ? { ...f, base: 0.83, basePeso: 3 } : f);
-  return revisar({ ...S, fichas, historico, familias: fams, cfg: { ...S.cfg, corte: S.cfg.corte || { def: 3, rangos: [{ hasta: 50, mm: 3 }, { hasta: 200, mm: 5 }] } } });
+  return conDesglose(revisar({ ...S, fichas, historico, familias: fams, cfg: { ...S.cfg, corte: S.cfg.corte || { def: 3, rangos: [{ hasta: 50, mm: 3 }, { hasta: 200, mm: 5 }] } } }));
 };
 const db = { inicial: () => conMaterial(loadState()), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
 createRoot(document.getElementById('root')).render(<App db={db} />);
