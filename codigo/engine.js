@@ -1205,6 +1205,19 @@ export function fichaDe(S, k) {
   if (!r.material && b.material) r.material = b.material;
   return r;
 }
+// Marca de planificación del Gantt (11/12): una pieza está "planificada" cuando tiene horas planificadas (H), material (M: ítem, chapa o
+// "no consume"), familia de tiempo (F) y al menos un operario. Un ensamblaje o grupo se evalúa por sus piezas hoja que todavía no terminaron.
+// Devuelve null si no hay nada que marcar (finalizada, grupo vacío o ensamblaje con todo terminado).
+export function planifDe(S, V, t) {
+  const hojas = [], rec = x => { const ch = V.kids[x.id] || []; if (ch.length) ch.forEach(rec); else if (!x.agrupa && x.estado !== 'terminada') hojas.push(x); };
+  rec(t); if (!hojas.length) return null;
+  const ev = x => { const k = claveCod(x.nombre), f = fichaDe(S, k) || {};
+    return { h: Number(x.hh) > 0, m: !!(f.stockId || f.chapa || f.noMat), f: !!familiaDe(S, k), o: (x.ops || []).length > 0 }; };
+  const l = hojas.map(ev), todos = c => l.every(x => x[c]), ops = [];
+  hojas.forEach(x => (x.ops || []).forEach(id => { if (!ops.includes(id)) ops.push(id); }));
+  const r = { h: todos('h'), m: todos('m'), f: todos('f'), o: todos('o'), ops, n: hojas.length, nOk: l.filter(x => x.h && x.m && x.f && x.o).length };
+  r.ok = r.h && r.m && r.f && r.o; return r;
+}
 // Sugerir familia para una pieza sin familia: misma serie, proceso y material del código (TPFD-004-001-…) y descripción parecida, sin contar números ni medidas
 const descPalabras = n => new Set(String(n || '').replace(/^TPF[\w\-./]*\s*/i, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
   .split(/[^a-z0-9ø]+/).filter(w => w && !/\d/.test(w) && !['mm', 'x', 'de', 'del', 'para', 'la', 'el', 'los', 'las', 'con', 'y', 'en', 'a', 'o', 'ø'].includes(w)));

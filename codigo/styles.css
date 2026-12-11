@@ -1726,3 +1726,11 @@ button.pproc-at:hover, button.pproc-at[aria-pressed="true"] { background: color-
 .ayuda-b ul.ojo li { padding-left: 24px; position: relative; }
 .ayuda-b ul.ojo li::before { content: "⚠"; position: absolute; left: 0; color: var(--warn); }
 @media (max-width: 760px) { .ayuda-btn { width: 34px; height: 34px; } }
+/* Marca de planificación en el Gantt (11/12): H horas, M material, F familia + iniciales del operario (en blanco si no hay) */
+.g-pl { flex: none; display: inline-flex; align-items: center; gap: 2px; width: 96px; font-weight: 500; }
+.g-pl b { display: inline-block; width: 15px; text-align: center; font-size: 11px; line-height: 16px; border-radius: 3px; }
+.g-pl b.s { background: color-mix(in srgb, var(--ok) 20%, transparent); color: var(--ok); }
+.g-pl b.n { background: color-mix(in srgb, var(--mut) 14%, transparent); color: var(--mut); text-decoration: line-through; }
+.g-pl em { font-style: normal; font-size: 11px; margin-left: 3px; white-space: nowrap; overflow: hidden; text-overflow: clip; max-width: 44px; }
+.g-pl em.s { color: var(--ok); } .g-pl em.n { color: var(--mut); }
+@media (max-width: 760px) { .gantt .g-pl { display: none; } }
