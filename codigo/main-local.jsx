@@ -53,8 +53,18 @@ const conMaterial = S => {
     fichas['TPFD-009-001-1501'] = { ...(fichas['TPFD-009-001-1501'] || {}), familia: 'famb', uniones: 4 };
     fichas['TPFD-009-001-1502'] = { ...(fichas['TPFD-009-001-1502'] || {}), familia: 'famb', uniones: 6 };
     fichas['TPFD-009-001-1503'] = { ...(fichas['TPFD-009-001-1503'] || {}), familia: 'famb' }; }
-  const fams = familias.map(f => f.id === 'famb' && f.base == null ? { ...f, base: 0.83, basePeso: 3 } : f);
-  return conDesglose(revisar({ ...S, fichas, historico, familias: fams, cfg: { ...S.cfg, corte: S.cfg.corte || { def: 3, rangos: [{ hasta: 50, mm: 3 }, { hasta: 200, mm: 5 }] } } }));
+  // 11/12: familia por unión "Patas" y 4 piezas pendientes para probar "Editar en lote" con "Según la familia" (1803 sin uniones cargadas, 1804 sin familia)
+  let tareas = S.tareas, fams0 = familias;
+  if (!tareas.some(t => t.id === 'pt0')) {
+    fams0 = [...familias, { id: 'famp', nombre: 'Patas', tipo: 'union', base: 0.83, basePeso: 3 }];
+    fichas['TPFD-114-900-1801'] = { ...(fichas['TPFD-114-900-1801'] || {}), familia: 'famp', uniones: 2 };
+    fichas['TPFD-114-900-1802'] = { ...(fichas['TPFD-114-900-1802'] || {}), familia: 'famp', uniones: 3 };
+    fichas['TPFD-114-900-1803'] = { ...(fichas['TPFD-114-900-1803'] || {}), familia: 'famp' };
+    const pt = (id, par, nom, cant) => ({ ...E.blankTask('proy'), id, proyId: 'p1', parentId: par, nombre: nom, cant, estado: 'pendiente', hh: 0, operacionId: 'k5', ops: [], creada: '2026-12-11' });
+    tareas = [...tareas, pt('pt0', null, 'ESC-600 Patas soldadas (ejemplo)', 1), pt('pt1', 'pt0', 'TPFD-114-900-1801 Pata chica', 4), pt('pt2', 'pt0', 'TPFD-114-900-1802 Pata mediana', 2), pt('pt3', 'pt0', 'TPFD-114-900-1803 Pata grande', 2), pt('pt4', 'pt0', 'TPFD-114-900-1804 Pata especial', 1)];
+  }
+  const fams = fams0.map(f => f.id === 'famb' && f.base == null ? { ...f, base: 0.83, basePeso: 3 } : f);
+  return conDesglose(revisar({ ...S, tareas, fichas, historico, familias: fams, cfg: { ...S.cfg, corte: S.cfg.corte || { def: 3, rangos: [{ hasta: 50, mm: 3 }, { hasta: 200, mm: 5 }] } } }));
 };
 const db = { inicial: () => conMaterial(loadState()), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
 createRoot(document.getElementById('root')).render(<App db={db} />);
