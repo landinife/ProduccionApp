@@ -102,16 +102,163 @@ function enterGuarda(e) {
   const b = f.querySelector('button[data-enter]:not(:disabled)') || [...f.querySelectorAll('button.pri-b:not(:disabled), button.terc-b:not(:disabled), button.warn-b:not(:disabled)')].pop();
   if (!b) return; e.preventDefault(); e.stopPropagation(); if (el.blur) el.blur(); setTimeout(() => b.click(), 0);   // blur primero: los campos que guardan al salir llegan a guardar
 }
-function Modal({ title, onClose, children, wide, full, foot, arriba, footCls }) {
+function Modal({ title, onClose, children, wide, full, foot, arriba, footCls, ayuda, sinAyuda }) {
   // arriba: ventana que se abre encima de otra (por ejemplo la ficha sobre el editor); Esc cierra solo esta
-  useEffect(() => { const k = e => { if (e.key === 'Escape') { if (arriba) e.stopImmediatePropagation(); onClose(); } }; window.addEventListener('keydown', k, !!arriba); return () => window.removeEventListener('keydown', k, !!arriba); }, [onClose]);
-  return <div className={'ovl' + (arriba ? ' ovl-arriba' : '')} onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+  useEffect(() => { const k = e => { if (e.key === 'Escape') { if (!sinAyuda && AYUDA_ABIERTAS.n > 0) return; if (arriba) e.stopImmediatePropagation(); onClose(); } }; window.addEventListener('keydown', k, !!arriba); return () => window.removeEventListener('keydown', k, !!arriba); }, [onClose]);
+  const ay = sinAyuda || ayuda === false ? null : ayudaDe(title);   // botón "?" (ver AYUDA)
+  return <div className={'ovl' + (arriba ? ' ovl-arriba' : '') + (sinAyuda ? ' ovl-ayuda' : '')} onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
     <div className={'modal' + (wide ? ' wide' : '') + (full ? ' full' : '')} role="dialog" aria-label={title} onKeyDown={enterGuarda}>
-      <header><h2>{title}</h2><button className="btn ghost" onClick={onClose} aria-label="Cerrar">Cerrar</button></header>
+      <header><h2>{title}</h2><span className="hd-b">{ay && <AyudaBtn a={ay} titulo={title} />}<button className="btn ghost" onClick={onClose} aria-label="Cerrar">Cerrar</button></span></header>
       <div className="modal-b">{children}</div>
       {foot && <footer className={footCls}>{foot}</footer>}
     </div>
   </div>;
+}
+/* ===== Ayuda "?" en cada ventana y sección de carga de datos (10/12) =====
+   Botón redondo "?" junto a "Cerrar" de cada ventana (Modal) y junto al título de cada sección de Configuración (PL.h).
+   Abre un instructivo con tres bloques: Para qué sirve, Cómo se carga y Ojo con. Cada entrada se busca por el comienzo del título (k).
+   Para sumar ayuda a una ventana nueva: agregar una entrada acá con el comienzo de su título; no hay que tocar la ventana.
+   Para apagarla en una ventana puntual: <Modal ayuda={false} ...>. */
+const AYUDA = [
+  { k: ['Tercerizar'], sirve: 'Marca una o varias piezas como tercerizadas: las hace un proveedor externo y no la planta.',
+    pasos: ['Escribí el proveedor (opcional).', 'Si sabés cuándo vuelve, elegí la fecha en «Vuelve el» (opcional).', 'Agregá una nota si hace falta (opcional).', 'Confirmá con el botón de abajo.'],
+    ojo: ['Para traerla de vuelta, abrí la pieza y tocá «↩ Volver a planta».'] },
+  { k: ['Cerrar en lote'], sirve: 'Finaliza juntas varias piezas iguales o de la misma familia y reparte entre ellas las horas reales del lote.',
+    pasos: ['Escribí las «Horas reales totales del lote». Si lo dejás vacío, cada pieza conserva lo que ya lleva.', 'Elegí «Repartir según»: estimación de la familia (por unión o por pieza), cantidad de unidades, horas planificadas o partes iguales.', 'Elegí cuándo se finalizaron: hoy (ahora), otra fecha o sin fecha puntual.', 'Revisá la tabla (HH plan, HH real hoy, HH real final) y confirmá.'],
+    ojo: ['La última pieza absorbe el redondeo para que la suma dé exacta.', 'Avisa si las piezas no son de la misma familia o si alguna quedó partida en pausa.', 'Todas las piezas llevan la misma fecha de fin.', 'Se deshace con ↶ (Deshacer).'] },
+  { k: ['¿Cuándo se finaliz'], sirve: 'Deja registrado el día y la hora reales en que terminó la pieza (se ve en la columna Fin).',
+    pasos: ['Elegí «Hoy (ahora)», «Otra fecha» (y cargá día y hora) o «Dejar sin fecha».', 'Confirmá.'],
+    ojo: ['Una pieza finalizada sin día puntual aparece en Tiempos y Costos con su costo, pero nunca entra a un promedio. Si querés que cuente, ponele la fecha después desde la columna Fin.'] },
+  { k: ['¿Meterla en medio?'], sirve: 'Aparece cuando asignás una tarea a un operario que ya tenía otra en curso ese día. Elegís si la nueva entra a una hora puntual o va al final del día.',
+    pasos: ['Escribí a qué hora empezó la tarea nueva (tiene que ser ahora o antes).', 'Tocá el botón para pausar la que estaba en curso y meter la nueva, o «Ponerla al final del día» para no tocar nada.'],
+    ojo: ['Lo hecho hasta esa hora queda registrado y lo que falta sigue detrás.', 'Si el operario figura ausente ese día, avisa que la tarea se correría.'] },
+  { k: ['Frenar ·', 'Pausar ·'], sirve: 'Detiene una pieza que está en proceso y deja registrado lo hecho hasta ese momento.',
+    pasos: ['Elegí el último día y hora trabajados («Hoy (ahora)» o una fecha anterior).', 'Si querés, cargá las unidades fabricadas en este tramo.', 'Elegí «¿Cómo sigue?»: sigue en la cola (pausa corta), frenada hasta una fecha o frenada sin fecha.', 'Anotá el motivo y las notas (opcional) y confirmá.'],
+    ojo: ['Lo hecho queda como una parte finalizada (parte 1, 2…) y se crea una parte nueva sin realizar.', '«Frenada sin fecha» no ocupa el calendario hasta que la retomes.'] },
+  { k: ['Retomar ·'], sirve: 'Vuelve a poner en marcha una pieza frenada o pausada.',
+    pasos: ['Elegí quiénes la retoman.', 'Si ya tienen otra en curso, decidí: que siga con esa (esta va a la cola) o pausar esa y arrancar esta ahora.', 'Elegí desde cuándo: ya retomó a esa hora, solo programarla (desde ahora), en el primer hueco libre o un día puntual.'],
+    ojo: ['Se puede retomar desde una hora anterior a la frenada actual.', '«Solo programarla» no cuenta horas trabajadas: la deja en la cola desde ahora.'] },
+  { k: ['⚙ Nuevo proceso'], sirve: 'Agrega a una pieza otro proceso (por ejemplo soldadura o corte) con su propio operario y su propio tiempo.',
+    pasos: ['Elegí el proceso.', 'Elegí el operario (opcional). Con «📅 Ver calendario» ves sus horas libres.', 'Marcá si está «Por hacer» o «Ya se hizo».', 'Confirmá con «⚙ Agregar proceso».'],
+    ojo: ['Si ningún operario tiene ese proceso cargado, la lista muestra a todos.'] },
+  { k: ['Editar tarea', 'Nueva pieza', 'Nuevo repuesto', 'Nueva tarea hija'], sirve: 'Es la ficha de una pieza o repuesto: acá se cargan sus datos y desde acá también se la puede frenar, retomar, tercerizar, duplicar o borrar.',
+    pasos: ['Completá el nombre (Pieza), la Cantidad y, en repuestos, cuántas Restan.', 'Si corresponde, cargá Cliente, Entrega comprometida y la fecha de carga de la orden.', 'Elegí la Prioridad (alta, media o baja), la Operación y el Turno.', 'Cargá las horas-hombre planificadas. Si la pieza ya se fabricó antes, el botón «Sugerir» propone el tiempo según el historial.', 'Tocá «Guardar».'],
+    ojo: ['«Es solo un grupo» es para pasos sin trabajo propio: suman lo que tienen adentro.', '«Fecha fijada a mano 📌»: la tarea no se corre cuando cambian las etapas anteriores.', 'Las horas adicionales cuentan solo para el costo.'] },
+  { k: ['Editar en lote'], sirve: 'Cambia de una sola vez varias piezas seleccionadas: estado, operación, prioridad, turno, horas, inicio y familia de tiempo.',
+    pasos: ['Tildá las piezas en la tabla y tocá «✎ Editar en lote».', 'En «Horas-hombre planificadas» elegí el modo: las mismas horas a cada pieza, horas por unidad (× cantidad de cada pieza) o total del lote (se reparte según la cantidad).', 'Elegí la «Familia de tiempo» si querés agruparlas (solo administradores).', 'Lo que dejás en «— no cambiar —» no se toca. La tabla muestra «antes → después».', 'Si cargás un inicio y hay 2 o más piezas, queda armado un lote que aparece en «Lotes planificados» en Producción.'],
+    ojo: ['Toma solo piezas con trabajo propio (no ensamblajes).', 'Desde acá también podés tocar «✔ Cerrar en lote…».'] },
+  { k: ['Faltan horas extra habilitadas'], sirve: 'Avisa que una tarea cae en horas extra de un día en que el operario no las tiene habilitadas.',
+    pasos: ['«Habilitar extras»: indicá las horas extra por día.', '«Pasar a turno normal»: la tarea vuelve al horario normal.', '«Dejar así»: no cambia nada.'], ojo: [] },
+  { k: ['Asignar a'], sirve: 'Elegís qué tarea hace un operario en un día y turno determinados.',
+    pasos: ['Buscá la pieza por nombre, OV/OC o proyecto.', 'Tocá la tarea: queda asignada a ese operario, ese día y ese turno.'],
+    ojo: ['Si la tarea ya tiene a otro operario, se suma (la hacen entre los dos).', 'Si el operario tiene tareas en el otro turno, arriba aparecen para seguirlas acá desde ese día.'] },
+  { k: ['Parte del día'], sirve: 'Muestra el parte del día de los operarios, listo para guardar o pegar en un mensaje.',
+    pasos: ['Revisá el parte.', 'Tocá «Copiar texto» para pegarlo donde quieras o «Guardar .txt» para bajarlo como archivo.'], ojo: [] },
+  { k: ['Programar operarios'], sirve: 'Programa las tareas pendientes entre los operarios que elijas, respetando turnos y dependencias.',
+    pasos: ['Elegí los Operarios.', 'Elegí el Turno: Normal, Horas extra o Normal + extras.', 'Con «📅 Ver calendario» mirás sus horas libres.', 'Revisá la lista (las que están «sin horas» no se programan) y confirmá.'],
+    ojo: ['«Ojo con las dependencias»: si una predecesora no tiene fecha y no está en la lista, avisa pero no la espera.'] },
+  { k: ['Calendario de operarios'], sirve: 'Muestra las horas libres y ocupadas de cada operario, día por día.',
+    pasos: ['Tocá un día para ver sus horas.'], ojo: ['Es solo para mirar: acá no se carga nada.'] },
+  { k: ['Carga global de horas', 'Editar carga global'], sirve: 'Carga de una vez las horas de un operario en un período, para los períodos que no tienen datos pieza por pieza.',
+    pasos: ['Elegí el Operario y «A qué se dedicó» (un proyecto o Repuestos, Post Venta o Taller en general).', 'Cargá Desde, Hasta y las Horas-hombre del período.', 'Agregá una nota (opcional) y guardá.'],
+    ojo: ['La ventana avisa cuántas horas le quedan libres en el período.'] },
+  { k: ['Retiro antes o salida parcial'], sirve: 'Registra que un operario se retira antes o falta unas horas en un día, para que sus tareas se corran solo por esas horas.',
+    pasos: ['Elegí el Operario y el Día.', 'Poné la hora en que sale (y, si vuelve, a qué hora regresa).', 'Elegí el Motivo, agregá una nota (opcional) y guardá.'],
+    ojo: ['Avisa si el día no es laborable o si la hora de regreso es anterior a la de salida.', 'Al volver, retomá su tarea con «Retomar» y la hora de regreso.'] },
+  { k: ['Salida de operario', 'Editar salida a Post Venta'], sirve: 'Registra que un operario sale de la planta para atender un caso de Post Venta.',
+    pasos: ['Elegí el Operario y el Caso de Post Venta (o «Post Venta (en general)»).', 'Cargá «Sale el» y, si querés, la hora de salida; después «Vuelve el» y la hora de regreso.', 'Agregá una nota (opcional) y guardá.'], ojo: [] },
+  { k: ['Importar repuestos', 'Importar árbol de piezas'], sirve: 'Carga muchas piezas de una vez desde una planilla de Excel: repuestos con su OV/OC, o el árbol de piezas de un equipo.',
+    pasos: ['Elegí el archivo .xlsx o pegá las celdas copiadas desde Excel y tocá «Usar lo pegado».', 'Indicá a qué campo corresponde cada columna de tu planilla («No usar» para las que sobran).', 'Marcá si la primera fila tiene los títulos y poné la fecha de carga de las órdenes.', 'Revisá la tabla: cada fila dice si es Nueva, Repetida o Ya cargada. Tildá o destildá las que querés (Todas / Ninguna).', 'Tocá «Importar».'],
+    ojo: ['Una pieza se considera repetida solo si coincide su ruta completa (equipo > sección > pieza). Al reimportar con «Saltear» se cargan solo las que faltan.', 'Para cargar también las fichas de material, tildá la casilla correspondiente (hoja Fichas del mismo archivo).'] },
+  { k: ['Importar historial de tiempos'], sirve: 'Carga desde una planilla las fabricaciones pasadas (piezas y horas) para que Tiempos y Costos tenga promedios desde el primer día.',
+    pasos: ['Revisá el resumen: fabricaciones, piezas (códigos distintos) y horas en total, de las filas con Estado = Importar.', 'Tocá «Importar».'],
+    ojo: ['La planilla tiene las hojas Importar, Tarifas y Materiales. Se elige en Configuración → Datos.'] },
+  { k: ['Material para lo que falta fabricar'], sirve: 'Compara el material que necesitan las piezas pendientes con lo que hay en StockApp.',
+    pasos: ['Revisá cada material: «No alcanza» en rojo, «Usa material reservado» en amarillo.'],
+    ojo: ['Para que el cálculo sea correcto, cada pieza necesita su ficha de material.'] },
+  { k: ['Importar fichas de material'], sirve: 'Carga de una vez las fichas de muchas piezas: ítem de StockApp, largo del plano, corte, chapa o sin material.',
+    pasos: ['Revisá la tabla por código de pieza.', 'Las filas que dicen «reemplaza» pisan una ficha ya cargada.', 'Tocá «Importar».'], ojo: [] },
+  { k: ['Ficha de '], sirve: 'La ficha guarda, por código de pieza, cómo se fabrica: su familia de tiempo y el material que consume. Vale para todas las veces que se fabrica.',
+    pasos: ['Elegí la «Familia de tiempo» (piezas que se fabrican igual y llevan el mismo tiempo) o «Sin familia (tiempo propio)». Si es por unión, cargá las uniones soldadas.', 'En «Material de la pieza» elegí el ítem de StockApp, «Sale de chapa (nesting)», «No consume material de stock» o el de la familia.', 'Cargá el largo del plano (mm) y el corte de serrucho (mm) si es distinto del general.', 'Si es chapa, cargá el rectángulo de corte (lado 1 y lado 2, en mm).', 'Tocá «Guardar».'],
+    ojo: ['Mientras no tenga material elegido aparece un aviso amarillo.', 'Una chapa que se cuenta en kg se cuesta por el peso por unidad.'] },
+  { k: ['Agrupar en familia de tiempo'], sirve: 'Junta varias piezas en una familia de tiempo para estimar y repartir sus horas.',
+    pasos: ['Elegí una familia existente o «+ Nueva familia» (con nombre).', 'Si es por unión, cargá las uniones de cada pieza: la ventana muestra las medidas juntas y el valor por unión.', 'Tocá «Agrupar».'],
+    ojo: ['Se muestra la base medida (h por unión) y a cuántas fabricaciones equivale.'] },
+  { k: ['Familias de tiempo'], sirve: 'Lista las familias de tiempo y te deja ordenarlas.',
+    pasos: ['«✎ Nombre» renombra la familia y «🗑 Borrar» la borra.', 'En las familias por unión ves la base medida (h por unión) y las uniones de cada pieza; «sacar» la quita de la familia y «ficha» abre su ficha.', 'Cerrá con «Listo».'], ojo: [] },
+  { k: ['Completar fichas desde el historial'], sirve: 'Arma las fichas de piezas ya fabricadas con el material y el peso que se cargaron en sus fabricaciones.',
+    pasos: ['Revisá por pieza el material y el peso por unidad (kg) que salen del historial.', 'Confirmá con el botón de abajo para crear las fichas que faltan.'], ojo: [] },
+  { k: ['Cotizar', 'Editar cotización'], sirve: 'Estima el costo de algo que todavía no fabricaste (un ítem o un conjunto con sus piezas hijas), sin que cuente como tiempo de referencia.',
+    pasos: ['Escribí el ítem (código - descripción).', 'Arriba elegí «Las horas que cargo son»: por 1 unidad o del lote completo.', 'Cargá la operación y las horas-hombre propias del conjunto (solo armado y soldadura).', 'Con «+ Subítem (Add subitem)» sumá cada pieza hija: código, cantidad por conjunto, horas, operación y material.', 'Con «✎ Editar ficha» elegí el ítem real de StockApp para que el material salga por consumo.', 'Revisá Material, Mano de obra y Costo total, y tocá «Guardar».'],
+    ojo: ['No entra al promedio de tiempos: cuando fabriques la pieza aparece como «Sugerir N h (cotización, tentativo)» y lo aplicás vos.', 'Hay un solo nivel de subítems.', 'El material genérico por peso es solo un respaldo.'] },
+  { k: ['Planificar'], sirve: 'Arma el plan de producción: le pone día y operario a las piezas según operaciones, turnos y dependencias.',
+    pasos: ['Elegí las piezas y, si querés, una operación (o «Todas las operaciones»).', 'Elegí los operarios; al elegir uno ves su calendario.', 'Para rehacer también lo ya planificado, tildá «Volver a planificar también las piezas que ya tienen día y operario».', 'Revisá el plan y tocá «Aplicar plan».'],
+    ojo: ['Piezas nuevas: cargales el tiempo antes de planificar.', 'Si cambiás el operario de una pieza, el resto se recalcula.', '«Volver a lo que sugiere el plan» deshace los cambios hechos a mano.'] },
+  // ----- Configuración -----
+  { k: ['Operarios'], sirve: 'La lista de personas de planta. Las tareas se asignan a estos operarios.',
+    pasos: ['Tocá «+ Operario» y cargá Apellido y Nombre.', 'Elegí su operación Principal y, si hace otra, la Secundaria.', 'Dejá tildado «Activo» mientras trabaje; «Activo desde» indica desde qué día cuenta.', 'Si no viene todos los días, tildá «Ocasional» y cargá sus días en «Días que viene (ocasionales)».'],
+    ojo: ['Borrar un operario también borra sus ausencias y lo saca de las tareas donde figuraba.'] },
+  { k: ['Días que viene (ocasionales)'], sirve: 'Para los operarios marcados como «Ocasional»: indicás los días en que sí viene.',
+    pasos: ['Elegí el operario.', 'Tocá cada día en que viene (azul = viene). Tocalo de nuevo para sacarlo.', 'Cambiá de mes con ◀ ▶.'],
+    ojo: ['Los demás días no suma horas ni se le asigna trabajo.', 'Si no hay ocasionales, primero marcalos en la sección Operarios.'] },
+  { k: ['Cargar ausencias (calendario)'], sirve: 'Carga una ausencia marcando los días en un calendario.',
+    pasos: ['Elegí el operario y el motivo («Otro» te deja escribir uno nuevo).', 'Hacé clic en el primer día y después en el último (para un solo día, agregá solo ese).', 'Tocá «Agregar ausencia» («Limpiar» empieza de nuevo).'],
+    ojo: ['En los días de ausencia las tareas del operario no avanzan: terminan más tarde y ese día no suma horas.'] },
+  { k: ['Calendario de ausencias'], sirve: 'Muestra en un calendario todas las ausencias cargadas.',
+    pasos: ['Es solo para mirar. Las ausencias se cargan en «Cargar ausencias (calendario)» o en la lista «Ausencias».'], ojo: [] },
+  { k: ['Motivos de ausencia'], sirve: 'Los motivos que se pueden elegir al cargar una ausencia, y el color con que se ve cada uno en los calendarios.',
+    pasos: ['Tocá «+ Motivo».', 'Escribí el nombre y elegí el color.', 'Borrá los que no uses.'],
+    ojo: ['Si cambiás un nombre, las ausencias ya cargadas se renombran solas.', 'Un motivo que no está en la lista se ve en amarillo.'] },
+  { k: ['Ausencias'], sirve: 'La lista de ausencias por operario. En esos días sus tareas no avanzan.',
+    pasos: ['Tocá «+ Ausencia».', 'Elegí el operario, Desde y Hasta.', 'Con «Sale a las» (primer día) o «Vuelve a las» (último día) se descuentan solo esas horas: sirve para un retiro, una salida parcial o una llegada tarde.', 'Elegí el Motivo.'],
+    ojo: ['A la derecha ves cuántos días hábiles cubre y si incluye hoy.'] },
+  { k: ['Operaciones'], sirve: 'Los tipos de trabajo de la planta (por ejemplo Tornería, Corte láser o Soldadura), con su etapa y su tarifa.',
+    pasos: ['Tocá «+ Operación» y escribí el nombre.', 'Etapa: el orden de fabricación. Las de etapa menor se hacen primero; 0 = en paralelo (no espera ni frena a otras).', 'Tarifa: con cuál tarifa de mano de obra se calcula su costo.', 'Tildá «Se puede solapar» solo en máquinas automáticas (centro de mecanizado, router).'], ojo: [] },
+  { k: ['Códigos de operación'], sirve: 'Relaciona los 3 primeros números de un código TPFR o TPFD con una operación, para que se complete sola al cargar o importar una pieza.',
+    pasos: ['Tocá «+ Código», escribí el número (3 cifras) y elegí la operación.', 'Probalo en «Probar un código» (por ejemplo TPFR-120-045-01).', '«Aplicar a las piezas cargadas» completa la operación de las piezas que ya están.'],
+    ojo: ['Si un número está repetido aparece «número repetido».'] },
+  { k: ['Tarifas de mano de obra'], sirve: 'El costo de la hora de cada tipo de trabajo, en USD.',
+    pasos: ['Tocá «+ Tarifa», escribí el nombre y el valor en USD/h.', 'Después asociá cada tarifa a su operación en la sección Operaciones.'],
+    ojo: ['Al cambiar un valor queda anotada la fecha.'] },
+  { k: ['Materiales'], sirve: 'Precio por kg de respaldo para el costo de material.',
+    pasos: ['Tocá «+ Material», escribí el nombre y el precio por kg en USD.'],
+    ojo: ['Es solo un respaldo: el costo sale del precio de cada ítem de StockApp. Estos se usan mientras una pieza no tenga ítem de StockApp con precio.'] },
+  { k: ['Corte de serrucho'], sirve: 'Cuánto material se lleva el serrucho en cada corte, para calcular cuánto consume cada pieza.',
+    pasos: ['Cargá el «Corte por defecto (mm)».', 'Con «+ Rango» definí cortes distintos según el diámetro: «Hasta Ø (mm)» y «Corte (mm)».'],
+    ojo: ['La medida es el diámetro del ítem de StockApp (o el ancho o espesor si no tiene diámetro).', 'En la ficha de una pieza se puede poner otro valor.'] },
+  { k: ['Sobrante de chapa'], sirve: 'Un porcentaje extra que se suma al costo de la chapa por lo que no se aprovecha (bordes y restos entre rectángulos).',
+    pasos: ['Escribí el Sobrante (%). Con 0 o vacío no se suma nada.'],
+    ojo: ['Se suma sobre la fracción de chapa del rectángulo de corte de cada pieza.'] },
+  { k: ['Horarios laborales'], sirve: 'La jornada de invierno y de verano, que la app usa para calcular horas y fechas de fin.',
+    pasos: ['Cargá Entrada, Salida, Descanso desde y Minutos de descanso de cada temporada.', 'Para cambiar de temporada tocá «Pasar a horario de verano» (o de invierno): rige desde hoy.'],
+    ojo: ['La jornada neta tiene que dar 9 h; si no, aparece en rojo.'] },
+  { k: ['Feriados'], sirve: 'Los días en que no se trabaja: la app no los cuenta como hábiles.',
+    pasos: ['Con «+ Feriado» cargás la fecha y el nombre.', '«Nacionales 2026» y «No laborables 2026» cargan las listas de una vez, sin repetir las que ya están.'], ojo: [] },
+  { k: ['Usuarios y permisos'], sirve: 'Quiénes pueden entrar a la app y qué pueden hacer.',
+    pasos: ['Cargá el mail del usuario en «Nuevo usuario».', 'Elegí por separado si ve o edita «Repuestos y Producción» y «Proyectos».', 'Tildá «Administrador» para darle todos los permisos.', '«Mail para cambiar contraseña» le manda un mail para elegir una nueva.'],
+    ojo: ['Solo entran los mails de esta lista.', 'Cargá a cada operario con contraseña.'] },
+  { k: ['Datos'], sirve: 'Exportar, copiar y volver a cargar los datos de la app.',
+    pasos: ['«Exportar repuestos y proyectos a .xlsx» baja todo a Excel.', '«Guardar copia de seguridad» baja un archivo; «Restaurar una copia» lo vuelve a cargar.', '«Importar historial de tiempos (.xlsx)» carga fabricaciones desde una planilla.', 'Si sos el dueño, activá la «Copia automática a Google Drive» una vez en cada equipo.'],
+    ojo: ['«Empezar en blanco con mis datos» borra tareas, proyectos, operarios, ausencias y horas extra (quedan operaciones, horarios, feriados y usuarios).', 'Bajá una copia de seguridad cada tanto.'] },
+];
+const ayudaDe = t => { const s = String(t || ''); return AYUDA.find(a => a.k.some(p => s.startsWith(p))) || null; };
+const AYUDA_ABIERTAS = { n: 0 };   // mientras hay una ayuda abierta, Esc cierra solo esa y no la ventana de abajo
+function AyudaDlg({ a, titulo, onClose }) {
+  useEffect(() => { AYUDA_ABIERTAS.n++; return () => { AYUDA_ABIERTAS.n--; }; }, []);
+  return <Modal title={'Ayuda · ' + String(titulo || a.k[0]).split(' · ')[0].trim()} onClose={onClose} arriba sinAyuda foot={<><span className="sp" /><button className="btn pri-b" autoFocus onClick={onClose}>Entendido</button></>}>
+    <div className="ayuda-b">
+      <h3>Para qué sirve</h3><p>{a.sirve}</p>
+      <h3>Cómo se carga</h3><ol>{a.pasos.map((p, i) => <li key={i}>{p}</li>)}</ol>
+      {a.ojo && a.ojo.length > 0 && <><h3>Ojo con…</h3><ul className="ojo">{a.ojo.map((p, i) => <li key={i}>{p}</li>)}</ul></>}
+    </div>
+  </Modal>;
+}
+function AyudaBtn({ a, titulo }) {
+  const [ab, setAb] = useState(false);
+  return <>
+    <button type="button" className="ayuda-btn" aria-label="Ayuda: cómo se carga esto" title="Ayuda: cómo se carga esto" onClick={e => { e.stopPropagation(); setAb(true); }}>?</button>
+    {ab && createPortal(<div onKeyDown={e => e.stopPropagation()} onMouseDown={e => e.stopPropagation()}><AyudaDlg a={a} titulo={titulo} onClose={() => setAb(false)} /></div>, document.body)}
+  </>;
 }
 function ConfirmarDlg({ titulo, texto, si = 'Sí', peligro, fecha, onSi, no, onNo, onClose }) {   // no + onNo: segunda opción (por ejemplo "No, solo guardar")
   const [f, setF] = useState(fecha || '');
@@ -3103,7 +3250,7 @@ function Atajos() {
 function Config() {
   const { S, V, up, ui, ses, tema, cambiarTema } = useApp(); const [conf, setConf] = useState(false); const [prueba, setPrueba] = useState(''); const tempAct = E.seasonNow(S), horAct = S.cfg.horarios[tempAct];
   const [ab, setAb] = useState(() => prefG('cfg-abiertas', [])); useEffect(() => { guardaG('cfg-abiertas', ab); }, [ab]);
-  const PL = { c: t => ab.includes(t) ? ' plg on' : ' plg', h: t => <button className="plg-t" aria-expanded={ab.includes(t)} onClick={() => setAb(p => p.includes(t) ? p.filter(x => x !== t) : [...p, t])}><span className="car">{ab.includes(t) ? '▾' : '▸'}</span>{t}</button> };
+  const PL = { c: t => ab.includes(t) ? ' plg on' : ' plg', h: t => <><button className="plg-t" aria-expanded={ab.includes(t)} onClick={() => setAb(p => p.includes(t) ? p.filter(x => x !== t) : [...p, t])}><span className="car">{ab.includes(t) ? '▾' : '▸'}</span>{t}</button>{ayudaDe(t) && <AyudaBtn a={ayudaDe(t)} titulo={t} />}</> };
   const aplicarCod = () => { let n = 0; up(s => ({ ...s, tareas: s.tareas.map(t => { if (s.tareas.some(x => x.parentId === t.id) || t.estado === 'terminada') return t; const a = E.autoCompletar(s, t, false); if (a.operacionId && a.operacionId !== t.operacionId) { n++; return { ...t, ...a }; } return t; }) })); ui.toast(n ? `Operación asignada a ${n} ${n === 1 ? 'pieza' : 'piezas'}` : 'No había piezas sin operación con código reconocido'); }; const [lq, setLq] = useState(''); const [ln, setLn] = useState(40);
   const cargarFer = l => { let n = 0; up(s => { const ya = new Set(s.feriados.map(f => f.fecha)); const nu = l.map(([d, nombre]) => ({ fecha: '2026-' + d, nombre })).filter(f => !ya.has(f.fecha)); n = nu.length; return n ? { ...s, feriados: [...s.feriados, ...nu] } : s; }); ui.toast(n ? `${n} ${n === 1 ? 'fecha agregada' : 'fechas agregadas'}` : 'Esas fechas ya estaban cargadas'); };
   const log = (S.log || []).filter(e => !lq || e.uid === lq);

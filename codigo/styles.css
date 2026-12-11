@@ -1696,3 +1696,19 @@ button.pproc-at:hover, button.pproc-at[aria-pressed="true"] { background: color-
 .cot-modo { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .cot-modo .seg button { padding: 6px 12px; border: 1px solid var(--line); }
 .cot-modo .seg button.on { background: var(--acc, #4fb0ff); color: #0b1016; border-color: transparent; }
+
+/* ===== Ayuda "?" (10/12): botón redondo en cada ventana y sección de carga + ventana con el instructivo ===== */
+.hd-b { display: flex; align-items: center; gap: 8px; }
+.ayuda-btn { width: 30px; height: 30px; flex: none; padding: 0; margin-left: 8px; display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; border-radius: 50%; border: 1.5px solid var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel2)); color: var(--accent); font: 700 17px/1 inherit; font-family: inherit; letter-spacing: 0; text-transform: none; cursor: pointer; }
+.hd-b .ayuda-btn { margin-left: 0; }
+.ayuda-btn:hover { background: var(--accent); color: var(--bg); }
+.ovl.ovl-ayuda { z-index: 80; }
+.ayuda-b h3 { margin: 16px 0 6px; font-size: 15px; letter-spacing: .05em; text-transform: uppercase; color: var(--accent); }
+.ayuda-b h3:first-child { margin-top: 0; }
+.ayuda-b p { margin: 0; line-height: 1.5; }
+.ayuda-b ol, .ayuda-b ul { margin: 0; padding-left: 22px; line-height: 1.5; }
+.ayuda-b li + li { margin-top: 6px; }
+.ayuda-b ul.ojo { list-style: none; padding-left: 0; }
+.ayuda-b ul.ojo li { padding-left: 24px; position: relative; }
+.ayuda-b ul.ojo li::before { content: "⚠"; position: absolute; left: 0; color: var(--warn); }
+@media (max-width: 760px) { .ayuda-btn { width: 34px; height: 34px; } }
