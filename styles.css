@@ -1734,3 +1734,20 @@ button.pproc-at:hover, button.pproc-at[aria-pressed="true"] { background: color-
 .g-pl em { font-style: normal; font-size: 11px; margin-left: 3px; white-space: nowrap; overflow: hidden; text-overflow: clip; max-width: 44px; }
 .g-pl em.s { color: var(--ok); } .g-pl em.n { color: var(--mut); }
 @media (max-width: 760px) { .gantt .g-pl, .g-plbtn { display: none; } }
+
+/* 14/12: selector de familia con los tipos como desplegables (FamSelect) */
+.fsel-campo { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12px; color: var(--mut); }
+.fsel { min-width: 0; }
+.fsel-b { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; text-align: left; cursor: pointer; color: var(--ink); font-size: 14px; background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; min-height: 36px; }
+.fsel-b:disabled { cursor: default; opacity: .85; }
+.fsel-b:focus-visible { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); outline: 0; }
+.fsel-tx { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.fsel .car { color: var(--accent); flex: none; }
+.fsel-p { margin-top: 4px; max-height: 46vh; overflow-y: auto; background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 4px; display: flex; flex-direction: column; }
+.fsel-o, .fsel-g { display: block; width: 100%; text-align: left; background: transparent; border: 0; color: var(--ink); font-size: 14px; cursor: pointer; border-radius: 6px; padding: 8px 10px; }
+.fsel-o:hover, .fsel-g:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.fsel-o.on { background: color-mix(in srgb, var(--accent) 35%, var(--panel2)); font-weight: 600; }
+.fsel-g { font-weight: 600; margin-top: 4px; border-bottom: 1px solid var(--line); border-radius: 6px 6px 0 0; }
+.fsel-g + .fsel-o, .fsel-o + .fsel-o { padding-left: 26px; }
+.fsel-p > .fsel-o { padding-left: 10px; }
+@media (pointer: coarse) { .fsel-o, .fsel-g { padding: 11px 10px; } }

@@ -2481,7 +2481,7 @@ function LoteEditor({ ids, titulo, onClose }) {
       {usaFam ? <label>Horas-hombre totales (plan)<span className="incalc"><input type="text" readOnly disabled value={sinEst.length === ts.length ? 'sin estimación' : fN(ts.reduce((a, t) => a + nuevoHH(t), 0)) + ' h (suma de las piezas)'} /></span></label>
       : <label>{f.hhModo === 'total' ? 'Horas-hombre totales (plan)' : f.hhModo === 'unidad' ? 'Horas por unidad (plan)' : 'Horas por pieza (plan)'}<span className="incalc"><input type="number" min="0" step="0.5" placeholder={'hoy suman ' + fN(hhAct)} value={f.hh} onChange={e => set('hh', e.target.value)} /><CalcBtn cant={f.hhModo === 'total' ? cantT : 1} titulo={f.hhModo === 'total' ? 'Horas-hombre totales del lote' : 'Horas-hombre de cada pieza'} onUse={v => set('hh', String(Math.round(v * 100) / 100))} /></span></label>}
       <label>Horas reales totales<span className="incalc"><input type="number" min="0" step="0.25" placeholder={'hoy suman ' + fN(realAct)} value={f.real} onChange={e => set('real', e.target.value)} /><CalcBtn cant={cantT} titulo="Horas reales totales del lote" onUse={v => set('real', String(Math.round(v * 100) / 100))} /></span></label>
-      {pm.admin && <label>Familia de tiempo<select value={f.famId} onChange={e => elegirFam(e.target.value)}><option value="">— no cambiar —</option><option value="-">Sin familia (tiempo propio)</option>{FAMS.map(x => <option key={x.id} value={x.id}>{x.nombre} · {E.codsFamilia(S, x.id).length} piezas</option>)}<option value="+">+ Nueva familia…</option></select></label>}
+      {pm.admin && <div className="fsel-campo"><span>Familia de tiempo</span><FamSelect S={S} FAMS={FAMS} value={f.famId} onChange={elegirFam} antes={[{ v: '', t: '— no cambiar —' }, { v: '-', t: 'Sin familia (tiempo propio)' }]} /></div>}
       {pm.admin && f.famId === '+' && <div className="g2"><input autoFocus placeholder="Nombre de la familia nueva (por ejemplo Eje motor cinta)" value={f.famNueva} onChange={e => set('famNueva', e.target.value)} /><TipoFam v={f.tipoNueva} set={v => set('tipoNueva', v)} /></div>}
       <label>Estado<select value={f.estado} onChange={e => set('estado', e.target.value)}><option value="">— no cambiar —</option><option value="pendiente">Pendiente</option><option value="proximo">Próximo a realizar</option><option value="en proceso">En proceso</option><option value="terminada">Finalizada</option><option value="sinfecha">Finalizada, sin día puntual</option></select></label>
       <label>Operación<select value={f.operacionId} onChange={e => set('operacionId', e.target.value)}><option value="">— no cambiar —</option>{S.operaciones.map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select></label>
@@ -3805,8 +3805,8 @@ function FichaDlg({ k, nombre, onClose }) {
   return <Modal arriba title={'Ficha de ' + nombre} onClose={onClose} foot={<><span className="mut">Vale para todas las veces que se fabrica.</span><span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" disabled={!pm.admin} onClick={guardar}>Guardar</button></>}>
     <div className="fichad">
       <div className="fichad-fam">
-        <label>Familia de tiempo <small className="mut">piezas que se fabrican igual y llevan el mismo tiempo</small>
-          <select value={famId} disabled={!pm.admin} onChange={e => { setFamId(e.target.value); setParaFam(false); }}><option value="">— Sin familia (tiempo propio)</option>{FAMS.map(x => <option key={x.id} value={x.id}>{x.nombre} · {E.codsFamilia(S, x.id).length} piezas</option>)}<option value="+">+ Nueva familia…</option></select></label>
+        <div className="fsel-campo"><span>Familia de tiempo <small className="mut">piezas que se fabrican igual y llevan el mismo tiempo</small></span>
+          <FamSelect S={S} FAMS={FAMS} value={famId} disabled={!pm.admin} onChange={v => { setFamId(v); setParaFam(false); }} antes={[{ v: '', t: '— Sin familia (tiempo propio)' }]} /></div>
         {famId === '+' && <><input autoFocus placeholder="Nombre de la familia (por ejemplo Eje motor cinta, motor 1,5 HP)" value={famNueva} onChange={e => setFamNueva(e.target.value)} /><TipoFam v={tipoNueva} set={setTipoNueva} /></>}
         {esUn && <label className="fichad-un">Uniones (Joints) <small className="mut">uniones soldadas de esta pieza; el largo no cuenta</small><input type="number" min="1" step="1" disabled={!pm.admin} value={f.uniones} onChange={e => set({ uniones: e.target.value })} placeholder="por ejemplo 4" /></label>}
         {!famId && sgF && <small className="hint">¿Es de la familia <b>{sgF.fam.nombre}</b>? <button type="button" className="lnk sm" onClick={() => setFamId(sgF.fam.id)}>Elegirla</button></small>}
@@ -4040,7 +4040,7 @@ function AgruparDlg({ ks, G, onClose }) {
       : pu != null && <p>Juntas: <b>{fHM(pu)}</b> por unidad <span className="mut">(sin contar las otras piezas que ya tenga la familia)</span></p>}
     {esUn && gs.some(g => !(Number(uns[g.k]) > 0)) && <p className="note">Las piezas sin uniones quedan en la familia pero no cuentan en el promedio ni reciben tiempo estándar hasta que las cargues.</p>}
     {ops.length > 1 && <p className="note">Ojo: tienen operaciones distintas ({ops.map(o => operName(S, o)).join(', ')}). Una familia debería tener una sola.</p>}
-    <label>Familia<select value={id} onChange={e => setId(e.target.value)}>{!FAMS.length ? null : <option value="">— Elegí —</option>}{FAMS.map(x => <option key={x.id} value={x.id}>{x.nombre} · {E.codsFamilia(S, x.id).length} piezas</option>)}<option value="+">+ Nueva familia…</option></select></label>
+    <div className="fsel-campo"><span>Familia</span><FamSelect S={S} FAMS={FAMS} value={id} onChange={setId} antes={FAMS.length ? [{ v: '', t: '— Elegí —' }] : []} /></div>
     {id === '+' && <><label>Nombre de la familia nueva<input autoFocus value={nom} onChange={e => setNom(e.target.value)} placeholder={tipo === 'union' ? 'por ejemplo Bastidor caño 40×40' : 'por ejemplo Eje motor cinta, motor 1,5 HP'} /></label><TipoFam v={tipo} set={setTipo} />
       {tipo === 'union' && <div className="row fambase"><label>Base medida (h por unión) <input type="number" min="0" step="0.01" value={base} onChange={e => setBase(e.target.value)} placeholder="opcional, por ejemplo 0,83" /></label>
         <label>vale como <input type="number" min="1" step="1" value={peso} disabled={!(Number(base) > 0)} onChange={e => setPeso(e.target.value)} /> fabricaciones</label></div>}</>}
@@ -4049,6 +4049,27 @@ function AgruparDlg({ ks, G, onClose }) {
 // 14/12: familias ordenadas: primero por tipo (la operación elegida, en el orden de Configuración; sin tipo al final) y después alfabéticamente
 const famOrden = S => { const ops = S.operaciones || [], pos = f => { const i = ops.findIndex(o => o.id === f.operacionId); return i < 0 ? 9999 : i; };
   return [...(S.familias || [])].sort((x, y) => pos(x) - pos(y) || (x.nombre || '').localeCompare(y.nombre || '', 'es', { sensitivity: 'base' })); };
+// 14/12: selector de familia con los tipos como desplegables (reemplaza al <select> de la ficha, Editar en lote y Agrupar). Usa el orden de famOrden; al abrir, solo queda abierto el tipo de la familia elegida.
+// antes: opciones fijas arriba, [{ v: valor, t: texto }]. Se abre hacia abajo dentro de la ventana (no flota), así no se corta en el teléfono.
+function FamSelect({ S, FAMS, value, onChange, disabled, antes = [] }) {
+  const gOp = f => (S.operaciones || []).some(o => o.id === f.operacionId) ? f.operacionId : '';
+  const sel = FAMS.find(f => f.id === value), [abierto, setAbierto] = useState(false), [ab, setAb] = useState({});
+  const grupos = []; FAMS.forEach(f => { const g = gOp(f), u = grupos[grupos.length - 1]; if (u && u.g === g) u.l.push(f); else grupos.push({ g, l: [f] }); });
+  const txt = value === '+' ? '+ Nueva familia…' : sel ? sel.nombre : (antes.find(a => a.v === value) || { t: '— Elegí —' }).t;
+  const alternar = () => { if (!abierto) setAb(sel ? { [gOp(sel)]: true } : {}); setAbierto(!abierto); };
+  const elegir = v => { onChange(v); setAbierto(false); };
+  const opt = (v, t, extra) => <button key={'o' + v} type="button" role="option" aria-selected={value === v} className={'fsel-o' + (value === v ? ' on' : '')} onClick={() => elegir(v)}>{t}{extra}</button>;
+  return <div className="fsel">
+    <button type="button" className="fsel-b" disabled={disabled} aria-haspopup="listbox" aria-expanded={abierto} onClick={alternar}><span className="fsel-tx">{txt}</span><span className="car">{abierto ? '▴' : '▾'}</span></button>
+    {abierto && <div className="fsel-p" role="listbox">
+      {antes.map(a => opt(a.v, a.t))}
+      {grupos.map(({ g, l }) => { const op = !!ab[g]; return <div key={'g' + g}>
+        <button type="button" className="fsel-g" aria-expanded={op} onClick={() => setAb(a => ({ ...a, [g]: !a[g] }))}><span className="car">{op ? '▾' : '▸'}</span> {g ? operName(S, g) : 'Sin tipo'} <small className="mut">· {l.length} {l.length === 1 ? 'familia' : 'familias'}</small></button>
+        {op && l.map(x => opt(x.id, x.nombre, <small className="mut"> · {E.codsFamilia(S, x.id).length} piezas</small>))}</div>; })}
+      {opt('+', '+ Nueva familia…')}
+    </div>}
+  </div>;
+}
 // Crear o editar una familia de tiempo sin elegir piezas antes (14/12): nombre, tipo (operación) y por pieza / por unión; cada cambio y el borrado piden confirmación
 function FamiliaEdit({ x, onClose }) {   // x: la familia a editar, o null para crear una nueva (sin piezas)
   const { S, up, ui } = useApp();
