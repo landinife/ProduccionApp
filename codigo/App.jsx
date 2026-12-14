@@ -113,11 +113,11 @@ function enterGuarda(e) {
   const b = f.querySelector('button[data-enter]:not(:disabled)') || [...f.querySelectorAll('button.pri-b:not(:disabled), button.terc-b:not(:disabled), button.warn-b:not(:disabled)')].pop();
   if (!b) return; e.preventDefault(); e.stopPropagation(); if (el.blur) el.blur(); setTimeout(() => b.click(), 0);   // blur primero: los campos que guardan al salir llegan a guardar
 }
-function Modal({ title, onClose, children, wide, full, foot, arriba, footCls, ayuda, sinAyuda }) {
+function Modal({ title, onClose, children, wide, full, foot, arriba, footCls, ayuda, sinAyuda }) {   // 14/12: ninguna ventana se cierra al hacer clic fuera del recuadro (solo con «Cerrar», Cancelar, Esc o su botón)
   // arriba: ventana que se abre encima de otra (por ejemplo la ficha sobre el editor); Esc cierra solo esta
   useEffect(() => { const k = e => { if (e.key === 'Escape') { if (!sinAyuda && AYUDA_ABIERTAS.n > 0) return; if (arriba) e.stopImmediatePropagation(); onClose(); } }; window.addEventListener('keydown', k, !!arriba); return () => window.removeEventListener('keydown', k, !!arriba); }, [onClose]);
   const ay = sinAyuda || ayuda === false ? null : ayudaDe(title);   // botón "?" (ver AYUDA)
-  return <div className={'ovl' + (arriba ? ' ovl-arriba' : '') + (sinAyuda ? ' ovl-ayuda' : '')} onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+  return <div className={'ovl' + (arriba ? ' ovl-arriba' : '') + (sinAyuda ? ' ovl-ayuda' : '')} onMouseDown={e => { if (e.target === e.currentTarget) e.preventDefault(); }}>
     <div className={'modal' + (wide ? ' wide' : '') + (full ? ' full' : '')} role="dialog" aria-label={title} onKeyDown={enterGuarda}>
       <header><h2>{title}</h2><span className="hd-b">{ay && <AyudaBtn a={ay} titulo={title} />}<button className="btn ghost" onClick={onClose} aria-label="Cerrar">Cerrar</button></span></header>
       <div className="modal-b">{children}</div>
@@ -199,7 +199,7 @@ const AYUDA = [
     pasos: ['Elegí una familia existente o «+ Nueva familia» (con nombre).', 'Si es por unión, cargá las uniones de cada pieza: la ventana muestra las medidas juntas y el valor por unión.', 'Tocá «Agrupar».'],
     ojo: ['Se muestra la base medida (h por unión) y a cuántas fabricaciones equivale.'] },
   { k: ['Familias de tiempo'], sirve: 'Lista las familias de tiempo, ordenadas por tipo (operación) y por nombre, y te deja crearlas, editarlas y borrarlas.',
-    pasos: ['«+ Nueva familia» crea una vacía (nombre, tipo y por pieza / por unión); «✎ Editar» cambia el nombre, el tipo o la borra: antes de guardar o borrar pide confirmación.', 'En las familias por unión ves la base medida (h por unión) y las uniones de cada pieza; «sacar» la quita de la familia y «ficha» abre su ficha.', 'Cerrá con «Listo».'], ojo: [] },
+    pasos: ['Cada tipo es un desplegable (arranca cerrado): tocá su título para ver las familias que tiene.', '«+ Nueva familia» crea una vacía (nombre, tipo y por pieza / por unión); «✎ Editar» cambia el nombre, el tipo o la borra: antes de guardar o borrar pide confirmación.', 'En las familias por unión ves la base medida (h por unión) y las uniones de cada pieza; «sacar» la quita de la familia y «ficha» abre su ficha.', 'Cerrá con «Listo».'], ojo: [] },
   { k: ['Nueva familia de tiempo', 'Editar familia de tiempo'], sirve: 'Crea una familia de tiempo vacía o cambia una existente, sin elegir piezas antes.',
     pasos: ['Escribí el nombre y elegí el tipo (una de las operaciones de Configuración).', 'Elegí si es por pieza o por unión (en por unión podés poner la base medida al crearla).', 'Tocá «Crear» o «Guardar»; al editar y al borrar la app pide confirmación.'], ojo: ['Las familias sin tipo van al final, en «Sin tipo».', 'Una familia nueva queda sin piezas hasta que se las sumás.'] },
   { k: ['Completar fichas desde el historial'], sirve: 'Arma las fichas de piezas ya fabricadas con el material y el peso que se cargaron en sus fabricaciones.',
@@ -279,7 +279,7 @@ function AyudaBtn({ a, titulo }) {
 function ConfirmarDlg({ titulo, texto, si = 'Sí', peligro, fecha, onSi, no, onNo, onClose }) {   // no + onNo: segunda opción (por ejemplo "No, solo guardar")
   const [f, setF] = useState(fecha || '');
   useEffect(() => { const k = e => { if (e.key === 'Escape') { e.stopImmediatePropagation(); onClose(); } }; window.addEventListener('keydown', k, true); return () => window.removeEventListener('keydown', k, true); }, [onClose]);
-  return <div className="ovl ovl-conf" onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}>
+  return <div className="ovl ovl-conf">
     <div className="modal conf" role="alertdialog" aria-label={titulo}>
       <header><h2>{titulo}</h2></header>
       <div className="modal-b"><p>{texto}</p>{fecha !== undefined && <label className="fld">¿Qué día terminó?<input type="date" value={f} max={E.today()} onChange={e => setF(e.target.value)} /></label>}</div>
@@ -321,7 +321,7 @@ function Calculadora({ cant, titulo, onUse, onClose }) {
       if (t !== null && !e.ctrlKey && !e.metaKey && !e.altKey) { e.preventDefault(); e.stopImmediatePropagation(); r.tecla(t); } };
     window.addEventListener('keydown', k, true); return () => window.removeEventListener('keydown', k, true); }, []);
   const teclas = ['C', '(', ')', '÷', '7', '8', '9', '×', '4', '5', '6', '−', '1', '2', '3', '+', '0', ',', '⌫', '='];
-  return createPortal(<div className="calc-ovl" onMouseDown={e => { e.stopPropagation(); if (e.target === e.currentTarget) onClose(); }} onClick={e => e.stopPropagation()}>
+  return createPortal(<div className="calc-ovl" onMouseDown={e => e.stopPropagation()} onClick={e => e.stopPropagation()}>
     <div className="calc" role="dialog" aria-label="Calculadora">
       <div className="calc-h"><b>🧮 Calculadora</b>{titulo && <span className="mut">{titulo}</span>}<button className="btn ghost sm" onClick={onClose} aria-label="Cerrar">✕</button></div>
       <div className="calc-d"><small className="mut">{hist ? hist + ' =' : ' '}</small><div className="calc-ex">{ex || '0'}</div>
@@ -4057,7 +4057,7 @@ function FamiliaEdit({ x, onClose }) {   // x: la familia a editar, o null para 
     const n = nom.trim(); if (!n) { ui.toast('Poné el nombre de la familia'); return; }
     if ((S.familias || []).some(f => (!x || f.id !== x.id) && (f.nombre || '').trim().toLowerCase() === n.toLowerCase())) { ui.toast('Ya hay una familia con ese nombre'); return; }
     if (!x) { up(s => { const [a, id] = nuevaFam(s, n, null, tipo, Number(base) > 0 ? { base: Math.round(Number(base) * 1000) / 1000, basePeso: Math.max(1, Math.round(Number(peso)) || 3) } : null); return { ...a, familias: a.familias.map(f => f.id === id && op ? { ...f, operacionId: op } : f) }; });
-      ui.toast('Familia creada: ' + n); onClose(); return; }
+      ui.toast('Familia creada: ' + n); onClose(op); return; }
     const lin = [], un0 = E.porUnion(x), un1 = tipo === 'union';
     if (n !== x.nombre) lin.push(`nombre "${x.nombre}" → "${n}"`);
     if (op !== (x.operacionId || '')) lin.push(`tipo ${x.operacionId ? operName(S, x.operacionId) : 'sin tipo'} → ${op ? operName(S, op) : 'sin tipo'}`);
@@ -4065,7 +4065,7 @@ function FamiliaEdit({ x, onClose }) {   // x: la familia a editar, o null para 
     if (!lin.length) { onClose(); return; }
     ui.confirmar({ titulo: '¿Guardar los cambios de la familia?', si: 'Sí, guardar',
       texto: `Familia "${x.nombre}": ${lin.join('; ')}.` + (un0 === un1 ? '' : un1 ? ' Cada pieza va a necesitar sus uniones cargadas para tener tiempo estándar.' : ' Todas sus piezas van a llevar el mismo tiempo por unidad (las uniones quedan guardadas en las fichas).'),
-      onSi: () => { up(s => ({ ...s, familias: (s.familias || []).map(f => { if (f.id !== x.id) return f; const r = { ...f, nombre: n }; if (op) r.operacionId = op; else delete r.operacionId; if (un1) r.tipo = 'union'; else delete r.tipo; return r; }) })); ui.toast('Familia actualizada'); onClose(); } }); };
+      onSi: () => { up(s => ({ ...s, familias: (s.familias || []).map(f => { if (f.id !== x.id) return f; const r = { ...f, nombre: n }; if (op) r.operacionId = op; else delete r.operacionId; if (un1) r.tipo = 'union'; else delete r.tipo; return r; }) })); ui.toast('Familia actualizada'); onClose(op); } }); };
   const borrar = () => ui.confirmar({ titulo: '¿Borrar la familia?', peligro: true, si: 'Sí, borrar', texto: `Se borra la familia "${x.nombre}". Sus piezas vuelven a tener su tiempo propio y su propio material.`,
     onSi: () => { up(s => ({ ...ponFam(s, E.codsFamilia(s, x.id), ''), familias: (s.familias || []).filter(f => f.id !== x.id) })); ui.toast('Familia borrada'); onClose(); } });
   return <Modal title={x ? 'Editar familia de tiempo' : 'Nueva familia de tiempo'} arriba onClose={onClose} foot={<>{x && <button className="btn" onClick={borrar}>🗑 Borrar</button>}<span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" data-enter onClick={guardar}>{x ? 'Guardar' : 'Crear'}</button></>}>
@@ -4079,7 +4079,7 @@ function FamiliaEdit({ x, onClose }) {   // x: la familia a editar, o null para 
 }
 // Familias: ver sus piezas, cambiarles el nombre, sacar piezas o borrar la familia (las piezas vuelven a su tiempo propio)
 function FamiliasDlg({ G, onClose }) {
-  const { S, up, ui, pm, stock } = useApp(); const [ed, setEd] = useState(null); const FL = famOrden(S), gOp = f => (S.operaciones || []).some(o => o.id === f.operacionId) ? f.operacionId : ''; const NOM = useMemo(() => E.nombresPiezas(S), [S.tareas, S.historico, S.cotizaciones]);
+  const { S, up, ui, pm, stock } = useApp(); const [ed, setEd] = useState(null), [ab, setAb] = useState({}); const FL = famOrden(S), gOp = f => (S.operaciones || []).some(o => o.id === f.operacionId) ? f.operacionId : ''; const NOM = useMemo(() => E.nombresPiezas(S), [S.tareas, S.historico, S.cotizaciones]);
   const sacar = (x, k) => { up(s => ponFam(s, [k], '')); ui.toast('Pieza sacada de la familia ' + x.nombre); };
   const enterBlur = e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); e.target.blur(); } };
   const ponBase = (x, campo, v) => { const n = campo === 'basePeso' ? Math.round(Number(v)) : Math.round(Number(v) * 1000) / 1000; if ((Number(x[campo]) || 0) === (n > 0 ? n : 0)) return;
@@ -4087,10 +4087,11 @@ function FamiliasDlg({ G, onClose }) {
   const ponUn = (k, v) => { const n = Math.round(Number(v)); if (n === E.unionesDe(S, k) || (!(n > 0) && !E.unionesDe(S, k))) return; up(s => conFicha(s, k, { uniones: n > 0 ? n : '' })); };
   return <Modal title="Familias de tiempo" wide onClose={onClose} foot={<><span className="sp" /><button className="btn pri-b" data-enter onClick={onClose}>Listo</button></>}>
     <div className="row"><p className="mut" style={{ flex: 1, margin: 0 }}>Cada familia junta piezas que se fabrican igual. Van ordenadas por tipo (la operación) y después por nombre. Para sumar piezas: tildalas en Tiempos y Costos y tocá "Agrupar en familia", o elegí la familia en la ficha de la pieza. Para cambiar el material de la familia, abrí la ficha de una de sus piezas.</p>{pm.admin && <button className="btn pri-b" onClick={() => setEd('nueva')}>+ Nueva familia</button>}</div>
-    {ed && <FamiliaEdit x={ed === 'nueva' ? null : FL.find(f => f.id === ed) || null} onClose={() => setEd(null)} />}
+    {ed && <FamiliaEdit x={ed === 'nueva' ? null : FL.find(f => f.id === ed) || null} onClose={op => { setEd(null); if (typeof op === 'string') setAb(a => ({ ...a, [op]: true })); }} />}
     {FL.length === 0 && <p className="note">Todavía no hay familias. Creá una con «+ Nueva familia».</p>}
     {FL.map((x, i) => { const ks = E.codsFamilia(S, x.id), un = E.porUnion(x), fu = un ? E.famUnion(S, x) : null, h = !un && ks.length ? E.historial(S, ks[0]) : null, fb = x.ficha || {}, it = fb.stockId && stock && stock.items ? stock.items.find(i => i.id === fb.stockId) : null;
-      const hdr = i === 0 || gOp(FL[i - 1]) !== gOp(x) ? <h3 key={'h' + x.id} style={{ margin: '16px 0 6px', fontSize: '1.05rem', opacity: .9 }}>{gOp(x) ? operName(S, gOp(x)) : 'Sin tipo'}</h3> : null;
+      const g = gOp(x), abierto = !!ab[g], hdr = i === 0 || gOp(FL[i - 1]) !== g ? <button key={'h' + x.id} type="button" aria-expanded={abierto} onClick={() => setAb(a => ({ ...a, [g]: !a[g] }))} style={{ display: 'block', width: '100%', textAlign: 'left', margin: '10px 0 4px', padding: '8px 6px', background: 'transparent', border: 0, borderBottom: '1px solid rgba(255,255,255,.12)', color: 'inherit', font: 'inherit', fontSize: '1.05rem', fontWeight: 600, cursor: 'pointer' }}>{abierto ? '▾' : '▸'} {g ? operName(S, g) : 'Sin tipo'} <small className="mut" style={{ fontWeight: 400 }}>· {FL.filter(f => gOp(f) === g).length} {FL.filter(f => gOp(f) === g).length === 1 ? 'familia' : 'familias'}</small></button> : null;
+      if (!abierto) return hdr;
       return [hdr, <div key={x.id} className="famcard"><div className="row"><b>{x.nombre}</b>{un && <span className="tag fam">por unión</span>}<span className="mut">{un ? fu && fu.porUnion != null ? `${fHM(fu.porUnion)} (${fH2(fu.porUnion)} h) por unión · ${baseTxt(fu)}` : 'sin fabricaciones con uniones ni base' : h ? `${fHM(h.porUnidad)} por unidad · ${h.n} ${h.n === 1 ? 'vez' : 'veces'}` : 'sin fabricaciones'}</span><span className="sp" />
         {pm.admin && <button className="btn sm" onClick={() => setEd(x.id)} title="Cambiar el nombre, el tipo o borrar la familia">✎ Editar</button>}</div>
         {un && <div className="row fambase"><label>Base medida (h por unión) <input key={'b' + (x.base || '')} type="number" min="0" step="0.01" disabled={!pm.admin} defaultValue={x.base || ''} placeholder="por ejemplo 0,83" onBlur={e => ponBase(x, 'base', e.target.value)} onKeyDown={enterBlur} /></label>
