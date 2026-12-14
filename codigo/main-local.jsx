@@ -48,6 +48,8 @@ const conDesglose = S => {
 const conMaterial = S => {
   const fichas = { ...(S.fichas || {}) }; Object.entries(FICHAS).forEach(([k, f]) => { if (!fichas[k] || !fichas[k].stockId && !fichas[k].chapa) fichas[k] = { ...(fichas[k] || {}), ...f }; });
   const historico = [...(S.historico || [])], familias = [...(S.familias || [])];
+  // 14/12: la 1804 no tiene familia pero ya se fabricó 3 veces (historial de la planilla): "Editar en lote" le sugiere el promedio
+  if (!historico.some(h => h.id === 'hp1804a')) historico.push(...[['a', 3, '2026-09-10'], ['b', 4.5, '2026-10-05'], ['c', 3.5, '2026-11-02']].map(([x, hh, fecha], i) => ({ id: 'hp1804' + x, nombre: 'TPFD-114-900-1804 Pata especial', hh, cant: 1, fecha, fila: 70 + i, operacionId: 'k5' })));
   if (!historico.some(h => h.id === 'hb1501')) { historico.push(...BAST);
     if (!familias.some(f => f.id === 'famb')) familias.push({ id: 'famb', nombre: 'Bastidor caño 40×40', tipo: 'union', base: 0.83, basePeso: 3 });
     fichas['TPFD-009-001-1501'] = { ...(fichas['TPFD-009-001-1501'] || {}), familia: 'famb', uniones: 4 };

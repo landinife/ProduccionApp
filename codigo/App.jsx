@@ -159,8 +159,8 @@ const AYUDA = [
     pasos: ['Completá el nombre (Pieza), la Cantidad y, en repuestos, cuántas Restan.', 'Si corresponde, cargá Cliente, Entrega comprometida y la fecha de carga de la orden.', 'Elegí la Prioridad (alta, media o baja), la Operación y el Turno.', 'Cargá las horas-hombre planificadas. Si la pieza ya se fabricó antes, el botón «Sugerir» propone el tiempo según el historial.', 'Tocá «Guardar».'],
     ojo: ['«Es solo un grupo» es para pasos sin trabajo propio: suman lo que tienen adentro.', '«Fecha fijada a mano 📌»: la tarea no se corre cuando cambian las etapas anteriores.', 'Las horas adicionales cuentan solo para el costo.'] },
   { k: ['Editar en lote'], sirve: 'Cambia de una sola vez varias piezas seleccionadas: estado, operación, prioridad, turno, horas, inicio y familia de tiempo.',
-    pasos: ['Tildá las piezas en la tabla y tocá «✎ Editar en lote».', 'En «Horas-hombre planificadas» elegí el modo: según la familia (estimación de cada pieza), las mismas horas a cada pieza, horas por unidad (× cantidad de cada pieza) o total del lote (se reparte según la cantidad).', 'Elegí la «Familia de tiempo» si querés agruparlas (solo administradores): si no escribiste horas, el modo pasa solo a «Según la familia» y cada pieza muestra su tiempo estimado (en una familia por unión: sus uniones × las horas por unión).', 'Lo que dejás en «— no cambiar —» no se toca. La tabla muestra «antes → después».', 'Si cargás un inicio y hay 2 o más piezas, queda armado un lote que aparece en «Lotes planificados» en Producción.'],
-    ojo: ['Toma solo piezas con trabajo propio (no ensamblajes).', 'Según la familia: una pieza de familia por unión sin uniones cargadas en su ficha, o una familia sin tiempos medidos, no tiene estimación y conserva sus horas.', 'Desde acá también podés tocar «✔ Cerrar en lote…».'] },
+    pasos: ['Tildá las piezas en la tabla y tocá «✎ Editar en lote».', 'En «Horas-hombre planificadas» elegí el modo: según la familia o el promedio (estimación de cada pieza), las mismas horas a cada pieza, horas por unidad (× cantidad de cada pieza) o total del lote (se reparte según la cantidad).', 'Elegí la «Familia de tiempo» si querés agruparlas (solo administradores): si no escribiste horas, el modo pasa solo a «Según la familia» y cada pieza muestra su tiempo estimado (en una familia por unión: sus uniones × las horas por unión).', 'Lo que dejás en «— no cambiar —» no se toca. La tabla muestra «antes → después».', 'Si cargás un inicio y hay 2 o más piezas, queda armado un lote que aparece en «Lotes planificados» en Producción.'],
+    ojo: ['Toma solo piezas con trabajo propio (no ensamblajes).', 'Según la familia o el promedio: una pieza sin familia usa el promedio de las veces que ya se fabricó; si nunca se fabricó, si es de una familia por unión sin uniones cargadas o de una familia sin tiempos medidos, no tiene estimación y conserva sus horas.', 'Desde acá también podés tocar «✔ Cerrar en lote…».'] },
   { k: ['Faltan horas extra habilitadas'], sirve: 'Avisa que una tarea cae en horas extra de un día en que el operario no las tiene habilitadas.',
     pasos: ['«Habilitar extras»: indicá las horas extra por día.', '«Pasar a turno normal»: la tarea vuelve al horario normal.', '«Dejar así»: no cambia nada.'], ojo: [] },
   { k: ['Asignar a'], sirve: 'Elegís qué tarea hace un operario en un día y turno determinados.',
@@ -198,8 +198,10 @@ const AYUDA = [
   { k: ['Agrupar en familia de tiempo'], sirve: 'Junta varias piezas en una familia de tiempo para estimar y repartir sus horas.',
     pasos: ['Elegí una familia existente o «+ Nueva familia» (con nombre).', 'Si es por unión, cargá las uniones de cada pieza: la ventana muestra las medidas juntas y el valor por unión.', 'Tocá «Agrupar».'],
     ojo: ['Se muestra la base medida (h por unión) y a cuántas fabricaciones equivale.'] },
-  { k: ['Familias de tiempo'], sirve: 'Lista las familias de tiempo y te deja ordenarlas.',
-    pasos: ['«✎ Nombre» renombra la familia y «🗑 Borrar» la borra.', 'En las familias por unión ves la base medida (h por unión) y las uniones de cada pieza; «sacar» la quita de la familia y «ficha» abre su ficha.', 'Cerrá con «Listo».'], ojo: [] },
+  { k: ['Familias de tiempo'], sirve: 'Lista las familias de tiempo, ordenadas por tipo (operación) y por nombre, y te deja crearlas, editarlas y borrarlas.',
+    pasos: ['«+ Nueva familia» crea una vacía (nombre, tipo y por pieza / por unión); «✎ Editar» cambia el nombre, el tipo o la borra: antes de guardar o borrar pide confirmación.', 'En las familias por unión ves la base medida (h por unión) y las uniones de cada pieza; «sacar» la quita de la familia y «ficha» abre su ficha.', 'Cerrá con «Listo».'], ojo: [] },
+  { k: ['Nueva familia de tiempo', 'Editar familia de tiempo'], sirve: 'Crea una familia de tiempo vacía o cambia una existente, sin elegir piezas antes.',
+    pasos: ['Escribí el nombre y elegí el tipo (una de las operaciones de Configuración).', 'Elegí si es por pieza o por unión (en por unión podés poner la base medida al crearla).', 'Tocá «Crear» o «Guardar»; al editar y al borrar la app pide confirmación.'], ojo: ['Las familias sin tipo van al final, en «Sin tipo».', 'Una familia nueva queda sin piezas hasta que se las sumás.'] },
   { k: ['Completar fichas desde el historial'], sirve: 'Arma las fichas de piezas ya fabricadas con el material y el peso que se cargaron en sus fabricaciones.',
     pasos: ['Revisá por pieza el material y el peso por unidad (kg) que salen del historial.', 'Confirmá con el botón de abajo para crear las fichas que faltan.'], ojo: [] },
   { k: ['Cotizar', 'Editar cotización'], sirve: 'Estima el costo de algo que todavía no fabricaste (un ítem o un conjunto con sus piezas hijas), sin que cuente como tiempo de referencia.',
@@ -2412,7 +2414,7 @@ function LoteEditor({ ids, titulo, onClose }) {
   const hhAct = ts.reduce((a, t) => a + (Number(t.hh) || 0), 0), realAct = ts.reduce((a, t) => a + (Number(t.hhReal) || 0), 0);
   // hhModo: 'total' (se reparte según la cantidad), 'pieza' (las mismas horas a cada pieza) o 'unidad' (horas por unidad × cantidad). Si todas son la misma pieza repetida, arranca en 'total'; si son piezas distintas, en 'pieza'.
   const mismaPieza = new Set(ts.map(claveP)).size <= 1;
-  const FAMS = S.familias || [], kF = t => E.claveCod((t.nombre || '').replace(/\s*\(parte \d+\)\s*$/i, ''));
+  const FAMS = famOrden(S), kF = t => E.claveCod((t.nombre || '').replace(/\s*\(parte \d+\)\s*$/i, ''));
   const [f, setF] = useState({ operacionId: '', prioridad: '', turno: '', ops: null, inicio: '', seguidas: true, hh: '', hhModo: mismaPieza ? 'total' : 'pieza', hhPrev: '', un: {}, real: '', estado: '', famId: '', famNueva: '', tipoNueva: '' });
   const set = (k, v) => setF(p => ({ ...p, [k]: v }));
   const n2 = v => Math.round(v * 100) / 100;
@@ -2427,8 +2429,9 @@ function LoteEditor({ ids, titulo, onClose }) {
     let S2 = famSel ? ponFam(S, [...new Set(ts.map(kF).filter(Boolean))], famSel.id) : S; const m = {};
     Object.entries(f.un).forEach(([k, v]) => { if (v !== '') S2 = conFicha(S2, k, { uniones: Math.max(0, Number(v) || 0) }); });   // uniones escritas en la tabla (todavía sin guardar)
     ts.forEach(t => { const hi = E.historial(S2, t.nombre), u = E.unidadesDe(t), fm = E.familiaDe(S2, kF(t));
-      m[t.id] = hi && hi.fam && hi.porUnidad > 0 ? { hh: n2(hi.porUnidad * u), hi, u, fm }
-        : { hh: null, fm, motivo: !fm ? 'sin familia' : E.porUnion(fm) && !(E.unionesDe(S2, kF(t)) > 0) ? 'sin uniones en la ficha' : 'la familia aún no tiene tiempos' }; });
+      // 14/12: sin familia también estima, con el promedio de las veces que la pieza ya se fabricó (igual que "Sugerir" en el editor de una tarea)
+      m[t.id] = hi && hi.porUnidad > 0 ? { hh: n2(hi.porUnidad * u), hi, u, fm, fuente: hi.fam ? 'familia' : 'promedio' }
+        : { hh: null, fm, motivo: !fm ? 'sin familia ni fabricaciones anteriores' : E.porUnion(fm) && !(E.unionesDe(S2, kF(t)) > 0) ? 'sin uniones en la ficha' : 'la familia aún no tiene tiempos' }; });
     const fams = [...new Set(ts.map(t => (m[t.id].fm || {}).id).filter(Boolean))], fam = fams.length === 1 && ts.every(t => m[t.id].fm) ? m[ts[0].id].fm : null;
     return { m, fam, fu: fam && E.porUnion(fam) ? E.famUnion(S2, fam) : null };
   }, [S, f.famId, f.un]);
@@ -2436,6 +2439,9 @@ function LoteEditor({ ids, titulo, onClose }) {
   const usaFam = f.hhModo === 'familia', hayUn = usaFam && Object.values(f.un).some(v => v !== ''), cambiaHH = usaFam ? sinEst.length < ts.length : f.hh !== '';
   const colUn = usaFam && ts.some(t => estFam(t).fm && E.porUnion(estFam(t).fm));
   const nuevoHH = t => usaFam ? (estFam(t).hh != null ? estFam(t).hh : Number(t.hh) || 0) : f.hh === '' ? Number(t.hh) || 0 : f.hhModo === 'pieza' ? n2(Number(f.hh)) : f.hhModo === 'unidad' ? n2(Number(f.hh) * Math.max(1, Number(t.cant) || 1)) : n2(Number(f.hh) * peso(t));
+  // 14/12: sugerencia del promedio: aparece mientras no se eligió el modo ni se escribieron horas; no se aplica sola
+  const conHist = ts.filter(t => estFam(t).hh != null), sugTot = ts.reduce((a, t) => a + (estFam(t).hh != null ? estFam(t).hh : Number(t.hh) || 0), 0);
+  const sugerirProm = !usaFam && f.hh === '' && conHist.length > 0 && Math.abs(sugTot - hhAct) > 0.005;
   const nuevoReal = t => f.real !== '' ? n2(Number(f.real) * peso(t)) : Number(t.hhReal) || 0;
   const cambia = f.operacionId || f.prioridad || f.turno || f.ops || f.inicio || cambiaHH || hayUn || f.real !== '' || f.estado || f.famId;
   const aplicar = () => {   // pasar piezas a "En proceso": avisa si sus operarios ya tienen otras tareas en curso (se pausan)
@@ -2469,9 +2475,9 @@ function LoteEditor({ ids, titulo, onClose }) {
     ui.toast(`${ts.length} piezas actualizadas en lote`); onClose(); };
   const ops = S.operarios.filter(o => o.activo);
   return <Modal title={'Editar en lote' + (titulo ? ' · ' + titulo : '')} onClose={onClose} wide foot={<><span className="mut">{ts.length} piezas · {fN(cantT)} unidades en total</span><span className="sp" /><button className="btn" title="Finalizar juntas estas piezas y repartir las horas reales" onClick={() => ui.modal({ k: 'cierreLote', ids: ts.map(t => t.id).filter(i => { const t = V.byId[i]; return t && (t.estado !== 'terminada' || t.sinFecha) && !t.tercerizada; }) })}>✔ Cerrar en lote…</button><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" disabled={!cambia} onClick={aplicar}>Aplicar a las {ts.length}</button></>}>
-    <p className="mut">Lo que dejes vacío no se cambia. {usaFam ? 'Cada pieza recibe el tiempo estimado de su familia: en las familias por unión, sus uniones × las horas por unión; en las demás, las horas por unidad × su cantidad.' : f.hhModo === 'total' ? 'Las horas totales se reparten entre las piezas según la cantidad que usa cada ensamblaje, así cada equipo lleva el tiempo que le corresponde.' : f.hhModo === 'pieza' ? 'Cada pieza recibe las horas que pongas (no se reparten).' : 'Cada pieza recibe las horas por unidad × su cantidad.'}</p>
+    <p className="mut">Lo que dejes vacío no se cambia. {usaFam ? 'Cada pieza recibe su tiempo estimado: si tiene familia, el de la familia (en las familias por unión, sus uniones × las horas por unión); si no, el promedio de las veces que ya se fabricó (horas por unidad × su cantidad).' : f.hhModo === 'total' ? 'Las horas totales se reparten entre las piezas según la cantidad que usa cada ensamblaje, así cada equipo lleva el tiempo que le corresponde.' : f.hhModo === 'pieza' ? 'Cada pieza recibe las horas que pongas (no se reparten).' : 'Cada pieza recibe las horas por unidad × su cantidad.'}</p>
     <div className="form lote">
-      <label>Horas-hombre planificadas<select value={f.hhModo} onChange={e => set('hhModo', e.target.value)}><option value="familia">Según la familia (cada pieza)</option><option value="pieza">Las mismas horas a cada pieza</option><option value="unidad">Horas por unidad (× la cantidad de cada pieza)</option><option value="total">Total del lote (se reparte según la cantidad)</option></select></label>
+      <label>Horas-hombre planificadas<select value={f.hhModo} onChange={e => set('hhModo', e.target.value)}><option value="familia">Según la familia o el promedio (cada pieza)</option><option value="pieza">Las mismas horas a cada pieza</option><option value="unidad">Horas por unidad (× la cantidad de cada pieza)</option><option value="total">Total del lote (se reparte según la cantidad)</option></select></label>
       {usaFam ? <label>Horas-hombre totales (plan)<span className="incalc"><input type="text" readOnly disabled value={sinEst.length === ts.length ? 'sin estimación' : fN(ts.reduce((a, t) => a + nuevoHH(t), 0)) + ' h (suma de las piezas)'} /></span></label>
       : <label>{f.hhModo === 'total' ? 'Horas-hombre totales (plan)' : f.hhModo === 'unidad' ? 'Horas por unidad (plan)' : 'Horas por pieza (plan)'}<span className="incalc"><input type="number" min="0" step="0.5" placeholder={'hoy suman ' + fN(hhAct)} value={f.hh} onChange={e => set('hh', e.target.value)} /><CalcBtn cant={f.hhModo === 'total' ? cantT : 1} titulo={f.hhModo === 'total' ? 'Horas-hombre totales del lote' : 'Horas-hombre de cada pieza'} onUse={v => set('hh', String(Math.round(v * 100) / 100))} /></span></label>}
       <label>Horas reales totales<span className="incalc"><input type="number" min="0" step="0.25" placeholder={'hoy suman ' + fN(realAct)} value={f.real} onChange={e => set('real', e.target.value)} /><CalcBtn cant={cantT} titulo="Horas reales totales del lote" onUse={v => set('real', String(Math.round(v * 100) / 100))} /></span></label>
@@ -2485,12 +2491,14 @@ function LoteEditor({ ids, titulo, onClose }) {
       <label className="chk lote-seg"><input type="checkbox" checked={f.seguidas} onChange={e => set('seguidas', e.target.checked)} /> Una detrás de la otra (si no, todas arrancan a esa hora)</label>
       <div className="g2 lote-ops"><span className="mut">Operarios {f.ops ? '' : '(no cambiar)'}</span><div className="row wrap">{ops.map(o => { const on = f.ops && f.ops.includes(o.id); return <button key={o.id} className={'togb' + (on ? ' on' : '')} onClick={() => set('ops', on ? (f.ops.filter(x => x !== o.id).length ? f.ops.filter(x => x !== o.id) : null) : [...(f.ops || []), o.id])}>{o.nombre}</button>; })}</div></div>
     </div>
+    {sugerirProm && <p className="hint">Sugerencia: {conHist.length === ts.length ? 'las ' + ts.length + ' piezas tienen' : conHist.length + ' de ' + ts.length + ' piezas tienen'} tiempo de familia o ya se fabricaron antes. Con el promedio de cada una el lote suma <b>{fN(sugTot)} h</b> (hoy {fN(hhAct)} h). <button type="button" className="btn sm sug-b" title="La sugerencia no se aplica sola: antes de aplicar se ve pieza por pieza en la tabla" onClick={() => setF(p => ({ ...p, hhModo: 'familia', hhPrev: p.hhModo }))}>Usar el promedio de cada pieza</button></p>}
+    {usaFam && conHist.some(t => estFam(t).fuente === 'promedio') && <p className="hint">{conHist.filter(t => estFam(t).fuente === 'promedio').length === 1 ? '1 pieza no tiene familia y usa' : conHist.filter(t => estFam(t).fuente === 'promedio').length + ' piezas no tienen familia y usan'} el promedio de sus fabricaciones anteriores.</p>}
     {usaFam && EST.fam && <p className="hint">Familia <b>{EST.fam.nombre}</b>{E.porUnion(EST.fam) ? ' (por unión)' : ''}.{EST.fu && EST.fu.porUnion != null ? ` Cada unión lleva ${fN(EST.fu.porUnion)} h${EST.fu.base ? ` (base ${fN(EST.fu.base)} h${EST.fu.n ? ' corregida con ' + EST.fu.n + (EST.fu.n === 1 ? ' fabricación medida' : ' fabricaciones medidas') : ''})` : ''}.` : ''}</p>}
     {usaFam && sinEst.length > 0 && <p className="note">{sinEst.length === ts.length ? 'Ninguna pieza tiene estimación' : `${sinEst.length} de ${ts.length} piezas no tienen estimación`} ({[...new Set(sinEst.map(t => estFam(t).motivo))].join('; ')}): {sinEst.length === ts.length ? 'elegí una familia de tiempo o cambiá el modo de horas.' : 'conservan las horas que ya tienen.'}{sinEst.some(t => estFam(t).motivo === 'sin uniones en la ficha') ? ' Escribí las uniones en la columna Uniones de la tabla.' : ''}</p>}
     <div className="scroll"><table className="tt lote-t"><thead><tr><th>Ensamblaje</th><th>Dentro de</th><th className="num">Cant.</th><th className="num">% del total</th><th className="num">HH plan</th><th className="num">HH real</th><th>Familia</th>{colUn && <th className="num">Uniones</th>}<th>Estado</th><th>Inicio</th></tr></thead>
       <tbody>{ts.map(t => { const rt = V.rootOf(t), pa = t.parentId && V.byId[t.parentId]; const h0 = Number(t.hh) || 0, h1 = nuevoHH(t), r0 = Number(t.hhReal) || 0, r1 = nuevoReal(t);
         return <tr key={t.id}><td>{rt.id === t.id ? '—' : rt.nombre}</td><td>{pa && pa.id !== rt.id ? pa.nombre : '—'}</td><td className="num">{t.cant}</td><td className="num">{Math.round(peso(t) * 100)}%</td>
-          <td className="num">{h1 !== h0 ? <><s className="mut">{fN(h0)}</s> → <b>{fN(h1)}</b></> : fN(h0)}{usaFam && (() => { const es = estFam(t); return es.hh != null ? <small className="mut" style={{ display: 'block' }}>{es.hi.uniones ? `${es.hi.uniones} uniones × ${fN(es.hi.porUnion)} h` : `${fN(es.hi.porUnidad)} h por unidad`}{es.u > 1 ? ` × ${es.u}` : ''}</small> : <small className="c-bad" style={{ display: 'block' }}>{es.motivo}</small>; })()}</td><td className="num">{r1 !== r0 ? <><s className="mut">{fN(r0)}</s> → <b>{fN(r1)}</b></> : (r0 ? fN(r0) : '—')}</td>
+          <td className="num">{h1 !== h0 ? <><s className="mut">{fN(h0)}</s> → <b>{fN(h1)}</b></> : fN(h0)}{usaFam && (() => { const es = estFam(t); return es.hh != null ? <small className="mut" style={{ display: 'block' }}>{es.hi.uniones ? `${es.hi.uniones} uniones × ${fN(es.hi.porUnion)} h` : `${fN(es.hi.porUnidad)} h por unidad${es.fuente === 'promedio' ? ` · promedio de ${es.hi.n} ${es.hi.n === 1 ? 'vez' : 'veces'}` : ''}`}{es.u > 1 ? ` × ${es.u}` : ''}</small> : <small className="c-bad" style={{ display: 'block' }}>{es.motivo}</small>; })()}</td><td className="num">{r1 !== r0 ? <><s className="mut">{fN(r0)}</s> → <b>{fN(r1)}</b></> : (r0 ? fN(r0) : '—')}</td>
           <td>{(() => { const a = E.familiaDe(S, kF(t)), n = !pm.admin || !f.famId ? a : f.famId === '-' ? null : f.famId === '+' ? { id: '+', nombre: f.famNueva.trim() || 'nueva' } : FAMS.find(x => x.id === f.famId); const tx = x => x ? x.nombre : '—'; return (a ? a.id : '') !== (n ? n.id : '') ? <><s className="mut">{tx(a)}</s> → <b>{tx(n)}</b></> : tx(a); })()}</td>{colUn && <td className="num">{(() => { const es = estFam(t), k = kF(t); return es.fm && E.porUnion(es.fm) ? <input type="number" min="0" step="1" style={{ width: 64 }} aria-label="Uniones de la pieza" placeholder={String(E.unionesDe(S, k) || '—')} value={f.un[k] != null ? f.un[k] : ''} onChange={e => setF(p => ({ ...p, un: { ...p.un, [k]: e.target.value } }))} /> : '—'; })()}</td>}<td>{estTxt(f.estado || (V.D[t.id].parent ? V.D[t.id].estado : estDe(t)))}</td><td>{fDT(t.inicio)}</td></tr>; })}</tbody></table></div>
   </Modal>;
 }
@@ -3756,7 +3764,7 @@ function FichaDlg({ k, nombre, onClose }) {
   const [f, setF] = useState({ stockId: f0.stockId || '', largoU: f0.largoU ?? '', corteU: f0.corteU ?? '', chapa: !!f0.chapa, noMat: !!f0.noMat, consumoU: f0.consumoU ?? '', material: f0.material || '', pesoU: f0.pesoU ?? '', uniones: f0.uniones ?? '', rectA: f0.rectA ?? '', rectB: f0.rectB ?? '' });
   const [q, setQ] = useState(''); const set = p => setF(x => ({ ...x, ...p }));
   // familia de tiempo: la pieza comparte el tiempo y, si no elige otro, el material de la familia (el largo y el peso son de cada pieza)
-  const FAMS = S.familias || [], sgF = useMemo(() => !f0.familia ? E.sugerirFamilia(S, k, nombre) : null, []);
+  const FAMS = famOrden(S), sgF = useMemo(() => !f0.familia ? E.sugerirFamilia(S, k, nombre) : null, []);
   const [famId, setFamId] = useState(f0.familia || ''); const [famNueva, setFamNueva] = useState(''); const [tipoNueva, setTipoNueva] = useState('');
   const fam = FAMS.find(x => x.id === famId) || null, esUn = famId === '+' ? tipoNueva === 'union' : E.porUnion(fam), fb = fam && fam.ficha && (fam.ficha.stockId || fam.ficha.chapa || fam.ficha.noMat) ? fam.ficha : null;
   const [usarFam, setUsarFam] = useState(() => !E.matPropio(f0)); const conFam = !!fb && usarFam;
@@ -3928,7 +3936,7 @@ function Tiempos() {
         <button className="btn sm" onClick={() => setAb(ab.length ? [] : vis.map(g => g.k))}>{ab.length ? 'Cerrar todas' : 'Abrir todas'}</button>
         <select id="ti-ord" aria-label="Ordenar" value={orden} onChange={e => setOrden(e.target.value)}><option value="num">Orden: número correlativo</option><option value="costo-d">Orden: mayor costo</option><option value="costo-a">Orden: menor costo</option><option value="falta">Orden: costo incompleto primero</option></select>
         {pm.admin && sel.length > 0 && <button className="btn pri-b" onClick={() => setAgr(true)} title="Las piezas tildadas pasan a compartir el tiempo estándar">Agrupar en familia (Group) <small>{sel.length}</small></button>}
-        {(S.familias || []).length > 0 && <button className="btn" onClick={() => setVfam(true)}>Familias <small>{(S.familias || []).length}</small></button>}
+        <button className="btn" onClick={() => setVfam(true)}>Familias{(S.familias || []).length > 0 && <> <small>{(S.familias || []).length}</small></>}</button>
         {pm.admin && <button className="btn" onClick={() => setFfich(true)} title="Toma material y peso por unidad de las fabricaciones ya cargadas (historial del Costeador y tareas de la app)">Completar fichas desde el historial</button>}
         {pm.admin && <button className="btn pri-b" onClick={() => setCot({})}>+ Cotizar</button>}
       </div></div>
@@ -4010,7 +4018,7 @@ function DesgCosto({ r, c }) {
 }
 // Agrupar en familia: las piezas tildadas van a una familia existente o a una nueva
 function AgruparDlg({ ks, G, onClose }) {
-  const { S, up, ui } = useApp(); const FAMS = S.familias || [];
+  const { S, up, ui } = useApp(); const FAMS = famOrden(S);
   const ya = [...new Set(ks.map(k => (E.familiaDe(S, k) || {}).id).filter(Boolean))];
   const [id, setId] = useState(ya.length === 1 ? ya[0] : FAMS.length ? '' : '+'); const [nom, setNom] = useState(''); const [tipo, setTipo] = useState(''); const [base, setBase] = useState(''); const [peso, setPeso] = useState('3');
   const gs = ks.map(k => G.find(g => g.k === k)).filter(Boolean), ops = [...new Set(gs.map(g => g.operacionId).filter(Boolean))];
@@ -4038,24 +4046,53 @@ function AgruparDlg({ ks, G, onClose }) {
         <label>vale como <input type="number" min="1" step="1" value={peso} disabled={!(Number(base) > 0)} onChange={e => setPeso(e.target.value)} /> fabricaciones</label></div>}</>}
   </Modal>;
 }
+// 14/12: familias ordenadas: primero por tipo (la operación elegida, en el orden de Configuración; sin tipo al final) y después alfabéticamente
+const famOrden = S => { const ops = S.operaciones || [], pos = f => { const i = ops.findIndex(o => o.id === f.operacionId); return i < 0 ? 9999 : i; };
+  return [...(S.familias || [])].sort((x, y) => pos(x) - pos(y) || (x.nombre || '').localeCompare(y.nombre || '', 'es', { sensitivity: 'base' })); };
+// Crear o editar una familia de tiempo sin elegir piezas antes (14/12): nombre, tipo (operación) y por pieza / por unión; cada cambio y el borrado piden confirmación
+function FamiliaEdit({ x, onClose }) {   // x: la familia a editar, o null para crear una nueva (sin piezas)
+  const { S, up, ui } = useApp();
+  const [nom, setNom] = useState(x ? x.nombre : ''), [op, setOp] = useState(x && x.operacionId || ''), [tipo, setTipo] = useState(x && E.porUnion(x) ? 'union' : ''), [base, setBase] = useState(''), [peso, setPeso] = useState('3');
+  const guardar = () => {
+    const n = nom.trim(); if (!n) { ui.toast('Poné el nombre de la familia'); return; }
+    if ((S.familias || []).some(f => (!x || f.id !== x.id) && (f.nombre || '').trim().toLowerCase() === n.toLowerCase())) { ui.toast('Ya hay una familia con ese nombre'); return; }
+    if (!x) { up(s => { const [a, id] = nuevaFam(s, n, null, tipo, Number(base) > 0 ? { base: Math.round(Number(base) * 1000) / 1000, basePeso: Math.max(1, Math.round(Number(peso)) || 3) } : null); return { ...a, familias: a.familias.map(f => f.id === id && op ? { ...f, operacionId: op } : f) }; });
+      ui.toast('Familia creada: ' + n); onClose(); return; }
+    const lin = [], un0 = E.porUnion(x), un1 = tipo === 'union';
+    if (n !== x.nombre) lin.push(`nombre "${x.nombre}" → "${n}"`);
+    if (op !== (x.operacionId || '')) lin.push(`tipo ${x.operacionId ? operName(S, x.operacionId) : 'sin tipo'} → ${op ? operName(S, op) : 'sin tipo'}`);
+    if (un0 !== un1) lin.push(un1 ? 'pasa a familia por unión' : 'pasa a familia por pieza');
+    if (!lin.length) { onClose(); return; }
+    ui.confirmar({ titulo: '¿Guardar los cambios de la familia?', si: 'Sí, guardar',
+      texto: `Familia "${x.nombre}": ${lin.join('; ')}.` + (un0 === un1 ? '' : un1 ? ' Cada pieza va a necesitar sus uniones cargadas para tener tiempo estándar.' : ' Todas sus piezas van a llevar el mismo tiempo por unidad (las uniones quedan guardadas en las fichas).'),
+      onSi: () => { up(s => ({ ...s, familias: (s.familias || []).map(f => { if (f.id !== x.id) return f; const r = { ...f, nombre: n }; if (op) r.operacionId = op; else delete r.operacionId; if (un1) r.tipo = 'union'; else delete r.tipo; return r; }) })); ui.toast('Familia actualizada'); onClose(); } }); };
+  const borrar = () => ui.confirmar({ titulo: '¿Borrar la familia?', peligro: true, si: 'Sí, borrar', texto: `Se borra la familia "${x.nombre}". Sus piezas vuelven a tener su tiempo propio y su propio material.`,
+    onSi: () => { up(s => ({ ...ponFam(s, E.codsFamilia(s, x.id), ''), familias: (s.familias || []).filter(f => f.id !== x.id) })); ui.toast('Familia borrada'); onClose(); } });
+  return <Modal title={x ? 'Editar familia de tiempo' : 'Nueva familia de tiempo'} arriba onClose={onClose} foot={<>{x && <button className="btn" onClick={borrar}>🗑 Borrar</button>}<span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" data-enter onClick={guardar}>{x ? 'Guardar' : 'Crear'}</button></>}>
+    <label>Nombre de la familia<input autoFocus value={nom} onChange={e => setNom(e.target.value)} placeholder={tipo === 'union' ? 'por ejemplo Bastidor caño 40×40' : 'por ejemplo Eje motor cinta, motor 1,5 HP'} /></label>
+    <label>Tipo (operación)<select value={op} onChange={e => setOp(e.target.value)}><option value="">— Sin tipo —</option>{(S.operaciones || []).map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select></label>
+    <TipoFam v={tipo} set={setTipo} />
+    {!x && tipo === 'union' && <div className="row fambase"><label>Base medida (h por unión) <input type="number" min="0" step="0.01" value={base} onChange={e => setBase(e.target.value)} placeholder="opcional, por ejemplo 0,83" /></label>
+      <label>vale como <input type="number" min="1" step="1" value={peso} disabled={!(Number(base) > 0)} onChange={e => setPeso(e.target.value)} /> fabricaciones</label></div>}
+    {!x && <p className="mut">Queda vacía: después le sumás piezas desde Tiempos y Costos («Agrupar en familia») o desde la ficha de cada pieza.</p>}
+  </Modal>;
+}
 // Familias: ver sus piezas, cambiarles el nombre, sacar piezas o borrar la familia (las piezas vuelven a su tiempo propio)
 function FamiliasDlg({ G, onClose }) {
-  const { S, up, ui, pm, stock } = useApp(); const NOM = useMemo(() => E.nombresPiezas(S), [S.tareas, S.historico, S.cotizaciones]);
-  const ren = x => { const n = prompt('Nombre de la familia', x.nombre); if (n && n.trim()) up(s => ({ ...s, familias: (s.familias || []).map(f => f.id === x.id ? { ...f, nombre: n.trim() } : f) })); };
-  const borrar = x => { if (!confirm(`¿Borrar la familia "${x.nombre}"? Sus piezas vuelven a tener su tiempo propio y su propio material.`)) return;
-    up(s => ({ ...ponFam(s, E.codsFamilia(s, x.id), ''), familias: (s.familias || []).filter(f => f.id !== x.id) })); ui.toast('Familia borrada'); };
+  const { S, up, ui, pm, stock } = useApp(); const [ed, setEd] = useState(null); const FL = famOrden(S), gOp = f => (S.operaciones || []).some(o => o.id === f.operacionId) ? f.operacionId : ''; const NOM = useMemo(() => E.nombresPiezas(S), [S.tareas, S.historico, S.cotizaciones]);
   const sacar = (x, k) => { up(s => ponFam(s, [k], '')); ui.toast('Pieza sacada de la familia ' + x.nombre); };
-  const tipoFam = (x, t) => { if (!confirm(t === 'union' ? `¿Pasar "${x.nombre}" a familia por unión? Cada pieza va a necesitar sus uniones cargadas para tener tiempo estándar.` : `¿Pasar "${x.nombre}" a familia por pieza? Todas sus piezas van a llevar el mismo tiempo por unidad (las uniones quedan guardadas en las fichas).`)) return;
-    up(s => ({ ...s, familias: (s.familias || []).map(f => { if (f.id !== x.id) return f; const r = { ...f }; if (t === 'union') r.tipo = 'union'; else delete r.tipo; return r; }) })); };
   const enterBlur = e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); e.target.blur(); } };
   const ponBase = (x, campo, v) => { const n = campo === 'basePeso' ? Math.round(Number(v)) : Math.round(Number(v) * 1000) / 1000; if ((Number(x[campo]) || 0) === (n > 0 ? n : 0)) return;
     up(s => ({ ...s, familias: (s.familias || []).map(f => { if (f.id !== x.id) return f; const r = { ...f }; if (n > 0) r[campo] = n; else delete r[campo]; return r; }) })); };
   const ponUn = (k, v) => { const n = Math.round(Number(v)); if (n === E.unionesDe(S, k) || (!(n > 0) && !E.unionesDe(S, k))) return; up(s => conFicha(s, k, { uniones: n > 0 ? n : '' })); };
   return <Modal title="Familias de tiempo" wide onClose={onClose} foot={<><span className="sp" /><button className="btn pri-b" data-enter onClick={onClose}>Listo</button></>}>
-    <p className="mut">Cada familia junta piezas que se fabrican igual. Para sumar piezas: tildalas en Tiempos y Costos y tocá "Agrupar en familia", o elegí la familia en la ficha de la pieza. Para cambiar el material de la familia, abrí la ficha de una de sus piezas.</p>
-    {(S.familias || []).map(x => { const ks = E.codsFamilia(S, x.id), un = E.porUnion(x), fu = un ? E.famUnion(S, x) : null, h = !un && ks.length ? E.historial(S, ks[0]) : null, fb = x.ficha || {}, it = fb.stockId && stock && stock.items ? stock.items.find(i => i.id === fb.stockId) : null;
-      return <div key={x.id} className="famcard"><div className="row"><b>{x.nombre}</b>{un && <span className="tag fam">por unión</span>}<span className="mut">{un ? fu && fu.porUnion != null ? `${fHM(fu.porUnion)} (${fH2(fu.porUnion)} h) por unión · ${baseTxt(fu)}` : 'sin fabricaciones con uniones ni base' : h ? `${fHM(h.porUnidad)} por unidad · ${h.n} ${h.n === 1 ? 'vez' : 'veces'}` : 'sin fabricaciones'}</span><span className="sp" />
-        {pm.admin && <><button className="btn sm" onClick={() => tipoFam(x, un ? '' : 'union')} title={un ? 'Todas las piezas con el mismo tiempo por unidad' : 'Tiempo por unión soldada × uniones de cada pieza'}>{un ? 'Pasar a por pieza' : 'Pasar a por unión'}</button><button className="btn sm" onClick={() => ren(x)}>✎ Nombre</button><button className="btn sm" onClick={() => borrar(x)}>🗑 Borrar</button></>}</div>
+    <div className="row"><p className="mut" style={{ flex: 1, margin: 0 }}>Cada familia junta piezas que se fabrican igual. Van ordenadas por tipo (la operación) y después por nombre. Para sumar piezas: tildalas en Tiempos y Costos y tocá "Agrupar en familia", o elegí la familia en la ficha de la pieza. Para cambiar el material de la familia, abrí la ficha de una de sus piezas.</p>{pm.admin && <button className="btn pri-b" onClick={() => setEd('nueva')}>+ Nueva familia</button>}</div>
+    {ed && <FamiliaEdit x={ed === 'nueva' ? null : FL.find(f => f.id === ed) || null} onClose={() => setEd(null)} />}
+    {FL.length === 0 && <p className="note">Todavía no hay familias. Creá una con «+ Nueva familia».</p>}
+    {FL.map((x, i) => { const ks = E.codsFamilia(S, x.id), un = E.porUnion(x), fu = un ? E.famUnion(S, x) : null, h = !un && ks.length ? E.historial(S, ks[0]) : null, fb = x.ficha || {}, it = fb.stockId && stock && stock.items ? stock.items.find(i => i.id === fb.stockId) : null;
+      const hdr = i === 0 || gOp(FL[i - 1]) !== gOp(x) ? <h3 key={'h' + x.id} style={{ margin: '16px 0 6px', fontSize: '1.05rem', opacity: .9 }}>{gOp(x) ? operName(S, gOp(x)) : 'Sin tipo'}</h3> : null;
+      return [hdr, <div key={x.id} className="famcard"><div className="row"><b>{x.nombre}</b>{un && <span className="tag fam">por unión</span>}<span className="mut">{un ? fu && fu.porUnion != null ? `${fHM(fu.porUnion)} (${fH2(fu.porUnion)} h) por unión · ${baseTxt(fu)}` : 'sin fabricaciones con uniones ni base' : h ? `${fHM(h.porUnidad)} por unidad · ${h.n} ${h.n === 1 ? 'vez' : 'veces'}` : 'sin fabricaciones'}</span><span className="sp" />
+        {pm.admin && <button className="btn sm" onClick={() => setEd(x.id)} title="Cambiar el nombre, el tipo o borrar la familia">✎ Editar</button>}</div>
         {un && <div className="row fambase"><label>Base medida (h por unión) <input key={'b' + (x.base || '')} type="number" min="0" step="0.01" disabled={!pm.admin} defaultValue={x.base || ''} placeholder="por ejemplo 0,83" onBlur={e => ponBase(x, 'base', e.target.value)} onKeyDown={enterBlur} /></label>
           <label>vale como <input key={'p' + (x.basePeso || '')} type="number" min="1" step="1" disabled={!pm.admin || !x.base} defaultValue={x.basePeso || 3} onBlur={e => ponBase(x, 'basePeso', e.target.value)} onKeyDown={enterBlur} /> fabricaciones</label>
           <small className="mut">Las horas por unión arrancan en la base y cada fabricación medida las va corrigiendo.</small></div>}
@@ -4063,7 +4100,7 @@ function FamiliasDlg({ G, onClose }) {
         <small className="mut">Material de la familia: {fb.noMat ? 'no consume material de stock' : fb.stockId || fb.chapa ? (fb.chapa ? 'sale de chapa' : '') + (it ? (fb.chapa ? ' · ' : '') + nomIt(it) : fb.chapa ? '' : 'ítem de StockApp') : 'sin cargar (cada pieza el suyo)'}</small>
         <ul className="famlst">{ks.map(k => { const g = G.find(y => y.k === k); return <li key={k}><span>{NOM[k] || k.toUpperCase()}</span>{un && <label className="famun">Uniones <input key={E.unionesDe(S, k)} type="number" min="1" step="1" disabled={!pm.admin} defaultValue={E.unionesDe(S, k) || ''} placeholder="—" onBlur={e => ponUn(k, e.target.value)} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); e.target.blur(); } }} /></label>}
           {un && fu && fu.porUnion != null && E.unionesDe(S, k) > 0 && <span className="mut"> → {fHM(fu.porUnion * E.unionesDe(S, k))} por unidad</span>} <span className="mut">· {g && g.n ? `${fHM(g.prom)} propio (${g.n} ${g.n === 1 ? 'vez' : 'veces'})` : 'sin fabricaciones'}{E.matPropio(E.fichaPropia(S, k)) ? ' · material propio' : ''}</span>
-          {pm.admin && <button className="lnk sm" onClick={() => sacar(x, k)}>sacar</button>} <button className="lnk sm" onClick={() => ui.ficha({ key: k, nombre: NOM[k] || k })}>ficha</button></li>; })}</ul></div>; })}
+          {pm.admin && <button className="lnk sm" onClick={() => sacar(x, k)}>sacar</button>} <button className="lnk sm" onClick={() => ui.ficha({ key: k, nombre: NOM[k] || k })}>ficha</button></li>; })}</ul></div>]; })}
   </Modal>;
 }
 // Completar fichas desde el historial: vista previa por pieza y se aplica solo con "Aplicar"
