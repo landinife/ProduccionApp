@@ -451,7 +451,7 @@ export function unassign(S, id, op) {
 }
 // Clase de un proyecto: proyecto común, caso de Post Venta (pv) o caso de Taller (tl, trabajos para el propio taller)
 export const claseP = p => !p ? 'proy' : p.pv ? 'pv' : p.tl ? 'tl' : 'proy';
-export const blankTask = (tipo, proyId, pv) => ({ id: uid(), tipo, proyId: proyId || null, parentId: null, orden: '', cliente: '', entrega: '', creada: today(), codigo: '', nombre: '', cant: 1, prioridad: 'media', operacionId: '', ops: [], turno: 'normal', inicio: null, hh: 0, estado: 'pendiente', avance: 0, hhReal: 0, finReal: null, preds: [], empuje: null, ...(pv ? { despachar: false, origen: 'fabricada', motivo: '', cantEnv: 0, fechaEnvio: '', remito: '', destinatario: '', remitoOk: false } : {}) });
+export const blankTask = (tipo, proyId, pv) => ({ id: uid(), tipo, proyId: proyId || null, parentId: null, orden: '', cliente: '', entrega: '', creada: today(), codigo: '', nombre: '', cant: 1, prioridad: 'media', operacionId: '', ops: [], turno: 'ambos', inicio: null, hh: 0, estado: 'pendiente', avance: 0, hhReal: 0, finReal: null, preds: [], empuje: null, ...(pv ? { despachar: false, origen: 'fabricada', motivo: '', cantEnv: 0, fechaEnvio: '', remito: '', destinatario: '', remitoOk: false } : {}) });
 // Post Venta (04/12): una pieza "se despacha" salvo que tenga despachar: false (los subproductos para armar otra pieza). Las piezas cargadas antes, sin el dato, se despachan.
 export const seDespacha = t => t.despachar !== false;
 
@@ -899,6 +899,21 @@ export function pasarTurno(S, id, turno, { correr } = {}) {
   const S2 = partir(S, id, { turno, correr: correr === undefined ? corriendo(t) : correr });
   const nueva = S2.tareas.find(x => !S.tareas.some(y => y.id === x.id));
   return reflow(S2, nueva ? nueva.id : id);
+}
+// Tareas abiertas que todavía no usan "Normal + extra" (para pasarlas de una vez)
+export const abiertasSinAmbos = S => S.tareas.filter(t => t.estado !== 'terminada' && (t.turno || 'normal') !== 'ambos');
+// Pasa las abiertas a "Normal + extra": las que no empezaron cambian directo; las que ya tienen horas hechas se parten
+// (lo hecho queda en su turno y lo que falta sigue en normal + extra), igual que al cambiar el turno en la tabla
+export function pasarAbiertasAAmbos(S) {
+  let n = 0, partidas = 0;
+  const S2 = abiertasSinAmbos(S).map(t => t.id).reduce((a, id) => {
+    const t = a.tareas.find(x => x.id === id); if (!t || t.estado === 'terminada' || t.turno === 'ambos') return a; n++;
+    if (!isLeaf(a, id)) return { ...a, tareas: a.tareas.map(x => x.id === id ? { ...x, turno: 'ambos' } : x) };
+    if (llevado(a, t) > 0 || Number(t.avance) > 0) { partidas++; const b = pasarTurno(a, id, 'ambos');   // la original queda como contenedor de sus partes: también pasa a normal + extra
+      return { ...b, tareas: b.tareas.map(x => x.id === id && x.estado !== 'terminada' ? { ...x, turno: 'ambos' } : x) }; }
+    return patchTask(a, id, { turno: 'ambos' }, true);
+  }, S);
+  return { S: S2, n, partidas };
 }
 // desde: fecha y hora pasada en que en realidad arrancó (el cronómetro cuenta desde ahí y lo que el operario tenía en curso se pausa a esa hora)
 export function iniciar(S, id, { desde } = {}) {
@@ -1696,7 +1711,7 @@ export function sample() {
   S.extras['o8|' + addDays(B, 5)] = 4;
   S.extras['o1|' + day(3)] = 2; S.extraModo['o1|' + day(3)] = 'sigue';
   const T = [];
-  const mk = (id, base, x) => { T.push({ ...blankTask(base.tipo, base.proyId), id, ...x }); };
+  const mk = (id, base, x) => { T.push({ ...blankTask(base.tipo, base.proyId), turno: 'normal', id, ...x }); };
   const at = (n, h = '07:00') => `${day(n)}T${h}`;
   const P1 = { tipo: 'proy', proyId: 'p1' }, P2 = { tipo: 'proy', proyId: 'p2' }, R = { tipo: 'rep' };
   // Proyecto ESC
