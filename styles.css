@@ -1775,3 +1775,26 @@ button.pproc-at:hover, button.pproc-at[aria-pressed="true"] { background: color-
 .tmat tr.matdet .tdg tbody tr:not(.matg):hover > td { background: color-mix(in srgb, var(--accent) 6%, transparent); }
 .tmat tr.matdet .tmatg tr.matg > td { background: color-mix(in srgb, var(--accent) 8%, transparent); }
 .tmat tr.matdet .tmatg tr.matg:hover > td { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+/* 15/12: Planificar eligiendo piezas y cargando las que no tienen horas */
+.plan3-sel { gap: 6px 12px; flex-wrap: wrap; font-size: 13px; }
+.plan3-pn input[type=checkbox], .plan3-shn input[type=checkbox] { vertical-align: middle; margin-right: 4px; }
+.plan3-sinh { display: flex; flex-direction: column; gap: 6px; margin-bottom: 0; }
+.plan3-sinh p { margin: 0; }
+.plan3-sh { border-top: 1px solid var(--line); padding-top: 6px; }
+.plan3-shn { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.plan3-shn b { overflow-wrap: anywhere; }
+.plan3-shn .tag { margin-left: auto; }
+.plan3-shd { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 5px 0 0 22px; font-size: 13px; }
+.plan3-shw { display: block; margin: 1px 0 0 22px; overflow-wrap: anywhere; }
+.plan3-shd label.row { gap: 6px; }
+.plan3-fam { display: flex; align-items: flex-start; gap: 6px; flex: 1 1 100%; min-width: 0; }
+.plan3-fam > .mut, .plan3-matr > .mut { width: 52px; flex-shrink: 0; }
+.plan3-matr { display: flex; align-items: center; gap: 6px; flex: 1 1 100%; min-width: 0; }
+.plan3-matr .btn { margin-left: auto; }
+.plan3-fam > .mut { padding-top: 6px; }
+.plan3-fam .fsel { flex: 1; min-width: 0; }
+.plan3-mat { color: var(--ok); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.plan3-mat.falta { color: var(--warn); }
+.plan3-exc { border: 1px dashed var(--line); border-radius: 8px; padding: 6px 9px; font-size: 13px; }
+.plan3-exc summary { cursor: pointer; }
+.plan3-exc label { margin-top: 4px; }

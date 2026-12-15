@@ -1573,7 +1573,7 @@ const finPreds = (S, ids) => ids.reduce((a, p) => { const pt = S.tareas.find(x =
 // ---- Planificar un proyecto completo ----
 // Toma las piezas pendientes del proyecto, respeta las dependencias (preds, etapas y piezas hijas) y le da cada una
 // al operario (con esa operación como principal o secundaria) que la termine antes, detrás de lo que ya tiene en marcha.
-// Horas: las ya cargadas; si no hay, el promedio de lo ya fabricado; si es una pieza nueva, no planifica y la pide en "faltan".
+// Horas: las cargadas en la ventana o las de la pieza; si no tiene, no la planifica y la pide en "faltan" (el resto se planifica igual).
 // horas = { idTarea: horas } con lo que el usuario cargó para las piezas nuevas.
 // Por defecto solo planifica las pendientes que todavía no tienen día ni operario (las ya planificadas quedan donde están);
 // con opts.todas = true vuelve a planificar también las ya planificadas.
@@ -1592,7 +1592,9 @@ export function planificarGrupo(S, filtro, horas = {}, opts = {}) {
   const capaz = t => !(opts.operarios && opts.operarios.length) || S.operarios.some(o => opts.operarios.includes(o.id) && o.activo && (o.op1 === opDeT(t) || o.op2 === opDeT(t)));
   const pend = S.tareas.filter(t => filtro(t) && isLeaf(S, t.id) && esPend(t) && !t.tercerizada && !estaFrenada(t) && !t.sinFecha && (opts.todas || !t.inicio || !t.ops.length) && (!opts.op || opDeT(t) === opts.op) && capaz(t));
   const faltan = [], noPudo = [], hhDe = {}, opDe = {}, origen = {}, elig = {};
-  pend.forEach(t => {
+  // 15/12: opts.excluir = piezas que el usuario destildó: no se planifican (quedan en "excluidas" para volver a tildarlas)
+  const exc = new Set(opts.excluir || []), excluidas = pend.filter(t => exc.has(t.id)).map(t => ({ id: t.id, nombre: t.nombre, cant: t.cant || 1, hh: Number(t.hh) || 0 }));
+  pend.filter(t => !exc.has(t.id)).forEach(t => {
     let h = Number(horas[t.id]); origen[t.id] = 'cargada';
     if (!(h > 0)) { h = Number(t.hh) || 0; origen[t.id] = 'manual'; }
     if (!(h > 0)) { faltan.push({ id: t.id, nombre: t.nombre, cant: t.cant || 1 }); return; }
@@ -1607,10 +1609,10 @@ export function planificarGrupo(S, filtro, horas = {}, opts = {}) {
     if (opts.operarios && opts.operarios.length && !of) elig[t.id] = elig[t.id].filter(e => opts.operarios.includes(e.o.id));
     if (!elig[t.id].length) noPudo.push({ id: t.id, nombre: t.nombre, motivo: op ? `nadie tiene "${nomOp(op)}" como operación` : 'no tiene operación' });
   });
-  if (faltan.length) return { ok: false, S, plan: [], faltan, noPudo, fin: null };
+  // 15/12: las piezas sin horas ya no frenan el plan: quedan en "faltan" (se cargan ahí mismo) y el resto se planifica igual
   // las piezas sin operación (o sin operario que la tenga) ya no bloquean el resto: quedan avisadas y no se planifican
   const bloq = new Set(noPudo.map(x => x.id));
-  const ids = new Set(pend.filter(t => !bloq.has(t.id)).map(t => t.id));
+  const ids = new Set(pend.filter(t => t.id in hhDe && !bloq.has(t.id)).map(t => t.id));
   let W = { ...S, tareas: S.tareas.map(t => ids.has(t.id) ? { ...t, ops: [], inicio: null, empuje: null, hh: hhDe[t.id], operacionId: opDe[t.id] } : t) };
   const PR = {}; pend.filter(t => ids.has(t.id)).forEach(t => { PR[t.id] = predHojas(W, W.tareas.find(x => x.id === t.id)); });
   const rest = new Set(ids), plan = [], avisos = [];
@@ -1637,7 +1639,7 @@ export function planificarGrupo(S, filtro, horas = {}, opts = {}) {
   }
   rest.forEach(id => { const t = S.tareas.find(x => x.id === id); noPudo.push({ id, nombre: t.nombre, motivo: 'depende de una pieza que no se pudo planificar (o hay un ciclo de dependencias)' }); });
   const fin = plan.reduce((a, x) => x.fin > a ? x.fin : a, '') || null;
-  return { ok: !noPudo.length, S: W, plan, faltan: [], noPudo, avisos, fin };
+  return { ok: !noPudo.length && !faltan.length, S: W, plan, faltan, excluidas, noPudo, avisos, fin };
 }
 
 // ---- Sugerencia de horas (27/11): solo propone; la aplica el usuario ----

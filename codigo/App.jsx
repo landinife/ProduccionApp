@@ -208,8 +208,8 @@ const AYUDA = [
     pasos: ['Escribí el ítem (código - descripción).', 'Arriba elegí «Las horas que cargo son»: por 1 unidad o del lote completo.', 'Cargá la operación y las horas-hombre propias del conjunto (solo armado y soldadura).', 'Con «+ Subítem (Add subitem)» sumá cada pieza hija: código, cantidad por conjunto, horas, operación y material.', 'Con «✎ Editar ficha» elegí el ítem real de StockApp para que el material salga por consumo.', 'Revisá Material, Mano de obra y Costo total, y tocá «Guardar».'],
     ojo: ['No entra al promedio de tiempos: cuando fabriques la pieza aparece como «Sugerir N h (cotización, tentativo)» y lo aplicás vos.', 'Hay un solo nivel de subítems.', 'El material genérico por peso es solo un respaldo.'] },
   { k: ['Planificar'], sirve: 'Arma el plan de producción: le pone día y operario a las piezas según operaciones, turnos y dependencias.',
-    pasos: ['Elegí las piezas y, si querés, una operación (o «Todas las operaciones»).', 'Elegí los operarios; al elegir uno ves su calendario.', 'Para rehacer también lo ya planificado, tildá «Volver a planificar también las piezas que ya tienen día y operario».', 'Revisá el plan y tocá «Aplicar plan».'],
-    ojo: ['Piezas nuevas: cargales el tiempo antes de planificar.', 'Si cambiás el operario de una pieza, el resto se recalcula.', '«Volver a lo que sugiere el plan» deshace los cambios hechos a mano.'] },
+    pasos: ['Elegí, si querés, una operación (o «Todas las operaciones»).', 'Destildá las piezas que no querés planificar ahora (quedan en «No incluidas» para volver a tildarlas).', 'A las piezas sin horas cargales ahí mismo las horas (o «Usar N h» si hay sugerencia), la familia y la ficha de material.', 'Elegí los operarios; al elegir uno ves su calendario.', 'Para rehacer también lo ya planificado, tildá «Volver a planificar también las piezas que ya tienen día y operario».', 'Revisá el plan y tocá «Aplicar plan».'],
+    ojo: ['Las piezas sin horas no frenan el plan: quedan afuera hasta que les cargues horas.', 'La familia y la ficha de material se guardan en el momento, aunque después canceles el plan; las horas se guardan al aplicar.', 'Si cambiás el operario de una pieza, el resto se recalcula.', '«Volver a lo que sugiere el plan» deshace los cambios hechos a mano.'] },
   // ----- Configuración -----
   { k: ['Operarios'], sirve: 'La lista de personas de planta. Las tareas se asignan a estos operarios.',
     pasos: ['Tocá «+ Operario» y cargá Apellido y Nombre.', 'Elegí su operación Principal y, si hace otra, la Secundaria.', 'Dejá tildado «Activo» mientras trabaje; «Activo desde» indica desde qué día cuenta.', 'Si no viene todos los días, tildá «Ocasional» y cargá sus días en «Días que viene (ocasionales)».'],
@@ -4328,37 +4328,68 @@ function PlanMenuDlg({ onClose }) {
   </Modal>;
 }
 function PlanificarDlg({ proyId, alcance, onClose, sel, opsIni }) {
-  const { S, up, ui } = useApp(); const p = S.proyectos.find(x => x.id === proyId);
+  const { S, up, ui, pm, stock } = useApp(); const p = S.proyectos.find(x => x.id === proyId);
   const [hs, setHs] = useState({}); const [todas, setTodas] = useState(false); const [op, setOp] = useState(''); const [forz, setForz] = useState({}); const [opsSel, setOpsSel] = useState(opsIni || []); const [calSel, setCalSel] = useState(null);
-  const run = (s, h) => { const o = { todas, op, forzar: forz, operarios: opsSel }; return alcance === 'rep' ? E.planificarRepuestos(s, h, o) : alcance === 'pv' ? E.planificarPV(s, h, o) : alcance === 'tl' ? E.planificarTL(s, h, o) : alcance === 'todo' ? E.planificarTodo(s, h, o) : alcance === 'sel' ? E.planificarSeleccion(s, sel || {}, h, o) : E.planificarProyecto(s, proyId, h, o); };
+  const [excl, setExcl] = useState([]);   // 15/12: piezas destildadas (no se planifican)
+  const run = (s, h) => { const o = { todas, op, forzar: forz, operarios: opsSel, excluir: excl }; return alcance === 'rep' ? E.planificarRepuestos(s, h, o) : alcance === 'pv' ? E.planificarPV(s, h, o) : alcance === 'tl' ? E.planificarTL(s, h, o) : alcance === 'todo' ? E.planificarTodo(s, h, o) : alcance === 'sel' ? E.planificarSeleccion(s, sel || {}, h, o) : E.planificarProyecto(s, proyId, h, o); };
   const horas = useMemo(() => { const o = {}; Object.entries(hs).forEach(([k, v]) => { const n = Number(String(v).replace(',', '.')); if (n > 0) o[k] = n; }); return o; }, [hs]);
-  const r = useMemo(() => run(S, horas), [S, proyId, alcance, sel, horas, todas, op, forz, opsSel]);
-  const aplicar = () => { let n = 0; up(s => { const x = run(s, horas); n = x.plan.length; return n ? x.S : s; }); ui.toast(n ? `Plan aplicado: ${n} ${n === 1 ? 'pieza' : 'piezas'} en el Gantt. Podés deshacerlo.` : 'No había nada para planificar'); onClose(); };
+  const r = useMemo(() => run(S, horas), [S, proyId, alcance, sel, horas, todas, op, forz, opsSel, excl]);
+  const aplicar = () => { let n = 0; up(s => { const x = run(s, horas); n = x.plan.length; return n ? x.S : s; }); const fq = r.faltan.length; ui.toast(n ? `Plan aplicado: ${n} ${n === 1 ? 'pieza' : 'piezas'} en el Gantt${fq ? ` (${fq} sin horas ${fq === 1 ? 'quedó' : 'quedaron'} afuera)` : ''}. Podés deshacerlo.` : 'No había nada para planificar'); onClose(); };
+  // 15/12: elegir qué piezas entran al plan (casillas) y cargar ahí mismo horas, familia y ficha de las que no tienen horas
+  const tildar = (id, si) => setExcl(l => si ? l.filter(x => x !== id) : l.includes(id) ? l : [...l, id]);
+  const todosIds = [...r.plan.map(x => x.id), ...r.faltan.map(x => x.id), ...r.noPudo.filter(x => x.id).map(x => x.id)];
+  const kP = n => E.claveCod((n || '').replace(/\s*\(parte \d+\)\s*$/i, ''));
+  // las que no tenían horas siguen en su lista aunque ya les hayas escrito horas (así se pueden corregir)
+  const sinH = useMemo(() => { const ids = [...new Set([...r.faltan.map(x => x.id), ...Object.keys(hs)])].filter(id => !excl.includes(id));
+    const pos = new Map(S.tareas.map((t, i) => [t.id, i]));   // orden fijo (el de carga), así el renglón no salta al escribir
+    return ids.filter(id => pos.has(id)).sort((a, b) => pos.get(a) - pos.get(b)).map(id => S.tareas[pos.get(id)]); }, [r, hs, excl, S.tareas]);
+  const sugDe = t => E.sugerirHoras(S, t), FAMS = famOrden(S), ORIG_SUG = { familia: 'familia', promedio: 'promedio', cotizacion: 'cotización, tentativo' };
+  const conSug = sinH.filter(t => !(Number(String(hs[t.id] || '').replace(',', '.')) > 0) && sugDe(t));
+  const usarSug = l => setHs(h => { const o = { ...h }; l.forEach(t => { const g = sugDe(t); if (g) o[t.id] = String(g.hh).replace('.', ','); }); return o; });
+  const ponerFam = (t, v) => { const k = kP(t.nombre); if (!k) return; if (v === '+') { ui.ficha({ key: k, nombre: t.nombre }); return; }
+    up(s => ponFam(s, [k], v === '-' ? '' : v)); ui.toast(v && v !== '-' ? 'Familia guardada en la ficha de ' + t.nombre : 'Pieza sin familia'); };
+  const matTxt = t => { const f = E.fichaDe(S, kP(t.nombre)) || {}, it = stock && stock.items ? stock.items.find(i => i.id === f.stockId) : null;
+    return f.noMat ? ['No consume material', true] : f.chapa ? ['Sale de chapa', true] : f.stockId ? [it ? nomIt(it) : 'Ítem de StockApp', true] : ['Sin material', false]; };
+  const donde = t => { const pa = t.parentId && S.tareas.find(x => x.id === t.parentId), pr = t.tipo !== 'rep' && S.proyectos.find(x => x.id === t.proyId);
+    return [t.tipo === 'rep' ? 'Repuesto' + (t.orden ? ' · ' + t.orden : '') : pr ? pr.nombre : '', pa ? pa.nombre : ''].filter(Boolean).join(' › '); };
   const lista = x => S.operarios.filter(o => o.activo).map(o => ({ o, n: o.op1 === x.opId ? 1 : o.op2 === x.opId ? 2 : 3 })).sort((a, b) => a.n - b.n || a.o.nombre.localeCompare(b.o.nombre));
   const orig = { cargada: 'cargada ahora', manual: 'cargada', promedio: 'promedio' };
   // calendario a la derecha: el operario elegido (o el primero del plan), con su estado planificado en vivo
   const Vplan = useMemo(() => E.derive(r.S), [r]);
   const calOp = calSel || opsSel[0] || (r.plan[0] ? r.plan[0].op : null);
   const mesPlan = r.plan.length ? r.plan.reduce((a, x) => x.ini.slice(0, 10) < a ? x.ini.slice(0, 10) : a, '9999').slice(0, 7) : undefined;
-  return <Modal title={alcance === 'rep' ? 'Planificar repuestos' : alcance === 'pv' ? 'Planificar todos los casos de Post Venta' : alcance === 'tl' ? 'Planificar todos los trabajos de Taller' : alcance === 'todo' ? 'Planificar todo' : alcance === 'sel' ? 'Planificar los elegidos' : 'Planificar proyecto' + (p ? ' · ' + p.nombre : '')} onClose={onClose} full foot={<><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" disabled={!r.plan.length || r.faltan.length > 0} onClick={aplicar}>Aplicar plan</button></>}>
+  return <Modal title={alcance === 'rep' ? 'Planificar repuestos' : alcance === 'pv' ? 'Planificar todos los casos de Post Venta' : alcance === 'tl' ? 'Planificar todos los trabajos de Taller' : alcance === 'todo' ? 'Planificar todo' : alcance === 'sel' ? 'Planificar los elegidos' : 'Planificar proyecto' + (p ? ' · ' + p.nombre : '')} onClose={onClose} full foot={<>{r.faltan.length > 0 && r.plan.length > 0 && <span className="mut">{r.faltan.length} sin horas {r.faltan.length === 1 ? 'queda' : 'quedan'} afuera</span>}<span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" disabled={!r.plan.length} onClick={aplicar}>Aplicar plan{r.plan.length ? ` (${r.plan.length})` : ''}</button></>}>
     <div className="plan3">
       {/* 1) Piezas: filtros, avisos y la lista con su operario, inicio, fin y horas */}
       <section className="plan3-c plan3-piezas"><h3>Piezas</h3>
         <label className="row">Operación<select value={op} onChange={e => setOp(e.target.value)} aria-label="Operación a planificar"><option value="">Todas las operaciones</option>{S.operaciones.map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select></label>
         <label className="row"><input type="checkbox" checked={todas} onChange={e => setTodas(e.target.checked)} /> Volver a planificar también las piezas que ya tienen día y operario</label>
         {r.avisos && r.avisos.length > 0 && <div className="aviso-b"><b>Ojo con las dependencias</b>{r.avisos.map((x, i) => <p key={i} className="mut">• {x.nombre} depende de «{x.pred}», que todavía no está planificada: el plan no la espera.</p>)}</div>}
-        {r.faltan.length > 0 && <div className="aviso-b"><b>Piezas nuevas: cargales el tiempo antes de planificar</b>
-          <p className="mut">No hay historial de estas piezas. Poné las horas-hombre (h) de cada una.</p>
-          {r.faltan.map(f => <label key={f.id} className="row">{f.nombre}{f.cant > 1 ? ` (x${f.cant})` : ''}<input inputMode="decimal" style={{ width: 80 }} placeholder="horas" value={hs[f.id] || ''} onChange={e => setHs({ ...hs, [f.id]: e.target.value })} /></label>)}</div>}
-        {r.noPudo.length > 0 && <div className="aviso-b"><b>{r.plan.length ? 'No se planificaron (el resto sí se puede aplicar):' : 'No se pueden planificar:'}</b>{r.noPudo.map(x => <p key={x.id} className="mut">• {x.nombre}: {x.motivo}</p>)}</div>}
+        {todosIds.length + r.excluidas.length > 1 && <div className="row plan3-sel"><span className="mut">Entran al plan <b>{todosIds.length}</b> de {todosIds.length + r.excluidas.length} piezas</span><button type="button" className="lnk sm" onClick={() => setExcl([])}>Tildar todas</button><button type="button" className="lnk sm" onClick={() => setExcl(l => [...new Set([...l, ...todosIds])])}>Destildar todas</button></div>}
+        {sinH.length > 0 && <div className="aviso-b plan3-sinh"><b>Sin horas: cargalas acá para que entren al plan</b>
+          <p className="mut">Mientras no tengan horas, quedan afuera y el resto se planifica igual. La familia y la ficha se guardan en el momento.</p>
+          {conSug.length > 1 && <p><button type="button" className="btn sm" onClick={() => usarSug(conSug)}>Usar la sugerencia en las {conSug.length}</button></p>}
+          {sinH.map(t => { const g = sugDe(t), k = kP(t.nombre), fm = E.familiaDe(S, k), [mt, mOk] = matTxt(t), h = Number(String(hs[t.id] || '').replace(',', '.'));
+            return <div key={t.id} className="plan3-sh">
+              <div className="plan3-shn"><input type="checkbox" checked aria-label={'Incluir ' + t.nombre} onChange={() => tildar(t.id, false)} /><b title={t.nombre}>{t.nombre}</b>{(t.cant || 1) > 1 && <span className="mut"> ×{t.cant}</span>}{h > 0 ? <span className="tag ok">entra al plan</span> : <span className="tag">sin horas</span>}</div>
+              {donde(t) && <small className="mut plan3-shw">{donde(t)}</small>}
+              <div className="plan3-shd">
+                <label className="row">Horas<input inputMode="decimal" style={{ width: 70 }} placeholder="h" value={hs[t.id] || ''} onChange={e => setHs({ ...hs, [t.id]: e.target.value })} aria-label={'Horas de ' + t.nombre} /></label>
+                {g && !(h > 0) && <button type="button" className="btn sm" onClick={() => usarSug([t])}>Usar {fN(g.hh)} h <small className="mut">({ORIG_SUG[g.fuente] || g.fuente})</small></button>}
+                {pm.admin ? <div className="plan3-fam"><span className="mut">Familia</span><FamSelect S={S} FAMS={FAMS} value={fm ? fm.id : '-'} onChange={v => ponerFam(t, v)} antes={[{ v: '-', t: '— Sin familia —' }]} /></div> : fm && <span className="mut">Familia: {fm.nombre}</span>}
+                <div className="plan3-matr"><span className="mut">Material</span><span className={'plan3-mat' + (mOk ? '' : ' falta')} title={mt}>{mOk ? mt : 'sin cargar'}</span>
+                <button type="button" className="btn sm" onClick={() => ui.ficha({ key: k, nombre: t.nombre })}>{pm.admin ? '✎ Ficha' : 'Ver ficha'}</button></div></div></div>; })}</div>}
+        {r.noPudo.length > 0 && <div className="aviso-b"><b>{r.plan.length ? 'No se planificaron (el resto sí se puede aplicar):' : 'No se pueden planificar:'}</b>{r.noPudo.map(x => <p key={x.id} className="mut">{x.id ? <input type="checkbox" checked aria-label={'Incluir ' + x.nombre} onChange={() => tildar(x.id, false)} /> : '• '}{x.nombre}: {x.motivo}</p>)}</div>}
         {r.plan.length > 0 && <><p className="mut">Cada pieza va al operario que la termine antes, detrás de lo que ya tiene y después de las piezas de las que depende. Termina el <b>{fDT(r.fin)}</b>. Si cambiás el operario de una pieza, el resto se recalcula.</p>{Object.keys(forz).length > 0 && <p><button className="btn" onClick={() => setForz({})}>Volver a lo que sugiere el plan</button></p>}
           <div className="plan3-lista">{r.plan.map(x => <div key={x.id} className={'plan3-p' + (x.op === calOp ? ' on' : '')} onClick={() => setCalSel(x.op)}>
-            <div className="plan3-pn" title={x.nombre}>{x.nombre}</div>
+            <div className="plan3-pn" title={x.nombre}><input type="checkbox" checked aria-label={'Incluir ' + x.nombre} onClick={e => e.stopPropagation()} onChange={() => tildar(x.id, false)} /> {x.nombre}</div>
             <div className="plan3-pd">
               <select value={x.op} onClick={e => e.stopPropagation()} onChange={e => setForz({ ...forz, [x.id]: e.target.value })} aria-label={'Operario de ' + x.nombre}>{lista(x).map(({ o, n }) => <option key={o.id} value={o.id}>{o.nombre}{n === 2 ? ' (sec.)' : n === 3 ? ' · sin esa operación' : ''}</option>)}</select>{forz[x.id] && <small className="mut">a mano</small>}
               <span className="plan3-f">{fDT(x.ini)} → {fDT(x.fin)}</span>
               <b className="plan3-h">{fN(x.hh)} h <small className="mut">{orig[x.origen]}</small></b></div></div>)}</div></>}
-        {!r.plan.length && !r.faltan.length && !r.noPudo.length && <p className="mut">No hay piezas pendientes sin planificar{op ? ' de esa operación' : ''}{todas ? '' : ' (las que ya tienen día y operario no se tocan)'}.</p>}
+        {r.excluidas.length > 0 && <details className="plan3-exc"><summary><b>No incluidas</b> <span className="cnt">{r.excluidas.length}</span> <span className="mut">las destildaste: no se planifican</span></summary>
+          {r.excluidas.map(x => <label key={x.id} className="row"><input type="checkbox" checked={false} onChange={() => tildar(x.id, true)} /> {x.nombre}{x.cant > 1 ? ` ×${x.cant}` : ''} <span className="mut">{x.hh > 0 ? fN(x.hh) + ' h' : 'sin horas'}</span></label>)}</details>}
+        {!r.plan.length && !r.faltan.length && !r.noPudo.length && !r.excluidas.length && <p className="mut">No hay piezas pendientes sin planificar{op ? ' de esa operación' : ''}{todas ? '' : ' (las que ya tienen día y operario no se tocan)'}.</p>}
       </section>
       {/* 2) Operarios: filtro (casilla) y resumen del plan de cada uno; tocar el nombre muestra su calendario */}
       <section className="plan3-c plan3-ops"><h3>Operarios</h3>
