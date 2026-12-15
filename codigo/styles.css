@@ -197,7 +197,11 @@ td:hover > .addx, .addx:focus-visible { color: var(--mut); }
 .hoyc b { font: 600 17px var(--f-d); } .hl { font-size: 13px; } .hl em { color: var(--mut); font-style: normal; white-space: nowrap; }
 .toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(24px + env(safe-area-inset-bottom, 0px)); z-index: 60; background: var(--ink); color: var(--bg); font-weight: 500; max-width: calc(100% - 32px); }
 
-.cfg { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); align-items: start; gap: 16px; }
+.cfg { display: flex; flex-direction: column; gap: 16px; }   /* 15/12: secciones una debajo de la otra, agrupadas */
+.cfg > .card.apar { align-self: flex-start; min-width: min(100%, 420px); }
+.cfg-gr { display: flex; flex-direction: column; gap: 8px; }
+.cfg-gr > .card { margin: 0; }
+.cfg-grt { margin: 6px 0 0; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--mut); border-bottom: 1px solid var(--line); padding-bottom: 6px; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 14px; }
 .lrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .lrow > input:not([type]) { flex: 1 1 140px; min-width: 0; }
 .paso { display: inline-flex; align-items: center; gap: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 3px 5px; } .paso select, .paso input { border: 0; padding: 2px 4px; } .paso input { width: 52px; }
