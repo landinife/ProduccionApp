@@ -201,7 +201,8 @@ td:hover > .addx, .addx:focus-visible { color: var(--mut); }
 .cfg > .card.apar { align-self: flex-start; min-width: min(100%, 420px); }
 .cfg-gr { display: flex; flex-direction: column; gap: 8px; }
 .cfg-gr > .card { margin: 0; }
-.cfg-grt { margin: 6px 0 0; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--mut); border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.cfg-grt { margin: 14px 0 2px; font: 700 26px/1.1 var(--f-d); letter-spacing: .06em; text-transform: uppercase; color: var(--accent); border-bottom: 2px solid color-mix(in srgb, var(--accent) 45%, transparent); padding-bottom: 8px; }   /* 15/12: título de grupo más grande que el de sus secciones */
+@media (max-width: 760px) { .cfg-grt { font-size: 22px; } }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 14px; }
 .lrow { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; } .lrow > input:not([type]) { flex: 1 1 140px; min-width: 0; }
 .paso { display: inline-flex; align-items: center; gap: 4px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 3px 5px; } .paso select, .paso input { border: 0; padding: 2px 4px; } .paso input { width: 52px; }
