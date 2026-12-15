@@ -188,8 +188,8 @@ const AYUDA = [
     pasos: ['Revisá el resumen: fabricaciones, piezas (códigos distintos) y horas en total, de las filas con Estado = Importar.', 'Tocá «Importar».'],
     ojo: ['La planilla tiene las hojas Importar, Tarifas y Materiales. Se elige en Configuración → Datos.'] },
   { k: ['Material para lo que falta fabricar'], sirve: 'Compara el material que necesitan las piezas pendientes con lo que hay en StockApp.',
-    pasos: ['Revisá cada material: «No alcanza» en rojo, «Usa material reservado» en amarillo.'],
-    ojo: ['Para que el cálculo sea correcto, cada pieza necesita su ficha de material.'] },
+    pasos: ['Revisá cada material: «No alcanza» en rojo, «Usa material reservado» en amarillo.', 'Con «Ordenar por: Material» cada renglón es un ítem de StockApp; al desplegarlo, sus piezas salen agrupadas por proyecto, caso de Post Venta, Taller y Repuestos.', 'Con «Ordenar por: Proyecto» cada renglón es un proyecto (o Repuestos, o Taller) con todos los materiales que le faltan; al desplegar un material ves sus piezas.', 'Todo arranca cerrado: tocá un renglón o un grupo para abrirlo.'],
+    ojo: ['Para que el cálculo sea correcto, cada pieza necesita su ficha de material.', 'En «Ordenar por: Proyecto», el estado de cada material es el general: compara todo lo cargado (de todos los proyectos y repuestos) con el stock. «Necesita acá» es solo lo de ese proyecto.'] },
   { k: ['Importar fichas de material'], sirve: 'Carga de una vez las fichas de muchas piezas: ítem de StockApp, largo del plano, corte, chapa o sin material.',
     pasos: ['Revisá la tabla por código de pieza.', 'Las filas que dicen «reemplaza» pisan una ficha ya cargada.', 'Tocá «Importar».'], ojo: [] },
   { k: ['Ficha de '], sirve: 'La ficha guarda, por código de pieza, cómo se fabrica: su familia de tiempo y el material que consume. Vale para todas las veces que se fabrica.',
@@ -3630,6 +3630,16 @@ const EST_MAT = { falta: ['No alcanza', 'var(--bad)'], res: ['Usa material reser
 const fMs = n => n ? new Date(n).toISOString().slice(0, 10) : '';
 const precioTxt = ms => !ms || ms.usdU == null ? '' : `${ms.ch ? fN(ms.q * 100) + ' % de la chapa' : fQ(ms.q) + ' ' + ms.u} × ${fPlata(ms.pu)}/${ms.ch ? 'chapa' : ms.u}${ms.pr.ars ? ` (de $ ${fN(ms.pr.ars)} con dólar ${fN(ms.pr.dolar)})` : ''}${ms.pr.oc ? ' · ' + ms.pr.oc : ms.pr.mano ? ' · cargado a mano' : ''}${ms.pr.fecha ? ' · ' + fFecha(fMs(ms.pr.fecha)) : ''}`;
 const consTxt = c => !c ? '' : c.modo === 'm' ? `${fN(c.L)} mm + ${fN(c.c)} mm de corte` : c.modo === 'barra' ? `${fN(c.L)} + ${fN(c.c)} mm de una barra de ${fN(c.lb)} mm` : c.modo === 'kg' ? 'peso por unidad de la ficha' : c.modo === 'man' ? 'escrito a mano' : '1 por pieza';
+// Detalle de un ítem de material agrupado (15/12): un grupo por proyecto o caso de Post Venta, y todos los repuestos juntos (también todo Taller junto).
+// Orden: Proyectos, Post Venta, Taller, Repuestos; dentro de cada clase alfabético. Cada grupo lleva su subtotal (tot) en la unidad del ítem.
+const CLASE_MAT = { proy: [0, 'Proyecto'], pv: [1, 'Post Venta'], tl: [2, 'Taller'], rep: [3, 'Repuestos'] };
+function gruposMat(S, piezas) {
+  const m = new Map();
+  piezas.forEach(p => { const pr = p.tipo === 'rep' ? null : S.proyectos.find(x => x.id === p.proyId), cl = p.tipo === 'rep' ? 'rep' : pr ? E.claseP(pr) : (p.tipo === 'pv' || p.tipo === 'tl' ? p.tipo : 'proy');
+    const k = cl === 'rep' || cl === 'tl' ? cl : 'p:' + (p.proyId || '?'), nom = cl === 'rep' ? 'Repuestos' : cl === 'tl' ? 'Taller' : pr ? pr.nombre : 'Proyecto sin nombre';
+    let g = m.get(k); if (!g) { g = { k, cl, nom, tot: 0, piezas: [] }; m.set(k, g); } g.tot += p.tot; g.piezas.push(p); });
+  return [...m.values()].sort((a, b) => CLASE_MAT[a.cl][0] - CLASE_MAT[b.cl][0] || a.nom.localeCompare(b.nom));
+}
 function dondeMat(S, V, p) { const t = V.byId[p.id]; if (!t) return '—'; if (p.tipo === 'rep') { const r = V.rootOf(t); return `${r.orden || 'S/N'} · ${r.cliente || ''}`; } const pr = S.proyectos.find(x => x.id === p.proyId); return pr ? pr.nombre : 'Proyecto'; }
 
 // botón del encabezado: cantidad de ítems que no alcanzan (rojo) o que usan material reservado (ámbar)
@@ -3669,12 +3679,24 @@ function MaterialCard() {
     {ab && <MaterialVista corta />}</section>;
 }
 function MaterialVista({ corta }) {
-  const { S, V, ui, pm, stock, NE } = useApp(); const [fil, setFil] = useState('prob'); const [ab, setAb] = useState([]); const [imp, setImp] = useState(null); const [verSF, setVerSF] = useState(false);
+  const { S, V, ui, pm, stock, NE } = useApp(); const [fil, setFil] = useState('prob'); const [ab, setAb] = useState([]); const [imp, setImp] = useState(null); const [verSF, setVerSF] = useState(false); const [abG, setAbG] = useState([]); const [orden, setOrden0] = useState(() => prefG('mat-orden', 'mat'));
+  const setOrden = o => { setOrden0(o); guardaG('mat-orden', o); }, togG = k => setAbG(a => a.includes(k) ? a.filter(x => x !== k) : [...a, k]);
   if (!stock) return null;
   if (stock.error) return <p className="note">{stock.error === 'sinacceso' ? 'Con este usuario no se puede leer el stock de StockApp. Para ver el aviso de material, pedí que te agreguen como usuario en StockApp (alcanza con un usuario de consulta).' : 'No se pudo leer el stock de StockApp: ' + (stock.msg || 'error de conexión')}</p>;
   if (!NE) return <p className="mut">Leyendo el stock de StockApp…</p>;
   const tog = id => setAb(a => a.includes(id) ? a.filter(x => x !== id) : [...a, id]);
   const L = NE.L.filter(r => fil === 'todo' || (fil === 'prob' ? r.est !== 'ok' : r.est === fil));
+  const porProy = !corta && orden === 'proy';
+  // Ordenar por proyecto (15/12): un renglón por proyecto / caso de Post Venta, Taller y Repuestos, con los ítems que necesita; el estado del ítem es el general (todo lo cargado contra el stock)
+  const ORDM = { falta: 0, res: 1, ok: 2 };
+  const P = porProy ? (() => { const m = new Map(); L.forEach(r => gruposMat(S, r.piezas).forEach(g => { let x = m.get(g.k); if (!x) { x = { ...g, mats: [], np: 0 }; delete x.piezas; m.set(g.k, x); } x.mats.push({ r, tot: g.tot, piezas: g.piezas }); x.np += g.piezas.length; }));
+    return [...m.values()].map(x => ({ ...x, mats: x.mats.sort((a, b) => ORDM[a.r.est] - ORDM[b.r.est] || nomIt(a.r.it).localeCompare(nomIt(b.r.it))), est: x.mats.reduce((e, mm) => ORDM[mm.r.est] < ORDM[e] ? mm.r.est : e, 'ok') }))
+      .sort((a, b) => CLASE_MAT[a.cl][0] - CLASE_MAT[b.cl][0] || a.nom.localeCompare(b.nom)); })() : [];
+  const filasP = (piezas, u, rep) => piezas.map(p => <tr key={p.id}><td>{p.nombre}{rep && <small className="mut matg-ov"> · {dondeMat(S, V, p)}</small>}</td><td className="mut">{p.estado === 'proximo' ? 'próximo a realizar' : 'pendiente'}</td><td className="num">{fN(p.cant)}</td><td>{fQ(p.c.q)} {u} <small className="mut">({consTxt(p.c)})</small></td><td className="num"><b>{fQ(p.tot)}</b> {u}</td>
+    {pm.admin && <td><button className="btn sm" onClick={() => cargar(p)}>Ficha</button></td>}</tr>);
+  const cabP = <thead><tr><th>Pieza</th><th>Estado</th><th className="num">Cant.</th><th>Consumo por unidad</th><th className="num">Total</th>{pm.admin && <th></th>}</tr></thead>;
+  const notaIt = (r, u) => <>{r.est === 'res' && <p className="note">Alcanza solo usando material reservado en StockApp: {(r.it.reservas || []).map(x => `${fQ(x.cantidad)} ${u} para ${x.destino}`).join(' · ')}. Faltan {fQ(r.nec - r.libre)} {u} de material libre: si lo usás, hay que reponerlo.</p>}
+    {r.est === 'falta' && <p className="note bad">Faltan {fQ(r.nec - r.stock)} {u} aunque se use todo lo reservado.{r.ped ? ' Hay un pedido en curso en StockApp.' : ''}</p>}</>;
   const agrupa = l => { const m = new Map(); l.forEach(p => { let x = m.get(p.k); if (!x) { x = { k: p.k, nombre: p.nombre, cant: 0, donde: new Set(), it: p.it }; m.set(p.k, x); } x.cant += p.cant; x.donde.add(dondeMat(S, V, p)); }); return [...m.values()].sort((a, b) => a.k.localeCompare(b.k)); };
   const SF = agrupa(NE.sinFicha), SC = agrupa(NE.sinConsumo), NI = agrupa(NE.noIt);
   const cargar = x => ui.ficha({ key: x.k, nombre: x.nombre });   // se abre encima: al cerrarla sigue la ventana de material
@@ -3700,8 +3722,25 @@ function MaterialVista({ corta }) {
       <div className="matk-i gris"><b>{SF.length + SC.length + NI.length}</b><span>{SF.length + SC.length + NI.length === 1 ? 'Pieza sin verificar' : 'Piezas sin verificar'}</span></div>
     </div>
     {!corta && <p className="mut">Cuenta las piezas pendientes y próximas a realizar: cantidad × consumo por unidad (largo del plano + corte de serrucho). Las que ya están En proceso no suman: se toma que su material ya salió del depósito{NE.enCurso ? ` (hoy son ${NE.enCurso}; si alguna no tiene el egreso cargado en StockApp, el stock real es menor)` : ''}. No entran las piezas de chapa ({new Set(NE.chapa.map(p => p.k)).size}), que se controlan con el nesting, las marcadas "no consume material" ({NE.noMat}) ni las tercerizadas. Libre = stock − reservado en StockApp.</p>}
-    {!corta && <div className="togs tops"><button className={'togb' + (fil === 'prob' ? ' on' : '')} onClick={() => setFil('prob')}>Con problemas <small>{n.falta + n.res}</small></button><button className={'togb' + (fil === 'todo' ? ' on' : '')} onClick={() => setFil('todo')}>Todos <small>{NE.L.length}</small></button></div>}
+    {!corta && <div className="togs tops"><button className={'togb' + (fil === 'prob' ? ' on' : '')} onClick={() => setFil('prob')}>Con problemas <small>{n.falta + n.res}</small></button><button className={'togb' + (fil === 'todo' ? ' on' : '')} onClick={() => setFil('todo')}>Todos <small>{NE.L.length}</small></button>
+      <span className="mut matord-l">Ordenar por:</span><button className={'togb' + (orden !== 'proy' ? ' on' : '')} onClick={() => setOrden('mat')}>Material</button><button className={'togb' + (orden === 'proy' ? ' on' : '')} onClick={() => setOrden('proy')}>Proyecto</button></div>}
     {L.length === 0 ? <Vacio chico ic="ok" t={NE.L.length ? (fil === 'prob' ? 'Alcanza el material para todo lo cargado' : 'Ningún ítem en este grupo') : 'Todavía no hay piezas con ficha de material'}>{NE.L.length ? 'Según el stock actual de StockApp y las fichas cargadas.' : 'Cargá en cada pieza el ítem de StockApp y el largo del plano.'}</Vacio>
+      : porProy ? <div className="scroll"><table className="tt tmat tmatpr"><thead><tr><th>Estado</th><th>Proyecto / Repuestos</th><th className="num">Ítems</th><th className="num">No alcanzan</th><th className="num">Piezas</th></tr></thead>
+        <tbody>{P.map(g => { const gk = 'p|' + g.k, on = abG.includes(gk), nf = g.mats.filter(mm => mm.r.est === 'falta').length, nr = g.mats.filter(mm => mm.r.est === 'res').length; return <React.Fragment key={g.k}>
+          <tr className={'matr ' + g.est} onClick={() => togG(gk)}><td><span className="matdot" style={{ background: EST_MAT[g.est][1] }} />{EST_MAT[g.est][0]}</td>
+            <td><span className="car">{on ? '▾' : '▸'}</span> {g.cl !== 'rep' && g.cl !== 'tl' && <span className="matg-c">{CLASE_MAT[g.cl][1]}</span>}<b>{g.nom}</b></td>
+            <td className="num" data-l="Ítems">{g.mats.length}</td><td className={'num' + (nf ? ' c-bad' : '')} data-l="No alcanzan"><b>{nf}</b>{nr ? <small className="c-warn"> + {nr} con reservado</small> : null}</td><td className="num" data-l="Piezas">{g.np}</td></tr>
+          {on && <tr className="matdet"><td colSpan={5}>
+            <table className="tt tmat tmatpi"><thead><tr><th>Estado</th><th>Ítem de StockApp</th><th className="num">Necesita acá</th><th className="num">Necesita en total</th><th className="num">Libre</th><th className="num">Diferencia</th></tr></thead>
+              <tbody>{g.mats.map(mm => { const r = mm.r, u = uIt(r.it), mk = gk + '|' + r.it.id, mon = abG.includes(mk); return <React.Fragment key={r.it.id}>
+                <tr className={'matr ' + r.est} onClick={() => togG(mk)}><td><span className="matdot" style={{ background: EST_MAT[r.est][1] }} />{EST_MAT[r.est][0]}</td>
+                  <td><span className="car">{mon ? '▾' : '▸'}</span> <b>{nomIt(r.it)}</b>{r.ped && <span className="tag">pedido en curso</span>}<small className="mut"> · {mm.piezas.length} {mm.piezas.length === 1 ? 'pieza' : 'piezas'}</small></td>
+                  <td className="num" data-l="Necesita acá"><b>{fQ(mm.tot)}</b> {u}</td><td className="num" data-l="En total">{fQ(r.nec)} {u}</td><td className="num" data-l="Libre">{fQ(r.libre)}</td>
+                  <td className={'num ' + (r.dif < 0 ? 'c-bad' : 'c-ok')} data-l="Diferencia"><b>{r.dif > 0 ? '+' : ''}{fQ(r.dif)}</b> {u}</td></tr>
+                {mon && <tr className="matdet"><td colSpan={6}>{notaIt(r, u)}{mm.tot < r.nec - 1e-9 && <p className="mut matpi-n">El resto ({fQ(r.nec - mm.tot)} {u}) lo necesitan otros proyectos o repuestos.</p>}
+                  <table className="tt tdg tmatg">{cabP}<tbody>{filasP(mm.piezas, u, g.cl === 'rep')}</tbody></table></td></tr>}
+              </React.Fragment>; })}</tbody></table></td></tr>}
+        </React.Fragment>; })}</tbody></table></div>
       : <div className="scroll"><table className="tt tmat"><thead><tr><th>Estado</th><th>Ítem de StockApp</th><th className="num">Necesita</th><th className="num">Stock</th><th className="num">Reservado</th><th className="num">Libre</th><th className="num">Diferencia</th></tr></thead>
         <tbody>{L.map(r => { const u = uIt(r.it), on = ab.includes(r.it.id); return <React.Fragment key={r.it.id}>
           <tr className={'matr ' + r.est} onClick={() => tog(r.it.id)}><td><span className="matdot" style={{ background: EST_MAT[r.est][1] }} />{EST_MAT[r.est][0]}</td>
@@ -3709,11 +3748,11 @@ function MaterialVista({ corta }) {
             <td className="num" data-l="Necesita"><b>{fQ(r.nec)}</b> {u}</td><td className="num" data-l="Stock">{fQ(r.stock)}</td><td className="num" data-l="Reservado">{r.res ? fQ(r.res) : '—'}</td><td className="num" data-l="Libre">{fQ(r.libre)}</td>
             <td className={'num ' + (r.dif < 0 ? 'c-bad' : 'c-ok')} data-l="Diferencia"><b>{r.dif > 0 ? '+' : ''}{fQ(r.dif)}</b> {u}</td></tr>
           {on && <tr className="matdet"><td colSpan={7}>
-            {r.est === 'res' && <p className="note">Alcanza solo usando material reservado en StockApp: {(r.it.reservas || []).map(x => `${fQ(x.cantidad)} ${u} para ${x.destino}`).join(' · ')}. Faltan {fQ(r.nec - r.libre)} {u} de material libre: si lo usás, hay que reponerlo.</p>}
-            {r.est === 'falta' && <p className="note bad">Faltan {fQ(r.nec - r.stock)} {u} aunque se use todo lo reservado.{r.ped ? ' Hay un pedido en curso en StockApp.' : ''}</p>}
-            <table className="tt tdg"><thead><tr><th>Pieza</th><th>Dónde</th><th>Estado</th><th className="num">Cant.</th><th>Consumo por unidad</th><th className="num">Total</th>{pm.admin && <th></th>}</tr></thead>
-              <tbody>{r.piezas.map(p => <tr key={p.id}><td>{p.nombre}</td><td>{dondeMat(S, V, p)}</td><td className="mut">{p.estado === 'proximo' ? 'próximo a realizar' : 'pendiente'}</td><td className="num">{fN(p.cant)}</td><td>{fQ(p.c.q)} {u} <small className="mut">({consTxt(p.c)})</small></td><td className="num"><b>{fQ(p.tot)}</b> {u}</td>
-                {pm.admin && <td><button className="btn sm" onClick={() => cargar(p)}>Ficha</button></td>}</tr>)}</tbody></table></td></tr>}
+            {notaIt(r, u)}
+            <table className="tt tdg tmatg">{cabP}
+              {gruposMat(S, r.piezas).map(g => { const gk = 'm|' + r.it.id + '|' + g.k, gab = abG.includes(gk); return <tbody key={g.k}>
+                <tr className={'matg ' + g.cl} onClick={() => togG(gk)}><td colSpan={pm.admin ? 6 : 5}><span className="car">{gab ? '▾' : '▸'}</span> {g.cl !== 'rep' && g.cl !== 'tl' && <span className="matg-c">{CLASE_MAT[g.cl][1]}</span>}<b>{g.nom}</b><small className="mut"> · {g.piezas.length} {g.piezas.length === 1 ? 'pieza' : 'piezas'} · </small><b>{fQ(g.tot)}</b> {u}</td></tr>
+                {gab && filasP(g.piezas, u, g.cl === 'rep')}</tbody>; })}</table></td></tr>}
         </React.Fragment>; })}</tbody></table></div>}
     {lista('Piezas sin ficha de material', SF, 'Pendientes sin ítem de StockApp: no se puede saber si alcanza el material. Si una pieza no consume material de stock (plegado, pulido, armado…), marcalo en su ficha y deja de aparecer acá.')}
     {lista('Falta el largo', SC, 'Tienen el ítem pero no el largo del plano (o el peso, si el ítem va en kg).')}
