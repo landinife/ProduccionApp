@@ -3644,7 +3644,7 @@ const EST_MAT = { falta: ['No alcanza', 'var(--bad)'], res: ['Usa material reser
 // precio de StockApp de una ficha: "0,551 m × US$ 21,50/m · OC 0153 · 20/11/26" (y de cuántos $ salió si estaba en pesos)
 const fMs = n => n ? new Date(n).toISOString().slice(0, 10) : '';
 const precioTxt = ms => !ms || ms.usdU == null ? '' : `${ms.ch ? fN(ms.q * 100) + ' % de la chapa' : fQ(ms.q) + ' ' + ms.u} × ${fPlata(ms.pu)}/${ms.ch ? 'chapa' : ms.u}${ms.pr.ars ? ` (de $ ${fN(ms.pr.ars)} con dólar ${fN(ms.pr.dolar)})` : ''}${ms.pr.oc ? ' · ' + ms.pr.oc : ms.pr.mano ? ' · cargado a mano' : ''}${ms.pr.fecha ? ' · ' + fFecha(fMs(ms.pr.fecha)) : ''}`;
-const consTxt = c => !c ? '' : c.modo === 'm' ? `${fN(c.L)} mm + ${fN(c.c)} mm de corte` : c.modo === 'barra' ? `${fN(c.L)} + ${fN(c.c)} mm de una barra de ${fN(c.lb)} mm` : c.modo === 'kg' ? 'peso por unidad de la ficha' : c.modo === 'man' ? 'escrito a mano' : '1 por pieza';
+const consTxt = c => !c ? '' : ['m', 'cm', 'mm'].includes(c.modo) ? `${fN(c.L)} mm + ${fN(c.c)} mm de corte` : c.modo === 'barra' ? `${fN(c.L)} + ${fN(c.c)} mm de una barra de ${fN(c.lb)} mm` : c.modo === 'kg' ? 'peso por unidad de la ficha' : c.modo === 'man' ? 'escrito a mano' : '1 por pieza';
 // Detalle de un ítem de material agrupado (15/12): un grupo por proyecto o caso de Post Venta, y todos los repuestos juntos (también todo Taller junto).
 // Orden: Proyectos, Post Venta, Taller, Repuestos; dentro de cada clase alfabético. Cada grupo lleva su subtotal (tot) en la unidad del ítem.
 const CLASE_MAT = { proy: [0, 'Proyecto'], pv: [1, 'Post Venta'], tl: [2, 'Taller'], rep: [3, 'Repuestos'] };

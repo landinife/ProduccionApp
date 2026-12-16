@@ -1369,12 +1369,14 @@ export function corteDe(S, it) {
   return r ? Number(r.mm) || 0 : Number(c.def) || 0;
 }
 export const esChapaIt = it => /chapa/i.test((it && it.formato) || '');
-// consumo de una unidad de la pieza, en la unidad del ítem: m (largo + corte), kg (peso por unidad), un (barras enteras: fracción de barra; si no, piezas por unidad)
+// consumo de una unidad de la pieza, en la unidad del ítem: m, cm o mm (largo + corte), kg (peso por unidad), un (barras enteras: fracción de barra; si no, piezas por unidad)
 export function consumoU(S, f, it) {
   if (!f || !it) return null;
   if (Number(f.consumoU) > 0) return { q: Number(f.consumoU), modo: 'man' };
   const u = (it.unidad || '').toLowerCase(), L = Number(f.largoU) || 0, c = f.corteU != null && f.corteU !== '' ? Number(f.corteU) || 0 : corteDe(S, it);
   if (u === 'm') return L > 0 ? { q: (L + c) / 1000, modo: 'm', L, c } : null;
+  if (u === 'mm') return L > 0 ? { q: L + c, modo: 'mm', L, c } : null;
+  if (u === 'cm') return L > 0 ? { q: (L + c) / 10, modo: 'cm', L, c } : null;
   if (u === 'kg') return Number(f.pesoU) > 0 ? { q: Number(f.pesoU), modo: 'kg' } : null;
   const lb = Number((it.medidas || {}).largo) || 0;
   if (L > 0 && lb > 0) return { q: (L + c) / lb, modo: 'barra', L, c, lb };
