@@ -68,5 +68,10 @@ const conMaterial = S => {
   const fams = fams0.map(f => f.id === 'famb' && f.base == null ? { ...f, base: 0.83, basePeso: 3 } : f);
   return conDesglose(revisar({ ...S, tareas, fichas, historico, familias: fams, cfg: { ...S.cfg, corte: S.cfg.corte || { def: 3, rangos: [{ hasta: 50, mm: 3 }, { hasta: 200, mm: 5 }] } } }));
 };
-const db = { inicial: () => conMaterial(loadState()), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
+// Vista previa de recetas (17/12): un producto con un subconjunto soldado adentro; al cargar una OV/OC de TPFR-400-100-010-0200 se desglosa sola
+const conRecetas = S => (S.recetas || []).some(r => r.id === 'rc1') ? S : { ...S, recetas: [...(S.recetas || []), { id: 'rc1', k: 'TPFR-400-100-010-0200', nombre: 'TPFR-400-100-010-0200 Transmisión de cinta (ejemplo)', op: 'k6', items: [
+  { id: 'n1', nombre: 'TPFR-300-170-010-0210 Soporte de eje soldado (ejemplo)', cant: 2, op: 'k5', items: [{ id: 'n11', nombre: 'TPFR-200-110-020-0040 Buje de bronce Ø40', cant: 1, op: '', items: [] }, { id: 'n12', nombre: 'TPFR-120-150-010-0044 Guía de patas inox', cant: 2, op: '', items: [] }] },
+  { id: 'n2', nombre: 'TPFR-200-110-020-0031 Eje de transportador', cant: 1, op: '', items: [] },
+  { id: 'n3', nombre: 'TPFR-210-130-010-0008 Piñón Z18 de transportador', cant: 2, op: '', items: [] }] }] };
+const db = { inicial: () => conRecetas(conMaterial(loadState())), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
 createRoot(document.getElementById('root')).render(<App db={db} />);

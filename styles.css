@@ -1833,3 +1833,25 @@ button.pproc-at:hover, button.pproc-at[aria-pressed="true"] { background: color-
   .tgrp .tfila .dgrp-t { flex: 1 1 0; min-width: 0; }
   .tgrp .tfila .tg-res { flex-basis: 100%; padding-left: 30px; }
 }
+
+/* 17/12 Recetas de productos */
+.rec-desde { display: flex; flex-direction: column; gap: 8px; margin: 12px 0; padding: 12px; border: 1px dashed var(--line); border-radius: 10px; }
+.rec-lst { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.rec-cards { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.rec-card .dgrp-h { flex-wrap: wrap; gap: 4px 14px; }
+.rec-card .dgrp-t { flex: 0 1 auto; }
+.rec-res { flex: 1 1 260px; font-size: 13px; }
+.rec-arbol { list-style: none; margin: 0; padding: 0 14px 12px 34px; display: flex; flex-direction: column; gap: 3px; font-size: 14px; }
+.rec-prod { margin-bottom: 6px; }
+.rec-tree { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+.rec-f { display: flex; align-items: center; gap: 8px; padding-left: calc(var(--niv, 0) * 26px); }
+.rec-ind { width: 14px; flex: none; text-align: center; }
+.rec-f .rec-nom { flex: 1 1 260px; min-width: 0; }
+.rec-f .rec-c { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; flex: none; }
+.rec-f .rec-c input { width: 72px; }
+.rec-f select { flex: 0 1 200px; min-width: 0; }
+@media (max-width: 760px) {
+  .rec-f { flex-wrap: wrap; padding-left: calc(var(--niv, 0) * 14px); }
+  .rec-f .rec-nom { flex-basis: calc(100% - 30px); }
+  .rec-f select { flex: 1 1 140px; }
+}

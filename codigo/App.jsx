@@ -131,6 +131,12 @@ function Modal({ title, onClose, children, wide, full, foot, arriba, footCls, ay
    Para sumar ayuda a una ventana nueva: agregar una entrada acá con el comienzo de su título; no hay que tocar la ventana.
    Para apagarla en una ventana puntual: <Modal ayuda={false} ...>. */
 const AYUDA = [
+  { k: ['Recetas'], sirve: 'Guarda qué piezas forman cada producto final que piden por OV/OC. Al cargar una OV/OC de ese código, la app arma sola el árbol de piezas (padre e hijas), con las cantidades multiplicadas.',
+    pasos: ['Tocá «+ Nueva receta» y armala a mano, o «Desde un repuesto» para copiar el árbol de una OV/OC que ya desglosaste.', 'Revisá la receta y guardala.', 'Cargá la OV/OC como siempre, con «+ Repuesto» o «Importar repuestos»: si el código tiene receta, se desglosa sola y te avisa cuántas piezas armó.', 'Para cambiar una receta tocá «✎ Editar». Al guardar, si hay OV/OC sin finalizar armadas con ella, te pregunta si les llevás el cambio.'],
+    ojo: ['La receta se reconoce por el código del producto (por ejemplo TPFR-400-100-010-0200): tiene que coincidir con el de la OV/OC.', 'Solo se desglosa una OV/OC que se carga después de crear la receta y que todavía no tiene hijas.', 'Al llevar un cambio a las OV/OC nunca se toca lo empezado o finalizado: se lista aparte.', 'Solo un administrador crea, cambia o borra recetas.'] },
+  { k: ['Nueva receta', 'Editar receta'], sirve: 'Arma el árbol de un producto final: sus piezas, sus subconjuntos y cuántas lleva cada uno.',
+    pasos: ['Escribí el producto final con su código y descripción, como viene en la OV/OC (la lista sugiere las piezas que ya conoce la app).', 'Si el producto tiene trabajo propio (por ejemplo armado o soldadura final), elegí la operación; si solo agrupa piezas, dejalo «sin trabajo propio».', 'Agregá cada pieza con «+ Pieza»: código y descripción, cantidad por 1 unidad del producto y, si querés, la operación.', 'Para un subconjunto, tocá «＋ Hija» en esa pieza y cargá las de adentro (la cantidad es por 1 unidad del subconjunto). Elegí su operación solo si tiene trabajo propio.', 'Guardá. Si la receta ya se usó en OV/OC sin finalizar, te pregunta si les llevás el cambio.'],
+    ojo: ['Si no elegís la operación de una pieza, al desglosar se toma la de su historial, igual que las horas sugeridas.', 'Las cantidades de la OV/OC se calculan solas: pieza × producto (o lo que Restan, si se cargó).', 'Las piezas sin nombre se descartan al guardar.'] },
   { k: ['Tiempos y Costos'], sirve: 'Junta cada pieza con todas las veces que se fabricó (tareas de la app, planilla vieja y cotizaciones) para sacar el tiempo promedio por unidad y el costo por unidad. Ese promedio es el que se sugiere al cargar la pieza de nuevo.',
     pasos: ['Elegí arriba la serie: TPFR (repuestos), TPFD (proyectos), Otros o Sin código. Las piezas van ordenadas por el número correlativo (la última parte del código: 0001, 0002…); con «Orden» se ordenan por costo.', 'Buscá por código o nombre (Ctrl + B) o filtrá por operación o por «Costo incompleto».', 'Tocá una fila para abrir la pieza: arriba la ficha (material de StockApp, peso), después el costo por unidad por proceso y abajo cada fabricación por fecha.', 'En la ficha elegí el ítem de StockApp: el material por unidad sale de consumo × precio del ítem (el último que cargó ComprasApp; si está en $, se pasa a USD con el dólar de StockApp).', 'Para que varias piezas compartan el tiempo estándar, tildalas y tocá «Agrupar en familia», o manejalas desde «Familias».', '«Completar fichas desde el historial» propone material y peso por unidad de lo ya fabricado; «+ Cotizar» carga una estimación que no cuenta como tiempo real.'],
     ojo: ['Los costos se calculan con las tarifas de Configuración y los precios de hoy: al cambiar, se actualizan solos.', 'Las piezas sin ítem con precio usan, por ahora, el material genérico de Configuración × peso («precio genérico»).', 'En las piezas con hijas (por ejemplo soldadas) el costo suma el trabajo propio más el de todas sus hijas, con el desglose.', 'Con 1 o 2 fabricaciones el promedio sale marcado «pocos datos». Una fabricación descartada, de stock o sin fecha puntual no entra al promedio.'] },
@@ -2187,14 +2193,15 @@ function TaskEditor({ id, draft, onClose }) {
     const retoma = x.estado === 'terminada' && x.realFin && x.finReal > x.inicio && x.finReal <= E.nowDT() ? x.finReal : null;   // ya terminó: lo interrumpido sigue en curso desde su fin real
     if (corta.length && meter === undefined) { avisarInterrumpe(S, ui, corta, x, retoma, () => save(true, true, aus), () => save(true, false, aus)); return; }
     const mover = !parent && (isNew || ['inicio', 'hh', 'turno'].some(k => x[k] !== orig[k]) || !!x.realFin !== !!orig.realFin || (x.realFin && x.finReal !== orig.finReal) || x.ops.join() !== orig.ops.join() || (x.preds || []).join() !== (orig.preds || []).join());
-    let r = null;
+    let r = null; const rcD = isNew && root && x.tipo === 'rep' ? E.recetaDe(S, x.nombre) : null, desg = !!(rcD && (rcD.items || []).length);
     up(s => { const s0 = pisa.length ? E.pausarEnCurso(s, x.ops, x.id) : corta.length && meter ? E.interrumpir(s, x, x.inicio, retoma) : s; let s2 = E.patchTask(isNew ? { ...s0, tareas: [...s0.tareas, x] } : s0, x.id, x, mover);
       if (isNew) (pVal || []).forEach(p => { const o = { ops: p.op ? [p.op] : [], hh: Number(p.hh) || 0 }; s2 = /corte/i.test(operName(s2, p.operacionId)) ? E.agregarCorte(s2, x.id, { ...o, restar: false }) : E.agregarProceso(s2, x.id, { ...o, operacionId: p.operacionId }); });
+      if (desg) s2 = E.desglosar(s2, x.id).S;   // 17/12: el código tiene receta → se arma solo el árbol de piezas
       if (!cierra) return s2; r = E.trasCerrar(s2, s, x.id, finPlan); return r.S; });
     // 02/12: si se finalizó una parte desde el editor y quedan otras sin finalizar, avisa que el padre sigue en pausa (igual que desde Taller y las tablas)
     const pa = !isNew && x.parte && x.estado === 'terminada' && orig.estado !== 'terminada' ? E.partesAbiertas({ ...S, tareas: S.tareas.map(y => y.id === x.id ? x : y) }, x.id) : null;
     const falta = pa && pa.abiertas.length ? `"${pa.padre.nombre}" sigue en pausa: falta finalizar ${pa.abiertas.map(y => y.nombre).join(', ')}.` : '';
-    const a = [avisoCadena(r), falta].filter(Boolean).join(' '); if (a) ui.toast(a); onClose();
+    const a = [desg && `Se desglosó según la receta: ${E.recetaN(rcD.items) + (rcD.op ? 1 : 0)} piezas (se deshace con ↶).`, avisoCadena(r), falta].filter(Boolean).join(' '); if (a) ui.toast(a); onClose();
     if (viaR && x.estado !== 'terminada') aplicarRestan({ ...S, tareas: S.tareas.map(y => y.id === x.id ? x : y) }, up, ui, x.id, rNuevo, { cant: Number(t.cant) || 0 });
   };
   const foot = <>
@@ -2211,6 +2218,7 @@ function TaskEditor({ id, draft, onClose }) {
     {!isNew && (orig.frenoHist || []).length > 0 && <p className="mut">Estuvo frenada {orig.frenoHist.length === 1 ? 'una vez' : orig.frenoHist.length + ' veces'}: {orig.frenoHist.map(h => `${h.motivo} (${fD((h.desde || '').slice(0, 10))} → ${fD((h.retomada || '').slice(0, 10))}${h.nota ? ', ' + h.nota : ''})`).join(' · ')}</p>}
     <div className="form">
       <label className="g2">Pieza<input id="te-nom" value={t.nombre} onChange={e => set('nombre', e.target.value)} onBlur={alSalirNombre} autoFocus /></label>
+      {isNew && root && t.tipo === 'rep' && (() => { const rc = E.recetaDe(S, t.nombre); return rc && (rc.items || []).length ? <p className="note g2">Este código tiene receta: al guardar se desglosa solo en {E.recetaN(rc.items) + (rc.op ? 1 : 0)} piezas, multiplicadas por la cantidad. Las horas y el operario se cargan en cada pieza.</p> : null; })()}
       <label>Cantidad<input id="te-cant" type="number" min="0" value={t.cant} onChange={e => set('cant', e.target.value)} onBlur={alSalirNombre} /></label>
       {t.tipo === 'rep' && <label title="Lo que falta fabricar (entregas parciales). Vacío = toda la cantidad.">Restan<input id="te-rest" type="number" min="0" value={t.restan ?? ''} placeholder={String(Number(t.cant) || 0)} onChange={e => set('restan', e.target.value === '' ? null : e.target.value)} /></label>}
       {t.tipo === 'rep' && root && <><label>N° de OV/OC<input id="te-ord" value={t.orden} placeholder="OV-0000" onChange={e => set('orden', e.target.value)} /></label>
@@ -3098,7 +3106,9 @@ function Importer({ mode, proyId, onClose }) {
     const txF = (nF ? ` · fichas de material: ${nF} ${nF === 1 ? 'pieza' : 'piezas'}` : '') + (nCR ? ` · ${nCR} con Cant./Restan ${nCR === 1 ? 'actualizado' : 'actualizados'}` : '');
     if (!nuevos.length) { if (nF || nAcc || nCR || nObs) { up(s => aplicarObs(aplicarCR(aplicarFaltan(ponFichas(s))))); ui.toast((mode === 'rep' ? 'No había filas nuevas' : 'El árbol ya estaba cargado: no se repitió nada') + txF + txA); onClose(); return; }
       ui.toast(saltar && cuenta.cargada ? 'Todas las filas ya estaban cargadas. No hay nada nuevo.' : 'No encontré filas para importar. Revisá las columnas elegidas.'); return; }
-    up(s => aplicarObs(aplicarCR(aplicarFaltan(ponFichas({ ...s, tareas: [...s.tareas, ...nuevos] }))))); ui.toast((nuevos.length === 1 ? "1 fila importada" : `${nuevos.length} filas importadas`) + txF + txA); onClose();
+    const conRc = mode === 'rep' ? nuevos.filter(t => { const rc = E.recetaDe(S, t.nombre); return rc && (rc.items || []).length; }) : [];   // 17/12: las filas con receta se desglosan solas
+    const desgl = st => conRc.reduce((a, t) => E.desglosar(a, t.id).S, st), txR = conRc.length ? ` · ${conRc.length} ${conRc.length === 1 ? 'desglosada' : 'desglosadas'} según su receta` : '';
+    up(s => aplicarObs(aplicarCR(aplicarFaltan(ponFichas(desgl({ ...s, tareas: [...s.tareas, ...nuevos] })))))); ui.toast((nuevos.length === 1 ? "1 fila importada" : `${nuevos.length} filas importadas`) + txR + txF + txA); onClose();
   };
   const pedir = () => nObs ? ui.confirmar({ titulo: '¿Aplicar los cambios a las piezas obsoletas?', texto: [nOCer && `Se cierran sin fabricar: ${nOCer}${nOCer === 1 ? ' pieza' : ' piezas'} (las que no tenían horas no se costean).`, nOBor && `Se borran, con sus piezas hijas: ${nOBor}${nOBor === 1 ? ' pieza' : ' piezas'}${obsoletas.some(o => accO[o.t.id] === 'borrar' && o.hecha) ? ' (alguna ya tenía horas reales o estaba finalizada: se pierden)' : ''}.`].filter(Boolean).join(' ') + ' Podés deshacerlo arriba con ↶.', si: 'Sí, aplicar', peligro: nOBor > 0, onSi: importar }) : !nAcc ? importar() : ui.confirmar({ titulo: '¿Aplicar los cambios a los repuestos que no están en la planilla?', texto: [nFin && `Pasan a finalizada (sin día puntual, con las horas que llevaban): ${nFin}.`, nBor && `Se borran: ${nBor}.`].filter(Boolean).join(' ') + ' Podés deshacerlo arriba.', si: 'Sí, aplicar', peligro: nBor > 0, onSi: importar });
   const lblBtn = [aImportar ? (aImportar === 1 ? 'Importar 1 fila nueva' : `Importar ${aImportar} filas${saltar ? ' nuevas' : ''}`) : '', nF ? `${aImportar ? '' : 'Cargar '}${nF} ${nF === 1 ? 'ficha' : 'fichas'}${aImportar ? '' : ' de material'}` : '', nAcc ? `${aImportar || nF ? '' : 'Aplicar '}${nAcc} ${nAcc === 1 ? 'cambio' : 'cambios'} en faltantes` : '', nCR ? `${aImportar || nF || nAcc ? '' : 'Actualizar '}Restan de ${nCR} ${nCR === 1 ? 'pieza' : 'piezas'}` : '', nObs ? `${aImportar || nF ? '' : 'Aplicar '}${nObs} ${nObs === 1 ? 'cambio' : 'cambios'} en obsoletas` : ''].filter(Boolean).join(' y ');
@@ -3994,7 +4004,7 @@ function Tiempos() {
   const [q, setQ] = useState(''); const [ab, setAb] = useState(() => prefG('tiempos-abiertas', [])); const [cot, setCot] = useState(null);
   useEffect(() => { guardaG('tiempos-abiertas', ab); }, [ab]);
   const G = useMemo(() => E.tiempos(S), [S.tareas, S.cotizaciones, S.codigos, S.historico, S.operaciones, S.fichas, S.familias]);
-  const [sel, setSel] = useState([]); const [agr, setAgr] = useState(false); const [vfam, setVfam] = useState(false);   // familias de tiempo: piezas tildadas para agrupar
+  const [sel, setSel] = useState([]); const [agr, setAgr] = useState(false); const [vfam, setVfam] = useState(false); const [vrec, setVrec] = useState(false);   // familias de tiempo: piezas tildadas para agrupar
   // sub-pestañas TPFR / TPFD (y "Otros" y "Sin código" solo si hay piezas de ese tipo) y filtro por operación
   const [serie, setSerie] = useState(() => prefG('tiempos-serie', 'TPFR')); const [fop, setFop] = useState(() => prefG('tiempos-op', ''));
   useEffect(() => { guardaG('tiempos-serie', serie); guardaG('tiempos-op', fop); }, [serie, fop]);
@@ -4032,6 +4042,7 @@ function Tiempos() {
         <select id="ti-ord" aria-label="Ordenar" value={orden} onChange={e => setOrden(e.target.value)}><option value="num">Orden: número correlativo</option><option value="costo-d">Orden: mayor costo</option><option value="costo-a">Orden: menor costo</option><option value="falta">Orden: costo incompleto primero</option></select>
         {pm.admin && sel.length > 0 && <button className="btn pri-b" onClick={() => setAgr(true)} title="Las piezas tildadas pasan a compartir el tiempo estándar">Agrupar en familia (Group) <small>{sel.length}</small></button>}
         <button className="btn" onClick={() => setVfam(true)}>Familias{(S.familias || []).length > 0 && <> <small>{(S.familias || []).length}</small></>}</button>
+        <button className="btn" onClick={() => setVrec(true)} title="Qué piezas forman cada producto final: al cargar una OV/OC de ese producto se desglosa sola">Recetas{(S.recetas || []).length > 0 && <> <small>{(S.recetas || []).length}</small></>}</button>
         {pm.admin && <button className="btn" onClick={() => setFfich(true)} title="Toma material y peso por unidad de las fabricaciones ya cargadas (historial del Costeador y tareas de la app)">Completar fichas desde el historial</button>}
         {pm.admin && <button className="btn pri-b" onClick={() => setCot({})}>+ Cotizar</button>}
       </div></div>
@@ -4103,6 +4114,7 @@ function Tiempos() {
     {ffich && <FichasHist onClose={() => setFfich(false)} />}
     {agr && <AgruparDlg ks={sel} G={G} onClose={ok => { setAgr(false); if (ok) setSel([]); }} />}
     {vfam && <FamiliasDlg G={G} onClose={() => setVfam(false)} />}
+    {vrec && <RecetasDlg onClose={() => setVrec(false)} />}
   </div>;
 }
 // Árbol de costos de una fabricación con piezas hijas (03/12): el trabajo propio del padre y cada hija anidada, con su material, mano de obra,
@@ -4114,6 +4126,79 @@ function DesgCosto({ r, c }) {
       <tbody><tr className="tdg-p"><td><b>{r.nombre}</b> <small className="mut">· trabajo propio</small></td><td data-l="Cant." className="num">{fN(r.cant)}</td><td data-l="HH" className="num">{fH2(r.hh)}</td><td data-l="Material">{c.matNom || <span className="mut">—</span>}</td><td data-l="Peso total kg" className="num">{c.propio.mat > 0 ? fN(c.peso) : '—'}</td><td data-l="Material US$" className="num">{fPlata(c.propio.mat)}</td><td data-l="Mano de obra US$" className="num">{fPlata(c.propio.mo)}</td><td data-l="Total US$" className="num"><b>{fPlata(c.propio.total)}</b></td><td data-l="Por unidad US$" className="num">{fPlata(c.propio.total / cant)}</td></tr>
         {c.hijas.map(h => <tr key={h.id}><td style={{ paddingLeft: 8 + h.nivel * 14 }}><span className="mut">└ </span>{h.nombre}{h.terc && <small className="mut"> · tercerizada (sin costo)</small>}</td><td data-l="Cant." className="num">{fN(h.cant)}</td><td data-l="HH" className="num">{fH2(h.hh)}{h.est && <small className="mut" title="Horas estimadas (planificadas): finalizada sin fecha y sin HH reales"> est.</small>}</td><td data-l="Material">{h.c.matNom || <span className="mut">—</span>}</td><td data-l="Peso total kg" className="num">{h.c.mat > 0 ? fN(h.c.peso) : '—'}</td><td data-l="Material US$" className="num">{fPlata(h.c.mat)}</td><td data-l="Mano de obra US$" className="num">{fPlata(h.c.mo)}{h.c.falta.length > 0 && <small className="mut tfal">falta {h.c.falta.join(', ')}</small>}</td><td data-l="Total US$" className="num">{fPlata(h.c.total)}</td><td data-l="Por unidad US$" className="num">{fPlata(h.c.unit)}</td></tr>)}
         <tr className="tdg-t"><td colSpan={5}><b>Total del lote</b> <span className="mut">(propio + hijas) · {fN(r.cant)} u.</span></td><td className="num" data-l="Material US$">{fPlata(c.mat)}</td><td className="num" data-l="Mano de obra US$">{fPlata(c.mo)}</td><td className="num" data-l="Total del lote US$"><b>{fPlata(c.total)}</b></td><td className="num" data-l="Por pieza US$"><b>{fPlata(c.unit)}</b></td></tr></tbody></table></div>;
+}
+// ===== Recetas (17/12): producto final → piezas que lo forman (varios niveles). Al cargar un repuesto con ese código, la app arma sola el árbol =====
+const recTxt = (S, r) => { const n = E.recetaN(r.items), nv = E.recetaNiv(r.items); return `${n} ${n === 1 ? 'pieza' : 'piezas'}${nv > 1 ? ` en ${nv} niveles` : ''} · ${r.op ? 'trabajo propio: ' + operName(S, r.op) : 'sin trabajo propio'}`; };
+const ovsReceta = (S, id) => S.tareas.filter(t => t.tipo === 'rep' && !t.parentId && t.receta === id);
+function RecetasDlg({ onClose }) {
+  const { S, up, ui, pm } = useApp(); const [ed, setEd] = useState(null), [desde, setDesde] = useState(false), [q, setQ] = useState(''), [ab, setAb] = useState({});
+  const R = [...(S.recetas || [])].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
+  const qq = q.trim().toLowerCase();
+  const nH = useMemo(() => { const m = {}; S.tareas.forEach(t => { if (t.parentId && !t.parte && !t.corte) m[t.parentId] = (m[t.parentId] || 0) + 1; }); return m; }, [S.tareas]);   // hijas reales (sin las partes de una pieza partida)
+  const conHijas = useMemo(() => S.tareas.filter(t => t.tipo === 'rep' && !t.parentId && nH[t.id]).sort((a, b) => String(b.creada || '').localeCompare(String(a.creada || ''))), [S.tareas, nH]);
+  const borrar = r => ui.confirmar({ titulo: '¿Borrar la receta?', texto: `Se borra la receta de «${r.nombre}». Las OV/OC que ya se desglosaron con ella quedan como están. Podés deshacerlo con ↶.`, si: 'Sí, borrar', peligro: true, onSi: () => { up(s => ({ ...s, recetas: (s.recetas || []).filter(x => x.id !== r.id) })); ui.toast('Receta borrada'); } });
+  const arbol = (l, niv) => (l || []).map(n => <React.Fragment key={n.id}><li style={{ paddingLeft: niv * 16 }}><span className="mut">{niv ? '└ ' : ''}</span>{n.nombre} <b>× {fN(n.cant)}</b>{n.op ? <small className="mut"> · {operName(S, n.op)}{(n.items || []).length ? ' (trabajo propio)' : ''}</small> : null}</li>{arbol(n.items, niv + 1)}</React.Fragment>);
+  return <Modal title="Recetas de productos" wide onClose={onClose} foot={<><span className="sp" /><button className="btn pri-b" data-enter onClick={onClose}>Listo</button></>}>
+    <div className="row"><p className="mut" style={{ flex: 1, margin: 0 }}>Cada receta dice qué piezas forman un producto final. Al cargar una OV/OC de ese código (con «+ Repuesto» o «Importar repuestos») la app arma sola el árbol, con las cantidades multiplicadas por las de la OV/OC.</p>
+      {pm.admin && <><button className="btn" onClick={() => setDesde(v => !v)} aria-expanded={desde}>Desde un repuesto</button><button className="btn pri-b" onClick={() => setEd({ nueva: true })}>+ Nueva receta</button></>}</div>
+    {desde && <div className="rec-desde"><b>Elegí un repuesto ya cargado con sus piezas hijas</b> <span className="mut">(se copia su árbol a una receta nueva, para revisarla antes de guardar)</span>
+      <input type="search" placeholder="Buscar OV/OC, cliente o pieza" value={q} onChange={e => setQ(e.target.value)} />
+      {conHijas.length === 0 ? <p className="mut">No hay repuestos con piezas hijas.</p> : <ul className="rec-lst">{conHijas.filter(t => !qq || [t.orden, t.cliente, t.nombre].join(' ').toLowerCase().includes(qq)).slice(0, 40).map(t => <li key={t.id}><button className="lnk" onClick={() => { const r = E.recetaDesdeTarea(S, t.id); if (!r || !r.items.length) { ui.toast('Ese repuesto no tiene piezas hijas para copiar'); return; } setDesde(false); setEd({ ...r, nueva: true }); }}>{t.nombre}</button> <span className="mut">· {t.orden || 'S/N'}{t.cliente ? ' · ' + t.cliente : ''} · {nH[t.id]} {nH[t.id] === 1 ? 'hija' : 'hijas'}{E.recetaDe(S, t.nombre) ? ' · ese código ya tiene receta' : ''}</span></li>)}</ul>}
+    </div>}
+    {R.length === 0 ? <Vacio ic="buscar" t="Todavía no hay recetas">Creá una con «+ Nueva receta» o copiala de un repuesto que ya desglosaste con «Desde un repuesto».</Vacio>
+      : <div className="rec-cards">{R.map(r => { const ov = ovsReceta(S, r.id), on = !!ab[r.id]; return <div key={r.id} className={'dgrp rec-card' + (on ? ' on' : '')}>
+        <div className="dgrp-h"><button className="dgrp-t" aria-expanded={on} onClick={() => setAb(a => ({ ...a, [r.id]: !a[r.id] }))}><span className="car">{on ? '▾' : '▸'}</span><b>{r.nombre}</b></button>
+          <span className="mut rec-res">{recTxt(S, r)}{ov.length ? ` · usada en ${ov.length} OV/OC` : ''}</span>
+          {pm.admin && <span className="acts"><button onClick={() => setEd(r)} title="Editar la receta">✎ Editar</button><button onClick={() => borrar(r)} title="Borrar la receta">🗑</button></span>}</div>
+        {on && <ul className="rec-arbol">{arbol(r.items, 0)}</ul>}</div>; })}</div>}
+    {ed && <RecetaEdit r={ed} onClose={() => setEd(null)} />}
+  </Modal>;
+}
+function RecetaEdit({ r, onClose }) {
+  const { S, up, ui } = useApp(); const nueva = !!r.nueva;
+  const NOM = useMemo(() => E.nombresPiezas(S), [S.tareas, S.historico, S.cotizaciones]), LN = useMemo(() => [...new Set(Object.values(NOM))].sort((a, b) => a.localeCompare(b, 'es', { numeric: true })), [NOM]);
+  const nodo = () => ({ id: E.uid(), nombre: '', cant: 1, op: '', items: [] });
+  const [nom, setNom] = useState(r.nombre || ''), [op, setOp] = useState(r.op || ''), [items, setItems] = useState(() => (r.items || []).length ? r.items : [nodo()]);
+  const mapa = (l, id, f) => l.flatMap(n => n.id === id ? f(n) : [{ ...n, items: mapa(n.items || [], id, f) }]);
+  const cambia = (id, p) => setItems(l => mapa(l, id, n => [{ ...n, ...p }]));
+  const hija = id => setItems(l => mapa(l, id, n => [{ ...n, items: [...(n.items || []), nodo()] }]));
+  const quitar = id => setItems(l => mapa(l, id, () => []));
+  const OPS = S.operaciones || [];
+  const fila = (n, niv) => <React.Fragment key={n.id}>
+    <div className="rec-f" style={{ '--niv': niv }}>
+      <span className="rec-ind mut">{niv ? '└' : '•'}</span>
+      <input className="rec-nom" list="rec-piezas" aria-label="Pieza (código y descripción)" placeholder="Código y descripción de la pieza" value={n.nombre} onChange={e => cambia(n.id, { nombre: e.target.value })} />
+      <label className="rec-c" title={niv ? 'Cuántas lleva 1 unidad de la pieza de arriba' : 'Cuántas lleva 1 unidad del producto'}>Cant.<input type="number" min="0" step="1" value={n.cant} onChange={e => cambia(n.id, { cant: e.target.value })} /></label>
+      <select aria-label="Operación" value={n.op || ''} onChange={e => cambia(n.id, { op: e.target.value })}><option value="">{(n.items || []).length ? '— sin trabajo propio —' : '— la de su historial —'}</option>{OPS.map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select>
+      <button type="button" className="btn sm" onClick={() => hija(n.id)} title="Agregar una pieza adentro de esta (por ejemplo, las piezas de un subconjunto soldado)">＋ Hija</button>
+      <button type="button" className="btn sm ghost" onClick={() => quitar(n.id)} title="Quitar esta pieza (y las de adentro)" aria-label="Quitar">🗑</button>
+    </div>
+    {(n.items || []).map(h => fila(h, niv + 1))}</React.Fragment>;
+  const limpiar = l => l.filter(n => n.nombre.trim()).map(n => ({ id: n.id, nombre: n.nombre.trim(), cant: Math.max(0.001, Math.round((Number(String(n.cant).replace(',', '.')) || 1) * 1000) / 1000), op: n.op || '', items: limpiar(n.items || []) }));
+  const guardar = () => {
+    const k = E.claveCod(nom); if (!nom.trim() || !k) { ui.toast('Poné el código y la descripción del producto'); return; }
+    const its = limpiar(items); if (!its.length) { ui.toast('Agregá al menos una pieza'); return; }
+    const otra = (S.recetas || []).find(x => x.k === k && x.id !== r.id); if (otra) { ui.toast(`Ya hay una receta para ${k}: editá esa («${otra.nombre}»)`); return; }
+    const rec = { id: nueva ? E.uid() : r.id, k, nombre: nom.trim(), op, items: its };
+    const conRec = s => ({ ...s, recetas: nueva ? [...(s.recetas || []), rec] : (s.recetas || []).map(x => x.id === rec.id ? rec : x) });
+    const pr = nueva ? { ovs: [] } : E.aplicarReceta(conRec(S), rec);
+    if (!pr.ovs.length) { up(conRec); ui.toast(nueva ? 'Receta guardada: las próximas OV/OC de ' + k + ' se desglosan solas' : 'Receta actualizada'); onClose(); return; }
+    const sum = (c) => pr.ovs.reduce((a, o) => a + o[c], 0), nt = pr.ovs.flatMap(o => o.noTocadas.map(x => `${o.orden || 'S/N'}: ${x}`));
+    const texto = `La receta se usa en ${pr.ovs.length} OV/OC sin finalizar (${pr.ovs.map(o => o.orden || 'S/N').join(', ')}). Si aplicás el cambio: ${[sum('nuevas') && (sum('nuevas') === 1 ? 'se agrega 1 pieza' : `se agregan ${sum('nuevas')} piezas`), sum('cambiadas') && (sum('cambiadas') === 1 ? 'se ajusta 1' : `se ajustan ${sum('cambiadas')}`), sum('borradas') && (sum('borradas') === 1 ? 'se borra 1 que ya no va' : `se borran ${sum('borradas')} que ya no van`)].filter(Boolean).join(', ') || 'no cambia ninguna pieza'}.${nt.length ? ' No se tocan, porque ya están empezadas: ' + nt.join('; ') + '.' : ''} Lo empezado o finalizado nunca se cambia. Se deshace con ↶.`;
+    ui.confirmar({ titulo: '¿Llevar el cambio a las OV/OC sin finalizar?', texto, si: 'Sí, aplicar a las OV/OC', no: 'No, solo la receta',
+      onSi: () => { up(s => E.aplicarReceta(conRec(s), rec).S); ui.toast(`Receta actualizada y aplicada a ${pr.ovs.length} OV/OC`); onClose(); },
+      onNo: () => { up(conRec); ui.toast('Receta actualizada (las OV/OC ya cargadas quedaron como estaban)'); onClose(); } });
+  };
+  return <Modal title={nueva ? 'Nueva receta' : 'Editar receta'} wide onClose={onClose} foot={<><span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" onClick={guardar}>{nueva ? 'Guardar receta' : 'Guardar cambios'}</button></>}>
+    <datalist id="rec-piezas">{LN.map(x => <option key={x} value={x} />)}</datalist>
+    <div className="form rec-prod">
+      <label className="g2">Producto final (código y descripción, como viene en la OV/OC)<input list="rec-piezas" value={nom} onChange={e => setNom(e.target.value)} placeholder="por ejemplo TPFR-400-100-010-0200 Transmisión de cinta" autoFocus={nueva && !nom} /></label>
+      <label>Trabajo propio del producto<select value={op} onChange={e => setOp(e.target.value)}><option value="">— sin trabajo propio (solo agrupa) —</option>{OPS.map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select></label>
+    </div>
+    {nom.trim() && <p className="mut">Se reconoce por el código <b>{E.claveCod(nom)}</b>. {op ? 'El trabajo propio (por ejemplo el armado o la soldadura final) va en una pieza con el nombre del producto, y adentro sus piezas.' : ''}</p>}
+    <div className="row"><b>Piezas</b><small className="mut">Cantidad por 1 unidad de la pieza de arriba. «＋ Hija» arma un subconjunto. La operación y las horas, si no las elegís, salen del historial de cada pieza.</small><span className="sp" /><button type="button" className="btn sm" onClick={() => setItems(l => [...l, nodo()])}>+ Pieza (Add part)</button></div>
+    <div className="rec-tree">{items.map(n => fila(n, 0))}</div>
+  </Modal>;
 }
 // Agrupar en familia: las piezas tildadas van a una familia existente o a una nueva
 function AgruparDlg({ ks, G, onClose }) {

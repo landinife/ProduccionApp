@@ -1951,3 +1951,78 @@ export function estadisticas(S, V, hoy = today()) {
   const sumT = k => grupos.filter(g => g.tipo === k).reduce((a, g) => a + g.total, 0);
   return { meses, mes, opMes, grupos, ops, opers, totales: { rep: sumT('rep'), proy: sumT('proy'), pv: sumT('pv'), tl: sumT('tl') }, sinFecha: grupos.reduce((a, g) => a + g.sinFecha + g.previas, 0) };
 }
+
+// ---- Recetas (17/12): un producto final (código) y las piezas que lo forman, en varios niveles, como el árbol de un proyecto ----
+// S.recetas = [{ id, k: claveCod del producto, nombre, op: operación del trabajo propio del producto ('' = sin trabajo propio), items: [nodo] }]
+// nodo = { id, nombre, cant: por 1 unidad de su padre, op: operación ('' = la del historial; en un nodo con hijas, '' = sin trabajo propio), items: [nodo] }
+// Al cargar un repuesto (+ Repuesto o Importar repuestos) cuyo código tiene receta, se arma solo el árbol. En Repuestos las cantidades son totales:
+// cada hija lleva su cantidad por unidad × la cantidad de su padre (la de la OV/OC, o lo que Restan si se cargó).
+export const recetaDe = (S, nombre) => { const k = claveCod(nombre); return k ? (S.recetas || []).find(r => r.k === k) || null : null; };
+export const recetaN = l => (l || []).reduce((a, x) => a + 1 + recetaN(x.items), 0);   // cuántas piezas tiene (todos los niveles)
+export const recetaNiv = l => (l || []).reduce((a, x) => Math.max(a, 1 + recetaNiv(x.items)), 0);
+const cantRec = (c, m) => Math.round((Number(c) || 1) * m * 1000) / 1000;
+// tareas nuevas de un nodo y sus hijas (base: datos de la OV/OC que heredan)
+function nodoTareas(S, n, parentId, mult, rec, base, out) {
+  const conHijas = (n.items || []).length > 0;
+  const t = { ...blankTask('rep'), ...base, parentId, nombre: n.nombre, cant: cantRec(n.cant, mult), operacionId: n.op || '', receta: rec.id, rid: n.id };
+  if (!conHijas || n.op) Object.assign(t, autoCompletar(S, t, true)); else t.hh = 0;
+  out.push(t); (n.items || []).forEach(h => nodoTareas(S, h, t.id, t.cant, rec, base, out));
+  return t;
+}
+const baseOV = r => ({ orden: r.orden || '', cliente: r.cliente || '', entrega: r.entrega || '', prioridad: r.prioridad || 'media', creada: r.creada || today(), turno: r.turno || 'ambos' });
+const multOV = r => { const c = Math.max(1, Number(r.cant) || 1), q = restanDe(r); return q > 0 && q < c ? q : c; };
+// Desglosa un repuesto recién cargado. No toca uno que ya tiene hijas. Si el producto tiene trabajo propio, va en una hija con su nombre (la OV/OC queda como grupo).
+export function desglosar(S, rootId) {
+  const r = S.tareas.find(x => x.id === rootId), rec = r && r.tipo === 'rep' && !r.parentId ? recetaDe(S, r.nombre) : null;
+  if (!rec || !(rec.items || []).length || S.tareas.some(x => x.parentId === rootId)) return { S, n: 0 };
+  const out = [], base = baseOV(r), m = multOV(r);
+  let pid = r.id;
+  if (rec.op) { const a = { ...blankTask('rep'), ...base, parentId: r.id, nombre: r.nombre, cant: m, operacionId: rec.op, receta: rec.id, rid: 'raiz' }; Object.assign(a, autoCompletar(S, a, true)); out.push(a); pid = a.id; }
+  rec.items.forEach(n => nodoTareas(S, n, pid, m, rec, base, out));
+  const rr = { ...r, receta: rec.id, hh: 0, ops: [], inicio: null, operacionId: '', opAuto: false };   // la OV/OC pasa a ser el grupo: las horas van en sus piezas
+  return { S: { ...S, tareas: [...S.tareas.map(x => x.id === r.id ? rr : x), ...out] }, n: out.length };
+}
+// Arma una receta a partir de un repuesto ya cargado con sus hijas (cantidades por unidad de su padre)
+export function recetaDesdeTarea(S, rootId) {
+  const r = S.tareas.find(x => x.id === rootId); if (!r) return null;
+  const kids = id => S.tareas.filter(x => x.parentId === id && !x.parte && !x.corte);
+  const nodo = (t, cantPadre) => { const hs = kids(t.id); return { id: uid(), nombre: nomBase(t.nombre), cant: Math.round((Number(t.cant) || 1) / Math.max(1, cantPadre) * 1000) / 1000 || 1, op: hs.length ? (Number(t.hh) > 0 ? t.operacionId || '' : '') : t.operacionId || '', items: hs.map(h => nodo(h, Number(t.cant) || 1)) }; };
+  let hs = kids(r.id), op = '', cp = Number(r.cant) || 1;
+  if (hs.length === 1 && claveCod(hs[0].nombre) === claveCod(r.nombre)) { op = Number(hs[0].hh) > 0 ? hs[0].operacionId || '' : ''; cp = Number(hs[0].cant) || cp; hs = kids(hs[0].id); }   // trabajo propio del producto en una hija con su mismo código
+  return { id: uid(), k: claveCod(r.nombre), nombre: nomBase(r.nombre), op, items: hs.map(h => nodo(h, cp)) };
+}
+// Lleva el cambio de una receta a los repuestos sin finalizar que se armaron con ella. Lo empezado (en proceso, con horas, finalizado) no se toca: se lista.
+const empezadaR = (S, t) => !esPend(t) || Number(t.hhReal) > 0 || llevado(S, t) > 0 || !!t.partes;
+export function aplicarReceta(S, rec) {
+  const ovs = []; let W = S;
+  const roots = S.tareas.filter(r => r.tipo === 'rep' && !r.parentId && r.receta === rec.id);
+  roots.forEach(r0 => {
+    const r = W.tareas.find(x => x.id === r0.id); if (!r) return;
+    const desc = id => W.tareas.filter(x => x.parentId === id);
+    const subEmp = t => empezadaR(W, t) || desc(t.id).some(subEmp);
+    const arbol = W.tareas.filter(x => x.id !== r.id && V_raiz(W, x) === r.id);
+    if (!arbol.length || arbol.every(x => x.estado === 'terminada')) return;   // ya está todo finalizado: no se toca
+    const res = { id: r.id, orden: r.orden, cliente: r.cliente, nombre: r.nombre, nuevas: 0, cambiadas: 0, borradas: 0, noTocadas: [] };
+    const base = baseOV(r), m = multOV(r);
+    let pid = r.id; const raiz = desc(r.id).find(x => x.rid === 'raiz');
+    if (raiz) { pid = raiz.id; if (!empezadaR(W, raiz) && raiz.operacionId !== (rec.op || '')) { W = patchSimple(W, raiz.id, { operacionId: rec.op || '' }); res.cambiadas++; } }
+    const sync = (items, parentId, mult) => {
+      const ex = desc(parentId).filter(x => x.receta === rec.id && x.rid && x.rid !== 'raiz');
+      (items || []).forEach(n => {
+        const t = ex.find(x => x.rid === n.id);
+        if (!t) { const out = []; nodoTareas(W, n, parentId, mult, rec, base, out); W = { ...W, tareas: [...W.tareas, ...out] }; res.nuevas += out.length; return; }
+        const c = cantRec(n.cant, mult), patch = {};
+        if (Number(t.cant) !== c) patch.cant = c; if (nomBase(t.nombre) !== n.nombre) patch.nombre = n.nombre; if ((n.op || '') && t.operacionId !== n.op) patch.operacionId = n.op;
+        if (Object.keys(patch).length) { if (empezadaR(W, t)) res.noTocadas.push(t.nombre + ' (ya empezada: no se cambió)'); else { const nt = { ...t, ...patch }; if (patch.cant || patch.operacionId) Object.assign(patch, autoCompletar(W, nt, true)); W = patchSimple(W, t.id, patch); res.cambiadas++; } }
+        sync(n.items, t.id, empezadaR(W, t) ? Number(t.cant) || 1 : c);
+      });
+      ex.filter(x => !(items || []).some(n => n.id === x.rid)).forEach(x => { if (subEmp(x)) res.noTocadas.push(x.nombre + ' (ya no va en la receta, pero está empezada: no se borró)'); else { const n0 = W.tareas.length; W = delTask(W, x.id); res.borradas += n0 - W.tareas.length; } });
+    };
+    sync(rec.items, pid, raiz ? Number(raiz.cant) || m : m);
+    if (rec.op && !raiz) res.noTocadas.push('El trabajo propio del producto no se agregó: esta OV/OC se armó sin él');
+    if (res.nuevas || res.cambiadas || res.borradas || res.noTocadas.length) ovs.push(res);
+  });
+  return { S: W, ovs };
+}
+const V_raiz = (S, t) => { let x = t, n = 0; while (x && x.parentId && n++ < 50) x = S.tareas.find(y => y.id === x.parentId); return x ? x.id : null; };
+const patchSimple = (S, id, p) => ({ ...S, tareas: S.tareas.map(x => x.id === id ? { ...x, ...p } : x) });
