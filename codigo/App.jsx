@@ -2668,10 +2668,20 @@ function Hoy({ onClose }) {
 function TallerTask({ t }) {
   const { S, V, up, ui } = useApp(); const r = V.D[t.id]; const run = E.corriendo(t), pausa = !!t.pausada || (t.estado === 'en proceso' && !run), llev = E.llevado(S, t), esp = espera(S, V, t);
   const [fin, setFin] = useState(false); const [real, setReal] = useState(0); const [dlg, setDlg] = useState(null); const fre = E.estaFrenada(t);
-  return <div className={'ttask' + (run ? ' run' : '') + (fre ? ' fren' : '')}>
+  const [abierta, setAbierta] = useState(false), vis = abierta || fin;   // 17/12: cada tarea es una fila de un renglón; al tocarla se abre con sus datos y botones
+  const estC = 'est e-' + (fre ? 'fren' : pausa ? 'pausa' : run ? 'enproceso' : estDe(t).replace(' ', '')), estT = fre ? 'frenada' : run ? 'en curso' : pausa ? 'en pausa' : estTxt(estDe(t));
+  return <div className={'ttask fila' + (run ? ' run' : '') + (fre ? ' fren' : '') + (vis ? ' abierta' : '')}>
     {dlg === 'frenar' && <FrenarDlg id={t.id} pausa={run} onClose={() => setDlg(null)} />}{dlg === 'retomar' && <RetomarDlg id={t.id} onClose={() => setDlg(null)} />}
-    <div className="row"><Chip t={t} /><Pri p={t.prioridad} /><span className={'est e-' + (fre ? 'fren' : pausa ? 'pausa' : run ? 'enproceso' : estDe(t).replace(' ', ''))}>{fre ? 'frenada' : run ? 'en curso' : pausa ? 'en pausa' : estTxt(estDe(t))}</span></div>
-    <b className="tnom">{E.esProximo(t) && <span className="mk prox" title="Próximo a realizar">⏭</span>} {etiqueta(V, t)}</b>
+    <button type="button" className="tfila" aria-expanded={vis} title={vis ? 'Cerrar' : 'Ver datos y botones'} onClick={() => { if (fin) setFin(false); setAbierta(!vis); }}>
+      <span className={estC}>{estT}</span>
+      <b className="tf-n">{E.esProximo(t) && <span className="mk prox" title="Próximo a realizar">⏭</span>} {etiqueta(V, t)}</b>
+      <span className="mut tf-m">{operName(S, t.operacionId)} · x{cantTxt(t)} · {run || llev > 0 ? `${fHM(llev)} de ${fHM(t.hh)}` : fHM(t.hh)}</span>
+      <span className="mut tf-h">{fDT(t.inicio)}</span>
+      <svg className="tf-ch" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
+      {run && <span className="tf-bar"><Bar v={t.hh ? llev / t.hh * 100 : 0} color={llev > t.hh + 0.01 ? 'var(--bad)' : undefined} /></span>}
+    </button>
+    {vis && <div className="tf-det">
+    <div className="row"><Chip t={t} /><Pri p={t.prioridad} /></div>
     <span className="mut">{operName(S, t.operacionId)} · cantidad {cantTxt(t)} · {fHM(t.hh)} proyectadas{t.ops.length > 1 ? ` · con ${t.ops.length - 1} más` : ''}{t.turno === 'extra' ? ' · en horas extra' : t.turno === 'ambos' ? ' · en turno normal + extras' : ''}</span>
     <span className="mut">{fDT(t.inicio)} → {fDT(r.fin)}</span>
     {esp && <span className="tag">⧖ Espera a {esp.nombre}{esp.fin ? ` (termina ${fDT(esp.fin)})` : ''}</span>}
@@ -2688,6 +2698,7 @@ function TallerTask({ t }) {
         {run && t.turno !== 'ambos' && (() => { const ta = E.turnoAhora(S, t.ops); return ta && ta !== t.turno; })() && <button className="btn big warn-b" onClick={() => up(s => E.pasarTurno(s, t.id, t.turno === 'extra' ? 'normal' : 'extra'))}>Ahora es turno {t.turno === 'extra' ? 'normal' : 'extra'}: seguir ahí</button>}
         {(llev > 0 || t.avance > 0 || t.pausada || t.parte) && !run && t.turno !== 'ambos' && <button className="btn" onClick={() => up(s => E.pasarTurno(s, t.id, t.turno === 'extra' ? 'normal' : 'extra'))}>{t.turno === 'extra' ? 'Seguir en turno normal' : 'Seguir en horas extra'}</button>}
         {!run && <button className="btn" title="Para el trabajo por días: lo que falta queda frenado" onClick={() => setDlg('frenar')}>Frenar</button>}</div>}</>}
+    </div>}
   </div>;
 }
 function Taller({ cab }) {
