@@ -1872,6 +1872,36 @@ function SugSeguidas({ sug, onClose }) {
     <div className="row">{pend.length > 0 && <button className="btn pri-b sm" onClick={() => { up(s => pend.reduce((a, x) => E.setProximo(a, x.id, true), s)); ui.toast(`Marcadas como próximas a realizar: ${pend.length}`); onClose(); }}>Marcar las otras como próximas a realizar</button>}<button className="btn sm" onClick={onClose}>Ahora no</button></div>
   </div>;
 }
+// Cartel «Seguir con…» (17/12): por cada operario de la tarea finalizada, su próxima tarea programada con «▶ Empezar ahora»;
+// si no tiene, sugerencias sin operario de su operación principal y después la secundaria, por Repuestos / Proyectos / Post Venta / Taller.
+function SeguirCon({ sig, onClose }) {
+  const { S, up, ui } = useApp(); const [mas, setMas] = useState({});
+  const [ops, setSigOps] = useState(sig.ops); useEffect(() => setSigOps(sig.ops), [sig]);
+  const ahora = E.nowDT(), desde = sig.fin && sig.fin < ahora ? sig.fin : null;
+  const vigente = id => { const t = S.tareas.find(x => x.id === id); return t && t.estado !== 'terminada'; };
+  const empezar = (it, op, nom) => { if (!vigente(it.id)) { ui.toast('Esa tarea ya no está pendiente'); return; }
+    up(s => E.seguirCon(s, it.id, op, desde)); ui.toast(`${nom} sigue con ${it.nombre}: en proceso${desde ? ' desde ' + fDT(desde) : ''}`);
+    const quedan = ops.filter(o => !(o.sigue ? o.sigue.id === it.id : o.op === op)); if (quedan.length) setSigOps(quedan); else onClose(); };
+  const fila = (it, o, nivel) => <li key={it.id} className={'sigc-it' + (vigente(it.id) ? '' : ' hecha')}>
+    <div className="sigc-tx"><button className="lnk" title="Abrir la tarea" onClick={() => ui.modal({ k: 'task', id: it.id })}><b>{it.nombre}</b></button>
+      <small className="mut">{it.lugar}{it.inicio ? ` · ${it.estado === 'en proceso' ? 'en pausa' : 'planificada'} ${fDT(it.inicio)}` : ' · sin fecha'}{it.hh ? ` · ${fH(it.hh)}` : ''}</small>{it.prox && <span className="tag ok">próxima a realizar</span>}</div>
+    <button className="btn sm pri-b" disabled={!vigente(it.id)} title={(nivel ? 'La asigna a ' + o.nombre + ' y ' : 'La ') + 'pone en proceso' + (desde ? ' desde el fin de la anterior' : ' ahora')} onClick={() => empezar(it, o.op, o.nombre)}>▶ Empezar</button></li>;
+  return <div className="sugseg sigc" role="status"><div className="sugseg-h"><span className="sugseg-ic" aria-hidden="true">➡️</span><b>Finalizada: {sig.tNombre}</b><button className="btn ghost sm" onClick={onClose} aria-label="Cerrar">✕</button></div>
+    <div className="sigc-cuerpo">{ops.filter((o, i) => !o.sigue || ops.findIndex(x => x.sigue && x.sigue.id === o.sigue.id) === i).map(o => <div key={o.op} className="sigc-op">
+      {o.sigue ? <>
+        <p><b>{ops.filter(x => x.sigue && x.sigue.id === o.sigue.id).map(x => x.nombre).join(' y ')}</b>: seguir con</p><ul>{fila(o.sigue, o, 0)}</ul>
+        {o.luego.length > 0 && <small className="mut sigc-luego">Después: {o.luego.map(x => x.nombre).join(' · ')}</small>}
+      </> : <>
+        <p><b>{o.nombre}</b> no tiene más tareas asignadas.{o.sinOps ? ' No tiene operación principal ni secundaria (Configuración → Operarios).' : ' Tareas sin operario que puede hacer:'}</p>
+        {!o.sinOps && (o.sug.every(n => !n.clases.length) ? <p className="mut">No hay tareas pendientes sin operario de {o.sug.map(n => operName(S, n.operacionId)).join(' ni de ')}.</p>
+          : o.sug.map(n => <div key={n.nivel} className="sigc-niv"><h4>{n.nivel === 1 ? 'Principal' : 'Secundaria'}: {operName(S, n.operacionId)}</h4>
+            {!n.clases.length ? <small className="mut">Nada pendiente sin operario.</small> : n.clases.map(c => { const k = o.op + n.nivel + c.k, todo = mas[k], l = todo ? c.l : c.l.slice(0, 3);
+              return <div key={c.k} className="sigc-cl"><h5>{c.nom} <span className="mut">({c.l.length})</span></h5><ul>{l.map(it => fila(it, o, n.nivel))}</ul>
+                {c.l.length > 3 && <button className="lnk" onClick={() => setMas({ ...mas, [k]: !todo })}>{todo ? 'Ver menos' : `Ver las ${c.l.length}`}</button>}</div>; })}</div>))}
+      </>}</div>)}</div>
+    <div className="row"><button className="btn sm" onClick={onClose}>Ahora no</button></div>
+  </div>;
+}
 function PendProc({ ts, donde, ordenes }) {
   const { S, V, ui } = useApp(); const [ab, setAb] = useState(() => prefG('pend-proc', true)); const tog = () => { setAb(!ab); guardaG('pend-proc', !ab); };
   const [ver, setVer_] = useState(null);   // lista abierta debajo de los anillos: { q: 'piezas' | 'OV' | 'OC' | 'otra', op: id o null }
@@ -4768,7 +4798,7 @@ function Estadisticas() {
 export function App({ db, ses, S0 }) {
   const [S, setS] = useState(() => S0 || db.inicial()); const ref = useRef(S); const hist = useRef([]); const fut = useRef([]); const local = useRef(false); const malas = useRef(null); const prevT = useRef(null); const [nh, setNh] = useState(0); const [nf, setNf] = useState(0);
   const [tab, setTab] = useState(() => { let h = (location.hash || '').slice(1); if (h === 'taller') h = 'operarios'; /* la pestaña Taller de antes ahora es Operarios */ return TABS.some(t => t[0] === h) ? h : 'resumen'; });
-  const [modal, setModal] = useState(null); const [toast, setToast] = useState(null); const [aviso, setAviso] = useState(null); const [sugSeg, setSugSeg] = useState(null); const prevSeg = useRef(null);
+  const [modal, setModal] = useState(null); const [toast, setToast] = useState(null); const [aviso, setAviso] = useState(null); const [sugSeg, setSugSeg] = useState(null); const prevSeg = useRef(null); const [sig, setSig] = useState(null); const prevSig = useRef(null);
   const [uid, setUid] = useState(() => { try { return localStorage.getItem(KEY + '-uid') || 'u1'; } catch (e) { return 'u1'; } });
   const yo = ses ? (S.usuarios.find(u => u.email === ses.email) || (ses.dueno ? { id: ses.email, email: ses.email, nombre: ses.nombre || 'Dueño', admin: true } : { id: ses.email, email: ses.email, nombre: ses.email, admin: false, rep: 'ver', proy: 'ver' }))
     : (S.usuarios.find(u => u.id === uid) || S.usuarios.find(u => u.admin) || S.usuarios[0]);
@@ -4783,6 +4813,12 @@ export function App({ db, ses, S0 }) {
   useEffect(() => { const tp = prevSeg.current; prevSeg.current = S.tareas; if (!tp || tp === S.tareas || !local.current) return;
     const antes = new Map(tp.map(t => [t.id, t])), cam = S.tareas.filter(t => { const o = antes.get(t.id); return o && t.estado !== 'terminada' && ((t.estado === 'en proceso' && o.estado !== 'en proceso') || (E.esProximo(t) && !E.esProximo(o))); });
     if (!cam.length || cam.length > 3) return; const sg = E.seguidasDe(S, cam[0]); if (sg) setSugSeg(sg); }, [S.tareas]);
+  // Seguir con… (17/12): al finalizar una tarea (cambio propio, de a una hasta 3), muestra con qué sigue cada operario que la hacía
+  // o, si no tiene más, sugiere tareas sin operario de su operación principal y secundaria. Al pausar o frenar (se crea una parte nueva) no aparece.
+  useEffect(() => { const tp = prevSig.current; prevSig.current = S.tareas; if (!tp || tp === S.tareas || !local.current) return;
+    const antes = new Map(tp.map(t => [t.id, t])); if (S.tareas.some(t => !antes.has(t.id))) return;
+    const fin = S.tareas.filter(t => { const o = antes.get(t.id); return o && t.estado === 'terminada' && o.estado !== 'terminada' && !t.tercerizada && (t.ops || []).length; });
+    if (!fin.length || fin.length > 3) return; const sg = E.siguienteDe(S, fin[fin.length - 1].id); if (sg) { setSugSeg(null); setSig(sg); } }, [S.tareas]);
   useEffect(() => { if (!sugSeg) return; const t = setTimeout(() => setSugSeg(null), 45000); return () => clearTimeout(t); }, [sugSeg]);
   // si un cambio propio deja una tarea en horas extra sin extras habilitadas, se ofrece habilitarlas
   useEffect(() => { const ahora = new Set(S.tareas.filter(t => t.turno === 'extra' && t.ops.length && t.inicio && t.estado !== 'terminada' && V.D[t.id] && !V.D[t.id].parent && !V.D[t.id].ok).map(t => t.id));
@@ -4854,7 +4890,8 @@ export function App({ db, ses, S0 }) {
       {modal && modal.k === 'meter' && <MeterDlg {...modal} onClose={close} />}
       {modal && modal.k === 'extras' && <ExtrasAviso ids={modal.ids} onClose={close} />}
       {aviso && <ExtrasAviso ids={aviso} onClose={() => setAviso(null)} />}
-      {sugSeg && !aviso && <SugSeguidas sug={sugSeg} onClose={() => setSugSeg(null)} />}
+      {sig && !aviso && <SeguirCon sig={sig} onClose={() => setSig(null)} />}
+      {sugSeg && !aviso && !sig && <SugSeguidas sug={sugSeg} onClose={() => setSugSeg(null)} />}
       {modal && modal.k === 'lote' && <LoteEditor ids={modal.ids} titulo={modal.titulo} onClose={close} />}
       {modal && modal.k === 'imp' && <Importer mode={modal.mode} proyId={modal.proyId} onClose={close} />}
       {modal && modal.k === 'asig' && <AsigDlg {...modal} onClose={close} />}

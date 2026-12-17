@@ -1074,6 +1074,44 @@ export function seguidasDe(S, t) {
   const lista = otras.map(o => ({ id: o.id, lugar: lugar(o), cant: cantDe(o), prox: esProximo(o), emp: empezada(o) })).sort((a, b) => (b.emp - a.emp));   // las ya empezadas primero
   return { k, nombre: nomBase(t.nombre), cant: cantDe(base), otras: lista, total: lista.reduce((a, x) => a + x.cant, 0) + cantDe(base), rep: t.tipo === 'rep' };
 }
+// Seguir con… (17/12): al finalizar una tarea, por cada operario que la hacía: su próxima tarea programada (la de inicio más temprano)
+// o, si no tiene ninguna, sugerencias de tareas SIN operario de su operación principal (nivel 1) y después de la secundaria (nivel 2),
+// separadas en Repuestos / Proyectos / Post Venta / Taller. Quedan afuera: grupos, tercerizadas, frenadas, de proyectos terminados
+// y las que esperan a otra pieza sin terminar.
+export const CLASES_SIG = [['rep', 'Repuestos'], ['proy', 'Proyectos'], ['pv', 'Post Venta'], ['tl', 'Taller']];
+export function siguienteDe(S, tId) {
+  const t = S.tareas.find(x => x.id === tId); if (!t || t.estado !== 'terminada' || !(t.ops || []).length) return null;
+  const byId = {}; S.tareas.forEach(x => { byId[x.id] = x; });
+  const raiz = x => { let a = x, g = 0; while (a.parentId && byId[a.parentId] && g++ < 30) a = byId[a.parentId]; return a; };
+  const claseDe = x => x.tipo === 'rep' ? 'rep' : claseP((S.proyectos || []).find(p => p.id === x.proyId) || (x.tipo === 'pv' ? { pv: 1 } : x.tipo === 'tl' ? { tl: 1 } : null));
+  const lugar = x => { if (x.tipo === 'rep') { const r = raiz(x); return `${r.orden || 'sin OV/OC'}${r.cliente ? ' · ' + r.cliente : ''}`; }
+    const pr = (S.proyectos || []).find(p => p.id === x.proyId), pa = x.parentId && byId[x.parentId], pa2 = pa && pa.partes && pa.parentId && byId[pa.parentId];
+    return `${pr ? pr.nombre : 'Sin proyecto'}${pa2 ? ' › ' + nomBase(pa2.nombre) : pa && !pa.partes ? ' › ' + nomBase(pa.nombre) : ''}`; };
+  const libre = x => x.estado !== 'terminada' && !x.tercerizada && !x.frenada && !x.agrupa && isLeaf(S, x.id) && !deTerminado(S, x)
+    && predsDe(S, x).every(p => { const pt = byId[p]; return !pt || pt.estado === 'terminada' || pt.tercerizada; });
+  const item = x => ({ id: x.id, nombre: nomBase(x.nombre), lugar: lugar(x), clase: claseDe(x), inicio: x.inicio || null, hh: Number(x.hh) || 0, prox: esProximo(x), estado: x.estado, operacionId: x.operacionId || null });
+  const ord = (a, b) => (b.prox - a.prox) || ((a.inicio || '9') < (b.inicio || '9') ? -1 : (a.inicio || '9') > (b.inicio || '9') ? 1 : 0);
+  const res = t.ops.map(op => {
+    const o = (S.operarios || []).find(x => x.id === op); if (!o) return null;
+    const mias = S.tareas.filter(x => x.id !== t.id && (x.ops || []).includes(op) && x.estado !== 'terminada' && !x.tercerizada && !x.agrupa && isLeaf(S, x.id) && !deTerminado(S, x));
+    if (mias.some(x => corriendo(x))) return null;   // ya tiene otra corriendo: no hace falta decirle nada
+    const prox = mias.filter(x => !x.frenada).sort((a, b) => (a.inicio || '9') < (b.inicio || '9') ? -1 : (a.inicio || '9') > (b.inicio || '9') ? 1 : 0);
+    if (prox.length) return { op, nombre: o.nombre, sigue: item(prox[0]), luego: prox.slice(1, 3).map(item), sug: null };
+    const sinOp = S.tareas.filter(x => !(x.ops || []).length && esPend(x) && x.operacionId && libre(x));
+    const sug = [o.op1, o.op2 && o.op2 !== o.op1 ? o.op2 : null].map((opId, i) => !opId ? null : {
+      nivel: i + 1, operacionId: opId,
+      clases: CLASES_SIG.map(([k, nom]) => ({ k, nom, l: sinOp.filter(x => x.operacionId === opId && claseDe(x) === k).map(item).sort(ord) })).filter(c => c.l.length) }).filter(Boolean);
+    return { op, nombre: o.nombre, sigue: null, luego: [], sug, sinOps: !o.op1 && !o.op2 };
+  }).filter(Boolean);
+  return res.length ? { tId: t.id, tNombre: nomBase(t.nombre), fin: t.finReal || null, ops: res } : null;
+}
+// Empezar la tarea elegida en el cartel «Seguir con…»: la asigna al operario si no tenía a nadie y la pone en proceso
+// desde el fin de la que terminó (si fue antes de ahora).
+export function seguirCon(S, id, op, desde) {
+  const t = S.tareas.find(x => x.id === id); if (!t || t.estado === 'terminada') return S;
+  let S1 = (t.ops || []).length ? S : patchTask(S, id, { ops: [op] });
+  return iniciar(S1, id, desde ? { desde } : {});
+}
 // serie del código (TPFR, TPFD u Otros) y número único de pieza: los últimos dígitos de TPFR-111-222-333-4444
 export const serieCod = k => { const m = /^TPF([RD])/i.exec(k || ''); return m ? 'TPF' + m[1].toUpperCase() : /^TPF-/i.test(k || '') ? 'Otros' : ''; };
 // número correlativo único: el último grupo de números pegado al TPFR / TPFD (TPFR-111-222-3333 → 3333); lo que venga después (-B2, rev 3…) no cuenta
