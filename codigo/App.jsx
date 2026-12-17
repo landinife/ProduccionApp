@@ -131,6 +131,9 @@ function Modal({ title, onClose, children, wide, full, foot, arriba, footCls, ay
    Para sumar ayuda a una ventana nueva: agregar una entrada acá con el comienzo de su título; no hay que tocar la ventana.
    Para apagarla en una ventana puntual: <Modal ayuda={false} ...>. */
 const AYUDA = [
+  { k: ['Tiempos y Costos'], sirve: 'Junta cada pieza con todas las veces que se fabricó (tareas de la app, planilla vieja y cotizaciones) para sacar el tiempo promedio por unidad y el costo por unidad. Ese promedio es el que se sugiere al cargar la pieza de nuevo.',
+    pasos: ['Elegí arriba la serie: TPFR (repuestos), TPFD (proyectos), Otros o Sin código. Las piezas van ordenadas por el número correlativo (la última parte del código: 0001, 0002…); con «Orden» se ordenan por costo.', 'Buscá por código o nombre (Ctrl + B) o filtrá por operación o por «Costo incompleto».', 'Tocá una fila para abrir la pieza: arriba la ficha (material de StockApp, peso), después el costo por unidad por proceso y abajo cada fabricación por fecha.', 'En la ficha elegí el ítem de StockApp: el material por unidad sale de consumo × precio del ítem (el último que cargó ComprasApp; si está en $, se pasa a USD con el dólar de StockApp).', 'Para que varias piezas compartan el tiempo estándar, tildalas y tocá «Agrupar en familia», o manejalas desde «Familias».', '«Completar fichas desde el historial» propone material y peso por unidad de lo ya fabricado; «+ Cotizar» carga una estimación que no cuenta como tiempo real.'],
+    ojo: ['Los costos se calculan con las tarifas de Configuración y los precios de hoy: al cambiar, se actualizan solos.', 'Las piezas sin ítem con precio usan, por ahora, el material genérico de Configuración × peso («precio genérico»).', 'En las piezas con hijas (por ejemplo soldadas) el costo suma el trabajo propio más el de todas sus hijas, con el desglose.', 'Con 1 o 2 fabricaciones el promedio sale marcado «pocos datos». Una fabricación descartada, de stock o sin fecha puntual no entra al promedio.'] },
   { k: ['Tercerizar'], sirve: 'Marca una o varias piezas como tercerizadas: las hace un proveedor externo y no la planta.',
     pasos: ['Escribí el proveedor (opcional).', 'Si sabés cuándo vuelve, elegí la fecha en «Vuelve el» (opcional).', 'Agregá una nota si hace falta (opcional).', 'Confirmá con el botón de abajo.'],
     ojo: ['Para traerla de vuelta, abrí la pieza y tocá «↩ Volver a planta».'] },
@@ -3987,7 +3990,7 @@ function CostoUnidad({ g, origen, cu }) {
 }
 // Tiempos y costos de cada pieza
 function Tiempos() {
-  const { S, V, up, ui, pm, STK } = useApp();
+  const { S, V, up, ui, pm, STK } = useApp(); useTopH();   // 17/12: la parte de arriba fija se pega debajo del encabezado
   const [q, setQ] = useState(''); const [ab, setAb] = useState(() => prefG('tiempos-abiertas', [])); const [cot, setCot] = useState(null);
   useEffect(() => { guardaG('tiempos-abiertas', ab); }, [ab]);
   const G = useMemo(() => E.tiempos(S), [S.tareas, S.cotizaciones, S.codigos, S.historico, S.operaciones, S.fichas, S.familias]);
@@ -4018,22 +4021,28 @@ function Tiempos() {
     const p = S.proyectos.find(x => x.id === r.proyId); return <span>{p ? p.nombre : 'Proyecto'}</span>; };
   const nFab = enSerie.reduce((a, g) => a + g.n, 0), conDatos = enSerie.filter(g => g.n > 0).length;
   const faltan = [!(S.tarifas || []).some(t => t.valor > 0) && 'las tarifas de mano de obra'].filter(Boolean);
+  const resumen = `${conDatos} ${conDatos === 1 ? 'pieza' : 'piezas'} con historial · ${nFab} ${nFab === 1 ? 'vez fabricada' : 'veces fabricadas'}`;
   return <div className="view tiempos">
-    <div className="ptabs tchips" role="tablist">{series.map(([k, l]) => <button key={k || 'sin'} role="tab" aria-selected={serie === k} className={'ptab' + (serie === k ? ' on' : '')} onClick={() => { setSerie(k); setFop(''); }}><b>{l}</b><small className="mut">{G.filter(g => g.serie === k).length}</small></button>)}</div>
-    <section>
-      <div className="sec-h"><h2>Tiempos y Costos</h2><div className="row">
+    {/* 17/12: la parte de arriba queda fija y solo se desplaza la lista de piezas (en el teléfono queda fijo solo el buscador, tbusca-mov) */}
+    <div className="tfija">
+      <div className="ptabs tchips" role="tablist">{series.map(([k, l]) => <button key={k || 'sin'} role="tab" aria-selected={serie === k} className={'ptab' + (serie === k ? ' on' : '')} onClick={() => { setSerie(k); setFop(''); }}><b>{l}</b><small className="mut">{G.filter(g => g.serie === k).length}</small></button>)}</div>
+      <div className="sec-h"><div className="tit-h"><h2>Tiempos y Costos</h2><AyudaBtn a={ayudaDe('Tiempos y Costos')} titulo="Tiempos y Costos" /><small className="mut tres">{serie || 'Sin código'} · {resumen}</small></div><div className="row tbtns">
         <input id="ti-q" data-busca title="Atajo: Ctrl + B" type="search" placeholder="Buscar código o pieza" value={q} onChange={e => setQ(e.target.value)} />
-        <button className="btn sm" onClick={() => setAb(ab.length ? [] : vis.map(g => g.k))}>{ab.length ? 'Cerrar todas' : 'Abrir todas'}</button>
+        <button className="btn" onClick={() => setAb(ab.length ? [] : vis.map(g => g.k))}>{ab.length ? 'Cerrar todas' : 'Abrir todas'}</button>
         <select id="ti-ord" aria-label="Ordenar" value={orden} onChange={e => setOrden(e.target.value)}><option value="num">Orden: número correlativo</option><option value="costo-d">Orden: mayor costo</option><option value="costo-a">Orden: menor costo</option><option value="falta">Orden: costo incompleto primero</option></select>
         {pm.admin && sel.length > 0 && <button className="btn pri-b" onClick={() => setAgr(true)} title="Las piezas tildadas pasan a compartir el tiempo estándar">Agrupar en familia (Group) <small>{sel.length}</small></button>}
         <button className="btn" onClick={() => setVfam(true)}>Familias{(S.familias || []).length > 0 && <> <small>{(S.familias || []).length}</small></>}</button>
         {pm.admin && <button className="btn" onClick={() => setFfich(true)} title="Toma material y peso por unidad de las fabricaciones ya cargadas (historial del Costeador y tareas de la app)">Completar fichas desde el historial</button>}
         {pm.admin && <button className="btn pri-b" onClick={() => setCot({})}>+ Cotizar</button>}
       </div></div>
-      {nInc > 0 && <div className="togs tops" aria-label="Filtrar por costo"><button className={'togb' + (soloInc ? ' on' : '')} onClick={() => setSoloInc(v => !v)}>Costo incompleto <small>{nInc}</small></button></div>}
-      {opsSerie.length > 1 && <div className="togs tops" aria-label="Filtrar por operación"><button className={'togb' + (!fop ? ' on' : '')} onClick={() => setFop('')}>Todas <small>{enSerie.length}</small></button>
-        {opsSerie.map(([o, n]) => <button key={o.id} className={'togb' + (fop === o.id ? ' on' : '')} onClick={() => setFop(fop === o.id ? '' : o.id)}>{o.nombre} <small>{n}</small></button>)}</div>}
-      <p className="mut">{serie || 'Sin código'}: ordenadas por el número correlativo (la última parte del código, por ejemplo 0001, 0002, 0003…). {conDatos} {conDatos === 1 ? 'pieza' : 'piezas'} con historial · {nFab} {nFab === 1 ? 'vez fabricada' : 'veces fabricadas'}. El promedio por unidad es el que se sugiere al cargar la pieza de nuevo. Los costos se calculan con las tarifas de Configuración y el precio de cada ítem de StockApp (el último que cargó ComprasApp; si está en $, se pasa a USD con el dólar de StockApp): al cambiar, se actualizan solos. El material sale de la ficha de cada pieza (abrila con ▸): consumo por unidad × precio del ítem. Las piezas sin ítem con precio usan, por ahora, el material genérico de Configuración × peso ("precio genérico"). En las piezas con hijas (por ejemplo soldadas) el costo suma el trabajo propio más el de todas sus hijas, con el desglose.</p>
+      {(nInc > 0 || opsSerie.length > 1) && <div className="tfil">
+        {nInc > 0 && <div className="togs tops" aria-label="Filtrar por costo"><button className={'togb' + (soloInc ? ' on' : '')} onClick={() => setSoloInc(v => !v)}>Costo incompleto <small>{nInc}</small></button></div>}
+        {opsSerie.length > 1 && <div className="togs tops" aria-label="Filtrar por operación"><button className={'togb' + (!fop ? ' on' : '')} onClick={() => setFop('')}>Todas <small>{enSerie.length}</small></button>
+          {opsSerie.map(([o, n]) => <button key={o.id} className={'togb' + (fop === o.id ? ' on' : '')} onClick={() => setFop(fop === o.id ? '' : o.id)}>{o.nombre} <small>{n}</small></button>)}</div>}
+      </div>}
+    </div>
+    <div className="tbusca-mov"><input id="ti-q2" data-busca type="search" aria-label="Buscar código o pieza" placeholder="Buscar código o pieza" value={q} onChange={e => setQ(e.target.value)} /></div>
+    <section className="tlista">
       {NE.length > 0 && <details className="note tnoent"><summary><b>{NE.length}</b> {NE.length === 1 ? 'pieza finalizada no entra' : 'piezas finalizadas no entran'} a Tiempos y Costos (ver por qué)</summary>
         <ul>{NE.map(x => <li key={x.id}><b>{x.nombre}</b> <span className="tag">{x.serie || 'Sin código'}</span> {x.motivo}. <button type="button" className="lnk sm" onClick={() => ui.modal({ k: 'task', id: x.id })}>Abrir la tarea</button></li>)}</ul></details>}
       {faltan.length > 0 && <p className="note">Para ver costos falta cargar en Configuración: {faltan.join(' y ')}.</p>}
@@ -4041,7 +4050,7 @@ function Tiempos() {
         : <div className="tgrupos">{vis.map(g => { const on = ab.includes(g.k) || (!!qq && vis.length <= 3);
           const { cu, parcial, falta: fl } = CG[g.k], fi = E.fichaDe(S, g.k) || {};
           return <div key={g.k} className={'dgrp tgrp' + (on ? ' on' : '')}>
-            <div className="dgrp-h">{pm.admin && <input type="checkbox" className="tsel" aria-label={'Tildar ' + g.nombre} checked={sel.includes(g.k)} onChange={() => setSel(a => a.includes(g.k) ? a.filter(x => x !== g.k) : [...a, g.k])} />}<button className="dgrp-t" aria-expanded={on} onClick={() => tog(g.k)}><span className="car">{on ? '▾' : '▸'}</span><b>{g.nombre}</b></button></div>
+            <div className="dgrp-h tfila">{pm.admin && <input type="checkbox" className="tsel" aria-label={'Tildar ' + g.nombre} checked={sel.includes(g.k)} onChange={() => setSel(a => a.includes(g.k) ? a.filter(x => x !== g.k) : [...a, g.k])} />}<button className="dgrp-t" aria-expanded={on} onClick={() => tog(g.k)}><span className="car">{on ? '▾' : '▸'}</span><b>{g.nombre}</b></button>
             <div className="tg-res" onClick={() => tog(g.k)}>
               {g.n ? <span><b className="tg-prom">{fHM(g.prom)}</b> por unidad <span className="mut">· promedio de {g.n} {g.n === 1 ? 'vez' : 'veces'}</span></span> : <span className="mut">{g.regs.some(r => r.sinF) ? 'Sin promedio: solo tiene horas estimadas' : 'Sin fabricaciones todavía'}</span>}
               {g.regs.some(r => r.sinF) && <span className="tag" title="Finalizada sin fecha puntual: se costea con las horas cargadas pero no entra al promedio de tiempos">sin fecha · no cuenta en el promedio</span>}
@@ -4057,7 +4066,7 @@ function Tiempos() {
               {g.nCot > 0 && <span className="tag">{g.nCot} {g.nCot === 1 ? 'cotización' : 'cotizaciones'}</span>}
               {g.n === 0 && (() => { const q = g.regs.find(r => r.cot); if (!q) return null; const c = E.costo(S, q, STK), hu = q.desg && q.desg.length ? (q.hh + q.desg.reduce((a, h) => a + h.hh, 0)) / q.cant : q.hu; return <span title="Estimación de la cotización más reciente: es tentativa y no cuenta como tiempo estándar"><span className="mut">cotizado (tentativo)</span> {fHM(hu)} por unidad{q.desg && q.desg.length ? ' (con subítems)' : ''}{c.total > 0 && <> · ≈ <b>{fPlata(c.unit)}</b> por unidad</>}</span>; })()}
               <span className="mut">{g.operacionId ? operName(S, g.operacionId) : [...new Set(g.regs.flatMap(r => r.hhCat ? Object.keys(r.hhCat).map(id => (E.tarifaDe(S, id) || {}).nombre).filter(Boolean) : []))].join(' + ') || '—'}{g.ult ? ` · última ${fFecha(g.ult)}` : ''}</span>
-            </div>
+            </div></div>
             {on && <div className="ficha"><b>Ficha de la pieza</b>
               {(() => { const ms = fi.noMat ? null : E.matStock(S, fi, STK), pU = E.pesoUDe(S, fi, ms && ms.it);
                 if (ms && ms.usdU != null) return <span className="mut">Material por unidad: <b>{fPlata(ms.usdU)}</b> ({precioTxt(ms)}){pU ? ` · ${fN(pU.kg)} kg por unidad${pU.auto ? ' (kg/m de StockApp)' : ''}` : ''}</span>;

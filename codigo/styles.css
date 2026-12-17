@@ -1798,3 +1798,38 @@ button.pproc-at:hover, button.pproc-at[aria-pressed="true"] { background: color-
 .plan3-exc { border: 1px dashed var(--line); border-radius: 8px; padding: 6px 9px; font-size: 13px; }
 .plan3-exc summary { cursor: pointer; }
 .plan3-exc label { margin-top: 4px; }
+
+/* 17/12 Tiempos y Costos: parte de arriba fija (solo se desplaza la lista), botones de un mismo tamaño y cada pieza en una sola fila */
+.tiempos { gap: 14px; }
+.tfija { position: sticky; top: var(--toph, 0px); z-index: 15; display: flex; flex-direction: column; gap: 10px; margin: -10px -6px 0; padding: 8px 6px 12px; background: var(--solid, var(--bg)); border-bottom: 1px solid var(--line); box-shadow: 0 10px 18px -14px rgba(0,0,0,.6); }
+.tfija .ptabs { position: static; margin: 0; padding: 0 0 8px; background: none; }
+.tit-h { display: flex; align-items: center; gap: 4px 0; flex-wrap: wrap; }
+.tit-h .ayuda-btn { margin: 0 12px 0 10px; }
+.tit-h .tres { font-size: 13px; }
+.tbtns { align-items: stretch; }
+.tbtns > .btn, .tbtns > input, .tbtns > select { height: 38px; box-sizing: border-box; padding: 0 14px; font-size: 14px; font-weight: 600; display: inline-flex; align-items: center; gap: 6px; }
+.tbtns > input, .tbtns > select { font-weight: 400; padding: 0 10px; }
+.tbtns > .btn small { font-size: 12px; }
+.tfil { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
+.tfil .togs.tops { margin: 0; }
+.tbusca-mov { display: none; }
+.tlista { display: flex; flex-direction: column; gap: 10px; }
+.tlista .tgrupos { gap: 6px; }
+.tgrp .tfila { flex-wrap: wrap; align-items: center; gap: 4px 16px; padding: 5px 10px; }
+.tgrp .tfila .dgrp-t { flex: 0 1 400px; padding: 2px 0; align-items: center; }
+.tgrp .tfila .dgrp-t .car { padding-top: 0; }
+.tgrp .tfila .dgrp-t b { font-size: 15px; }
+.tgrp .tfila .tg-res { flex: 1 1 420px; padding: 0; gap: 3px 12px; min-width: 0; }
+.tgrp .tfila .tg-res .tg-prom { font-size: 15px; }
+.tgrp .tfila .tsel { flex: none; }
+@media (max-width: 760px) {
+  .tfija { position: static; margin: 0; padding: 0; background: none; border: 0; box-shadow: none; }
+  .tfija .ptabs { position: sticky; }
+  .tbusca-mov { display: block; position: sticky; top: var(--toph, 0px); z-index: 14; background: var(--solid, var(--bg)); padding: 8px 0; margin: -8px 0 -4px; }
+  .tbusca-mov input { width: 100%; box-sizing: border-box; height: 40px; }
+  .tbtns #ti-q { display: none; }
+  .tbtns > .btn, .tbtns > select { flex: 1 1 auto; justify-content: center; }
+  .tgrp .tfila { flex-wrap: wrap; column-gap: 10px; }
+  .tgrp .tfila .dgrp-t { flex: 1 1 0; min-width: 0; }
+  .tgrp .tfila .tg-res { flex-basis: 100%; padding-left: 30px; }
+}
