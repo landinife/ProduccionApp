@@ -1238,7 +1238,7 @@ const descPalabras = n => new Set(String(n || '').replace(/^TPF[\w\-./]*\s*/i, '
   .split(/[^a-z0-9ø]+/).filter(w => w && !/\d/.test(w) && !['mm', 'x', 'de', 'del', 'para', 'la', 'el', 'los', 'las', 'con', 'y', 'en', 'a', 'o', 'ø'].includes(w)));
 const prefCod = k => { const m = /^(TPF[RD][-_. ]*\d{3}[-_. ]*\d{3})/i.exec(k || ''); return m ? m[1].toUpperCase().replace(/[_. ]/g, '-') : ''; };
 export function nombresPiezas(S) {   // código → último nombre conocido (tareas, historial importado y cotizaciones)
-  const m = {}; [...(S.historico || []), ...(S.cotizaciones || []), ...(S.cotizaciones || []).flatMap(q => q.desg || []), ...S.tareas].forEach(x => { if (x && x.nombre && !x.parte) { const k = claveCod(x.nombre); if (k) m[k] = x.nombre.replace(/\s*\((?:parte \d+|corte)\)\s*$/i, ''); } }); return m;
+  const m = {}; [...(S.historico || []), ...(S.cotizaciones || []), ...(S.cotizaciones || []).flatMap(q => desgPlano(q.desg)), ...S.tareas].forEach(x => { if (x && x.nombre && !x.parte) { const k = claveCod(x.nombre); if (k) m[k] = x.nombre.replace(/\s*\((?:parte \d+|corte)\)\s*$/i, ''); } }); return m;
 }
 export function sugerirFamilia(S, k, nombre, NOM) {
   if (!k || familiaDe(S, k) || !(S.familias || []).length) return null;
@@ -1308,7 +1308,12 @@ function costoProp(S, r, stk) {
   const ms = f && !f.noMat ? matStock(S, f, stk) : null, pU = f ? pesoUDe(S, f, ms && ms.it) : null;
   const pesoProp = Number(r.peso) || 0, pesoFicha = pU ? pU.kg * cant : 0, peso = pesoProp > 0 ? pesoProp : pesoFicha;
   let mo = 0, vh = null, det = null; const falta = [];
-  if (r.hhCat && Object.keys(r.hhCat).length) {
+  const fo = r.cot && !(r.hhCat && Object.keys(r.hhCat).length) ? fichaOps(S, r.k || claveCod(r.nombre)) : [];
+  if (fo.length > 1 && fo.every(o => Number(o.hhU) > 0) && hh > 0) {   // 17/12: cotización de una pieza con varias operaciones en su ficha: las horas se reparten como en la ficha, cada una con su tarifa
+    const tot = fo.reduce((a, o) => a + Number(o.hhU), 0);
+    det = fo.map(o => { const t = valorHora(S, r.nombre, o.operacionId); return { id: o.operacionId, h: hh * Number(o.hhU) / tot, t, nombre: ((S.operaciones || []).find(x => x.id === o.operacionId) || {}).nombre || '?' }; });
+    if (det.some(d => !d.t)) falta.push('tarifa'); mo = det.reduce((a, d) => a + (d.t ? d.h * d.t.valor : 0), 0); vh = det.find(d => d.t) ? det.find(d => d.t).t : null;
+  } else if (r.hhCat && Object.keys(r.hhCat).length) {
     det = Object.entries(r.hhCat).map(([id, h]) => { const t = vhDe(tarifaDe(S, id)); return { id, h: Number(h) || 0, t, nombre: (tarifaDe(S, id) || {}).nombre || '?' }; });
     if (det.some(d => !d.t)) falta.push('tarifa'); mo = det.reduce((a, d) => a + (d.t ? d.h * d.t.valor : 0), 0); vh = det.find(d => d.t) ? det.find(d => d.t).t : null;
   } else { vh = valorHora(S, r.nombre, r.operacionId); if (vh) mo = hh * vh.valor; else falta.push('tarifa'); }
@@ -1328,7 +1333,8 @@ function costoProp(S, r, stk) {
 export function costo(S, r, stk) {
   const c = costoProp(S, r, stk); if (!r.desg || !r.desg.length) return c;
   const propio = { mo: c.mo, mat: c.mat, total: c.total, falta: c.falta.filter(x => x !== 'material' || c.m) };   // un ensamblaje sin material propio no avisa
-  const hijas = r.desg.map(d => { const x = costoProp(S, d, stk); if (!d.terc && !(Number(d.hh) > 0) && !(Number(d.hhExtra) > 0)) x.falta = [...x.falta, 'horas']; if (d.terc) x.falta = []; return { ...d, c: x }; });
+  const hijas = r.desg.map(d => { const x = costoProp(S, d, stk); if (d.conHijas) x.falta = x.falta.filter(f => f === 'tarifa' && Number(d.hh) > 0);   // 17/12: un subconjunto de la cotización no necesita material ni horas propias
+    else if (!d.terc && !(Number(d.hh) > 0) && !(Number(d.hhExtra) > 0)) x.falta = [...x.falta, 'horas']; if (d.terc) x.falta = []; return { ...d, c: x }; });
   const mo = c.mo + hijas.reduce((a, h) => a + h.c.mo, 0), mat = c.mat + hijas.reduce((a, h) => a + h.c.mat, 0), total = mo + mat, cant = Math.max(1, Number(r.cant) || 1);
   const faltaH = [...new Set(hijas.flatMap(h => h.c.falta))].map(x => x + ' de las hijas');
   return { ...c, mo, mat, total, unit: total / cant, falta: [...propio.falta, ...faltaH], propio, hijas };
@@ -1431,11 +1437,16 @@ export function tarifaSugerida(S, nombreOp) {
 export const cotCant = q => Math.max(1, Number(q && q.cant) || 1);
 export const cotModo = q => { const v2 = !!q && q.v === 2; return { v2, porU: v2 && q.hhPor === 'unidad' }; };
 export const cotHH = q => (Number(q && q.hh) || 0) * (cotModo(q).porU ? cotCant(q) : 1);
+// 17/12: los subítems pueden tener sus propios subítems (items), en varios niveles. En v2 la cantidad de cada uno es por 1 unidad de su padre
+// (por 1 conjunto en el primer nivel) y las horas son las de ese subítem dentro de 1 conjunto (o del lote): se devuelven aplanados, con su nivel.
+export const desgPlano = l => (l || []).flatMap(h => h ? [h, ...desgPlano(h.items)] : []);
 export function cotDesg(S, desg, q) {
-  const m = cotModo(q), f = m.v2 ? cotCant(q) : 1, fh = m.porU ? f : 1;
-  return (desg || []).filter(h => h && String(h.nombre || '').trim()).map(h => { const cod = codOp(S, h.nombre);
-    return { id: h.id, k: claveCod(h.nombre), nombre: String(h.nombre).trim(), nivel: 1, cant: (Number(h.cant) > 0 ? Number(h.cant) : 1) * f, hh: (Number(h.hh) || 0) * fh, hhExtra: 0, est: true, terc: false,
-      operacionId: h.operacionId || (cod && cod.operacionId) || '', material: h.material || '', peso: h.peso === '' || h.peso == null ? null : Number(h.peso) * f }; });
+  const m = cotModo(q), f = m.v2 ? cotCant(q) : 1, fh = m.porU ? f : 1, out = [];
+  const rec = (l, nivel, mult) => (l || []).filter(h => h && String(h.nombre || '').trim()).forEach(h => { const cod = codOp(S, h.nombre), c = (Number(h.cant) > 0 ? Number(h.cant) : 1) * mult;
+    out.push({ id: h.id, k: claveCod(h.nombre), nombre: String(h.nombre).trim(), nivel, cant: c * f, hh: (Number(h.hh) || 0) * fh, hhExtra: 0, est: true, terc: false, conHijas: (h.items || []).some(x => x && String(x.nombre || '').trim()),
+      operacionId: h.operacionId || (cod && cod.operacionId) || '', material: h.material || '', peso: h.peso === '' || h.peso == null ? null : Number(h.peso) * f });
+    rec(h.items, nivel + 1, m.v2 ? c : 1); });
+  rec(desg, 1, 1); return out;
 }
 // Estimación de una cotización para un código: la más reciente (la del conjunto o la de un subítem). Solo sirve mientras no haya fabricaciones reales.
 export function cotDe(S, k) {
@@ -1454,9 +1465,11 @@ export function tiempos(S) {
     g(k, q.nombre).regs.push({ ...q, k, cot: true, cant, hh, hhIn: q.hh, hu: hh / cant, fecha: q.fecha || '', ops: [], ...(desg.length ? { ens: true, desg } : {}) });
     // 10/12: cada subítem de la cotización también figura como ítem propio (con su código), para consultarlo y sugerir sus horas al fabricarlo
     desg.forEach(h => { if (!h.k) return; g(h.k, h.nombre).regs.push({ ...h, id: q.id + ':' + h.id, hid: h.id, hijaDe: q.id, padreNom: q.nombre, cot: true, hu: h.hh / h.cant, fecha: q.fecha || '', ops: [], est: false }); }); });
+  // 17/12: el producto de cada receta y sus piezas figuran aunque nunca se hayan fabricado (con el costo estimado por la receta)
+  (S.recetas || []).forEach(rc => { g(rc.k, rc.nombre).rec = rc; const rec = (l, de) => (l || []).forEach(n => { const k = claveCod(n.nombre); if (!k) return; const x = g(k, n.nombre); (x.enRec = x.enRec || []).includes(de) || x.enRec.push(de); rec(n.items, de); }); rec(rc.items, rc.nombre); });
   return [...G.values()].map(x => {
     x.regs.sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''));
-    const v = x.regs.filter(r => !r.cot && !r.fuera && !r.stock && !r.sinF), ult = x.regs.find(r => !r.cot) || x.regs[0];
+    const v = x.regs.filter(r => !r.cot && !r.fuera && !r.stock && !r.sinF), ult = x.regs.find(r => !r.cot) || x.regs[0] || { nombre: x.nombre };
     x.nombre = ult.nombre; x.operacionId = (v[0] || ult).operacionId || (codOp(S, x.nombre) || {}).operacionId || '';
     x.n = v.length; x.nCot = x.regs.filter(r => r.cot).length; x.prom = v.length ? v.reduce((a, r) => a + r.hu, 0) / v.length : null;
     x.ult = (x.regs.find(r => !r.cot) || {}).fecha || ''; x.serie = serieCod(x.k); x.num = numPieza(x.k);
@@ -1980,7 +1993,7 @@ export function desglosar(S, rootId) {
   if (rec.op) { const a = { ...blankTask('rep'), ...base, parentId: r.id, nombre: r.nombre, cant: m, operacionId: rec.op, receta: rec.id, rid: 'raiz' }; Object.assign(a, autoCompletar(S, a, true)); out.push(a); pid = a.id; }
   rec.items.forEach(n => nodoTareas(S, n, pid, m, rec, base, out));
   const rr = { ...r, receta: rec.id, hh: 0, ops: [], inicio: null, operacionId: '', opAuto: false };   // la OV/OC pasa a ser el grupo: las horas van en sus piezas
-  return { S: { ...S, tareas: [...S.tareas.map(x => x.id === r.id ? rr : x), ...out] }, n: out.length };
+  return { S: conOpsFicha({ ...S, tareas: [...S.tareas.map(x => x.id === r.id ? rr : x), ...out] }, out.map(t => t.id)), n: out.length };
 }
 // Arma una receta a partir de un repuesto ya cargado con sus hijas (cantidades por unidad de su padre)
 export function recetaDesdeTarea(S, rootId) {
@@ -2010,7 +2023,7 @@ export function aplicarReceta(S, rec) {
       const ex = desc(parentId).filter(x => x.receta === rec.id && x.rid && x.rid !== 'raiz');
       (items || []).forEach(n => {
         const t = ex.find(x => x.rid === n.id);
-        if (!t) { const out = []; nodoTareas(W, n, parentId, mult, rec, base, out); W = { ...W, tareas: [...W.tareas, ...out] }; res.nuevas += out.length; return; }
+        if (!t) { const out = []; nodoTareas(W, n, parentId, mult, rec, base, out); W = conOpsFicha({ ...W, tareas: [...W.tareas, ...out] }, out.map(x => x.id)); res.nuevas += out.length; return; }
         const c = cantRec(n.cant, mult), patch = {};
         if (Number(t.cant) !== c) patch.cant = c; if (nomBase(t.nombre) !== n.nombre) patch.nombre = n.nombre; if ((n.op || '') && t.operacionId !== n.op) patch.operacionId = n.op;
         if (Object.keys(patch).length) { if (empezadaR(W, t)) res.noTocadas.push(t.nombre + ' (ya empezada: no se cambió)'); else { const nt = { ...t, ...patch }; if (patch.cant || patch.operacionId) Object.assign(patch, autoCompletar(W, nt, true)); W = patchSimple(W, t.id, patch); res.cambiadas++; } }
@@ -2026,3 +2039,73 @@ export function aplicarReceta(S, rec) {
 }
 const V_raiz = (S, t) => { let x = t, n = 0; while (x && x.parentId && n++ < 50) x = S.tareas.find(y => y.id === x.parentId); return x ? x.id : null; };
 const patchSimple = (S, id, p) => ({ ...S, tareas: S.tareas.map(x => x.id === id ? { ...x, ...p } : x) });
+
+// Costo estimado de una receta (17/12): cada pieza con su tiempo por unidad (promedio real o de su familia → cotización) y su material de la ficha.
+// Devuelve el árbol con lo de cada pieza (por 1 unidad de esa pieza) y el total por 1 unidad del producto; falta: lo que no se pudo estimar.
+export function estimarPieza(S, nombre, op, stk) {
+  const k = claveCod(nombre), hi = historial(S, nombre), q = hi && hi.porUnidad > 0 ? null : cotDe(S, k), fo = fichaOps(S, k);
+  const opId = op || (fo.length ? fo[0].operacionId : '') || (hi && hi.operacionId) || (q && q.operacionId) || (codOp(S, nombre) || {}).operacionId || '';
+  let hu = hi && hi.porUnidad > 0 ? hi.porUnidad : q ? q.hu : null, fuente = hi && hi.porUnidad > 0 ? (hi.fam ? 'familia' : 'promedio') : q ? 'cotización' : '';
+  let mo = null; const falta = [];
+  if (hu == null && fo.length && fo.every(o => Number(o.hhU) > 0)) { hu = fo.reduce((a, o) => a + Number(o.hhU), 0); fuente = 'ficha'; }   // tiempos por operación cargados en la ficha
+  if (fuente === 'ficha') { let ok = true; mo = fo.reduce((a, o) => { const v = valorHora(S, nombre, o.operacionId); if (!v) ok = false; return a + (v ? Number(o.hhU) * v.valor : 0); }, 0); if (!ok) falta.push('tarifa'); }
+  const c = costoProp(S, { k, nombre, cant: 1, hh: hu || 0, operacionId: opId }, stk);
+  if (mo == null) mo = hu != null ? c.mo : 0;
+  if (hu == null) falta.push('horas'); else if (fuente !== 'ficha') falta.push(...c.falta.filter(x => x === 'tarifa'));
+  falta.push(...c.falta.filter(x => x !== 'tarifa'));
+  return { k, hu, fuente, opId, mo, mat: c.mat, matNom: c.matNom, unit: mo + c.mat, falta: [...new Set(falta)] };
+}
+export function estimarReceta(S, rc, stk) {
+  const nodo = (n, mult) => { const conH = (n.items || []).length > 0, e = conH && !n.op ? { k: claveCod(n.nombre), hu: 0, mo: 0, mat: 0, unit: 0, falta: [], fuente: 'agrupa', opId: '' } : estimarPieza(S, n.nombre, n.op, stk);
+    if (conH && n.op && e.fuente !== 'ficha' && e.fuente !== 'cotización') { e.hu = null; e.mo = 0; e.unit = e.mat; e.falta = [...new Set(['horas propias', ...e.falta.filter(x => x !== 'horas')])]; e.fuente = ''; }   // el promedio de un ensamblaje ya incluye a sus hijas: su trabajo propio se estima aparte
+    if (conH) e.falta = e.falta.filter(x => x === 'horas propias' || x === 'tarifa');   // un ensamblaje no necesita material propio (lo traen sus hijas)
+    const items = (n.items || []).map(h => nodo(h, Number(h.cant) || 1));
+    const huT = (e.hu || 0) + items.reduce((a, h) => a + h.huT * h.cant, 0), unitT = e.unit + items.reduce((a, h) => a + h.unitT * h.cant, 0);
+    return { ...e, id: n.id, nombre: n.nombre, cant: Number(n.cant) || 1, items, huT, unitT, faltaT: [...new Set([...e.falta, ...items.flatMap(h => h.faltaT.length ? [h.nombre] : [])])], faltaN: (e.falta.length ? 1 : 0) + items.reduce((a, h) => a + h.faltaN, 0) };
+  };
+  const raiz = nodo({ id: 'raiz', nombre: rc.nombre, cant: 1, op: rc.op, items: rc.items }, 1);
+  return raiz;
+}
+// Operaciones por defecto de una pieza (17/12): [{ operacionId, hhU }] en su ficha (hhU = horas estimadas por unidad, opcional)
+export const fichaOps = (S, k) => { const f = k ? fichaDe(S, k) : null; return (f && Array.isArray(f.ops) ? f.ops : []).filter(o => o && o.operacionId); };
+// Vincula una OV/OC ya cargada a la receta de su código (17/12): sin hijas, la desglosa; con hijas, empareja por código cada nivel, marca las coincidentes
+// y agrega las piezas de la receta que falten. Lo que no está en la receta queda como está.
+export function vincularReceta(S, rootId) {
+  const r = S.tareas.find(x => x.id === rootId), rc = r && r.tipo === 'rep' && !r.parentId ? recetaDe(S, r.nombre) : null;
+  if (!rc) return { S, ok: false };
+  const kids = id => S.tareas.filter(x => x.parentId === id && !x.parte && !x.corte);
+  if (!kids(r.id).length) { const d = desglosar(S, rootId); return { S: d.S, ok: true, desglose: true, nuevas: d.n, vinc: 0, sueltas: [] }; }
+  let W = S; const marcas = {}, out = [], sueltas = [], base = baseOV(r), m = multOV(r);
+  let pid = r.id, multP = m; const ks = kids(r.id);
+  if (rc.op) { const a = ks.length === 1 && claveCod(ks[0].nombre) === claveCod(r.nombre) ? ks[0] : null; if (a) { marcas[a.id] = 'raiz'; pid = a.id; multP = Number(a.cant) || m; } }
+  const sync = (items, parentId, mult) => { const ex = kids(parentId).filter(x => !marcas[x.id]), usados = new Set();
+    (items || []).forEach(n => { const t = ex.find(x => !usados.has(x.id) && claveCod(x.nombre) === claveCod(n.nombre));
+      if (t) { usados.add(t.id); marcas[t.id] = n.id; sync(n.items, t.id, Number(t.cant) || cantRec(n.cant, mult)); }
+      else nodoTareas(W, n, parentId, mult, rc, base, out); });
+    ex.filter(x => !usados.has(x.id)).forEach(x => sueltas.push(x.nombre)); };
+  sync(rc.items, pid, multP);
+  W = conOpsFicha({ ...W, tareas: [...W.tareas.map(x => x.id === r.id ? { ...x, receta: rc.id } : marcas[x.id] ? { ...x, receta: rc.id, rid: marcas[x.id] } : x), ...out] }, out.map(x => x.id));
+  return { S: W, ok: true, desglose: false, nuevas: out.length, vinc: Object.keys(marcas).length, sueltas };
+}
+
+// Piezas nuevas con varias operaciones por defecto en su ficha (17/12): la primera queda como la operación de la pieza y las demás se suman como procesos
+// (partes que arrancan cuando termina la anterior), con las horas por unidad de la ficha si están cargadas. Solo piezas pendientes, sin hijas ni procesos.
+export function conOpsFicha(S, ids) {
+  let W = S;
+  (ids || []).forEach(id => {
+    const t = W.tareas.find(x => x.id === id); if (!t || t.parte || t.partes || t.corte || !esPend(t) || W.tareas.some(x => x.parentId === id)) return;
+    const fo = fichaOps(W, claveCod(t.nombre)); if (!fo.length) return;
+    const u = unidadesDe(t), hu = o => Number(o.hhU) > 0 ? Math.round(Number(o.hhU) * u * 100) / 100 : 0;
+    const p = { operacionId: fo[0].operacionId, opAuto: false }; if (hu(fo[0]) > 0 && fo.length > 1) p.hh = hu(fo[0]); else if (hu(fo[0]) > 0 && !(Number(t.hh) > 0)) p.hh = hu(fo[0]);
+    W = { ...W, tareas: W.tareas.map(x => x.id === id ? { ...x, ...p } : x) };
+    fo.slice(1).forEach(o => { W = agregarProceso(W, id, { operacionId: o.operacionId, hh: hu(o) }); });
+  });
+  return W;
+}
+// Borrador de cotización a partir de una receta (17/12): el producto con su trabajo propio y sus piezas como subítems en varios niveles,
+// horas por 1 conjunto con lo estimado de cada pieza (promedio real, familia, cotización o ficha).
+export function cotDesdeReceta(S, rc, stk) {
+  const e = estimarReceta(S, rc, stk), r2_ = x => Math.round(x * 100) / 100;
+  const nodo = (n, en, abs) => ({ id: uid(), nombre: n.nombre, cant: Number(n.cant) || 1, operacionId: n.op || en.opId || '', material: '', peso: '', hh: en.hu > 0 ? r2_(en.hu * abs) : '', items: (n.items || []).map((h, i) => nodo(h, en.items[i], abs * (Number(h.cant) || 1))) });
+  return { v: 2, hhPor: 'unidad', nombre: rc.nombre, cant: 1, operacionId: rc.op || '', material: '', peso: '', hh: e.hu > 0 ? r2_(e.hu) : '', desg: (rc.items || []).map((n, i) => nodo(n, e.items[i], Number(n.cant) || 1)) };
+}

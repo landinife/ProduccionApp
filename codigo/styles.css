@@ -1855,3 +1855,20 @@ button.pproc-at:hover, button.pproc-at[aria-pressed="true"] { background: color-
   .rec-f .rec-nom { flex-basis: calc(100% - 30px); }
   .rec-f select { flex: 1 1 140px; }
 }
+.tag.trec { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); color: var(--accent); }
+.test { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.recest { margin: 0 10px 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; display: flex; flex-direction: column; gap: 8px; }
+.recest .row { gap: 6px 12px; flex-wrap: wrap; align-items: baseline; }
+.rec-fp { margin: 0 0 4px; }
+.recest-t th:nth-child(3), .recest-t td:nth-child(3) { min-width: 170px; }
+.recest-t td:first-child { min-width: 260px; }
+.cotsub-n { margin-left: calc(var(--niv, 0) * 22px); border-left: 2px solid color-mix(in srgb, var(--accent) 40%, var(--line)); padding-left: 10px; }
+.fichad-ops { display: flex; flex-direction: column; gap: 6px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.fops-f { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.fops-f select { flex: 1 1 180px; min-width: 0; }
+.fops-f label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.fops-f label input { width: 90px; }
+.fops-res { color: var(--ink); }
+@media (max-width: 760px) { .cotsub-n { margin-left: calc(var(--niv, 0) * 10px); } }
+.recest-t th { width: auto !important; } .recest-t th:first-child { width: 38% !important; }
+@media (max-width: 760px) { .recest-t td:first-child, .recest-t td:nth-child(3) { min-width: 0; } .recest-t td:first-child { padding-left: 0 !important; } .recest { margin: 0 0 10px; padding: 8px; } }
