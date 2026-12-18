@@ -204,6 +204,9 @@ const AYUDA = [
     ojo: ['Para que el cálculo sea correcto, cada pieza necesita su ficha de material.', 'En «Ordenar por: Proyecto», el estado de cada material es el general: compara todo lo cargado (de todos los proyectos y repuestos) con el stock. «Necesita acá» es solo lo de ese proyecto.'] },
   { k: ['Importar fichas de material'], sirve: 'Carga de una vez las fichas de muchas piezas: ítem de StockApp, largo del plano, corte, chapa o sin material.',
     pasos: ['Revisá la tabla por código de pieza.', 'Las filas que dicen «reemplaza» pisan una ficha ya cargada.', 'Tocá «Importar».'], ojo: [] },
+  { k: ['Piezas nuevas sin ficha'], sirve: 'Lista las piezas que acabás de cargar (importadas, desglosadas por receta o vinculadas) que no tienen material en su ficha, para que no queden fuera del control de material.',
+    pasos: ['Las piezas van agrupadas por proyecto, caso de Post Venta, Taller o Repuestos; tocá un grupo para abrirlo.', 'Tocá «✎ Cargar ficha» y elegí el ítem de StockApp, «Sale de chapa (nesting)» o «No consume material de stock». Al guardar, la pieza queda marcada «✓ Material cargado».', 'Cuando termines tocá «Listo», o «Más tarde» para seguir después.'],
+    ojo: ['Una pieza aparece una sola vez por código, con la cantidad sumada.', 'Las que quedan sin material siguen en Material → «Piezas sin ficha de material».', 'Solo los administradores pueden cargar la ficha.'] },
   { k: ['Ficha de '], sirve: 'La ficha guarda, por código de pieza, cómo se fabrica: su familia de tiempo y el material que consume. Vale para todas las veces que se fabrica.',
     pasos: ['Elegí la «Familia de tiempo» (piezas que se fabrican igual y llevan el mismo tiempo) o «Sin familia (tiempo propio)». Si es por unión, cargá las uniones soldadas.', 'En «Material de la pieza» elegí el ítem de StockApp, «Sale de chapa (nesting)», «No consume material de stock» o el de la familia.', 'Cargá el largo del plano (mm) y el corte de serrucho (mm) si es distinto del general.', 'Si es chapa, cargá el rectángulo de corte (lado 1 y lado 2, en mm).', 'En «Operaciones por defecto» cargá, en orden, las operaciones que lleva la pieza (por ejemplo Torneado y después Fresado) y, si querés, las horas por unidad de cada una.', 'Tocá «Guardar».'],
     ojo: ['Mientras no tenga material elegido aparece un aviso amarillo.', 'Una chapa que se cuenta en kg se cuesta por el peso por unidad.', 'Con 2 o más operaciones, al volver a cargar la pieza (a mano, importada o por receta) la app le arma los procesos: la primera es la operación de la pieza y las demás quedan como partes que arrancan cuando termina la anterior.', 'Las horas por unidad de la ficha son una estimación: sirven para cotizar y para las recetas mientras no haya registros reales.'] },
@@ -1034,24 +1037,22 @@ function Resumen() {
   const deClase = (k, tipo) => base.filter(t => t.tipo === tipo && claseT(t) === k)
     .sort(k === 'proximo' ? (a, b) => ((a.proximo || '9') < (b.proximo || '9') ? -1 : (a.proximo || '9') > (b.proximo || '9') ? 1 : 0)
       : (a, b) => PRI[a.prioridad] - PRI[b.prioridad] || ((a.inicio || '9') < (b.inicio || '9') ? -1 : 1));
-  const pitem = (t, k, n, ver) => <div key={t.id} className={'pitem' + (k === 'proximo' ? ' prx' : '') + (k === 'curso' ? ' crs' : '')} draggable={k === 'pendiente' || k === 'proximo'} onDragStart={e => e.dataTransfer.setData('text/plain', JSON.stringify({ id: t.id }))} onClick={() => ui.modal({ k: 'task', id: t.id })}>
-      {k === 'proximo' ? <b className="proxn">{n}</b> : <Chip t={t} small />}<span className="pn">{k === 'proximo' && <Chip t={t} small />} {etiqueta(V, t)}</span><Pri p={t.prioridad} />
-      {k === 'proximo' && <button className="btn sm" title="Sacarla de Próximo a realizar (vuelve a pendiente)" onClick={e => { e.stopPropagation(); up(s => E.setProximo(s, t.id, false)); ui.toast('Volvió a pendiente'); }}>Quitar</button>}
-      <span className="mut">{ver && <span className="tabp-e" style={{ '--c': (SECC.find(x => x[0] === k) || [])[2] }}><i>{k === 'curso' ? '● ' : k === 'proximo' ? '⏭ ' : ''}{(SECC.find(x => x[0] === k) || [])[1]}</i></span>}{k === 'curso' || k === 'pausa' ? `${fHM(E.llevado(S, t))} de ${fH(t.hh)}` : fH(t.hh)} · {t.ops.length ? t.ops.map(o => opName(S, o)).join(', ') + (k === 'curso' ? '' : ' · ' + fDT(t.inicio)) : 'Sin asignar'}{E.estaFrenada(t) ? ' · ⏸ frenada: ' + txtFreno(t) : ''}</span>
-      {(k === 'pendiente' || k === 'proximo') && !t.ops.length && (() => { const r = E.recomendar(S, t)[0]; return r && <span className="sug">Sugerido: <b>{r.nombre}</b> desde {fDT(r.ini)} <button className="btn sm" onClick={e => { e.stopPropagation(); up(s => E.darA(s, t.id, r.op, r.ini)); ui.toast(`Asignada a ${r.nombre}`); }}>Dársela</button></span>; })()}
-    </div>;
-  const lista = (k, tit, tipo) => { const l = deClase(k, tipo); return <div className="pcol">
-    <h3>{tit} <span className="cnt">{l.length}</span></h3>
-    {l.length === 0 ? <p className="mut">Ninguna.</p> : l.map((t, i) => pitem(t, k, i + 1))}
-  </div>; };
-  // Vista "Por proceso" (25/11): un grupo por operación, como la vista por estado, con las mismas tarjetas (y acciones) separadas en Repuestos y Proyectos
-  const prxL = base.filter(t => claseT(t) === 'proximo').sort((a, b) => ((a.proximo || '9') < (b.proximo || '9') ? -1 : (a.proximo || '9') > (b.proximo || '9') ? 1 : 0));
-  const ordP = (a, b) => ORD_CLASE[claseT(a)] - ORD_CLASE[claseT(b)] || PRI[a.prioridad] - PRI[b.prioridad] || ((a.inicio || '9') < (b.inicio || '9') ? -1 : 1);
-  const listaP = (l, tit) => <div className="pcol"><h3>{tit} <span className="cnt">{l.length}</span></h3>{l.length === 0 ? <p className="mut">Ninguna.</p> : l.slice().sort(ordP).map(t => pitem(t, claseT(t), prxL.indexOf(t) + 1, true))}</div>;
-  const porProc = <GruposProc hojas={base} vacio={<Vacio ic="buscar" chico t="No hay tareas pendientes con este filtro" />} render={l => <div className="pcols pgp">{listaP(l.filter(t => t.tipo === 'rep'), 'Repuestos')}{listaP(l.filter(t => t.tipo !== 'rep'), 'Proyectos, Post Venta y Taller')}</div>} />;
+  // 18/12: listas al estilo Excel, con las mismas tablas de Repuestos y Proyectos (filtros, orden y edición por columna): los repuestos en una tabla
+  // y cada proyecto / caso de Post Venta / Taller en la suya, con los ensamblajes que contienen las piezas del grupo. Se usa en la vista por estado y por proceso.
+  const tablasDe = (l, gk) => { if (!l.length) return <Vacio ic="buscar" chico t="No hay tareas pendientes con este filtro" />;
+    const v = visEn(V, new Set(l.map(t => t.id)), null), nR = l.filter(t => t.tipo === 'rep').length;
+    const rep = nR ? S.tareas.filter(t => t.tipo === 'rep' && !t.parentId && v(t)).sort((a, b) => PRI[a.prioridad] - PRI[b.prioridad]) : [];
+    const prs = [...new Set(l.filter(t => t.tipo !== 'rep').map(t => t.proyId))].map(id => { const p = S.proyectos.find(x => x.id === id), cl = p ? E.claseP(p) : 'proy';
+      return { id, p, cl: CLASE_MAT[cl] ? cl : 'proy', n: l.filter(t => t.tipo !== 'rep' && t.proyId === id).length, roots: S.tareas.filter(t => t.tipo !== 'rep' && t.proyId === id && !t.parentId && v(t)) }; })
+      .filter(x => x.roots.length).sort((a, b) => CLASE_MAT[a.cl][0] - CLASE_MAT[b.cl][0] || (a.p ? a.p.nombre : '').localeCompare(b.p ? b.p.nombre : ''));
+    return <div className="prtabs">
+      {rep.length > 0 && <div className="prtab"><h3>Repuestos <span className="cnt">{nR}</span></h3><TaskTable key={gk + '|rep'} roots={rep} tipo="rep" vis={v} universo={rep} /></div>}
+      {prs.map(x => <div className="prtab" key={x.id}><h3><span className="matg-c">{CLASE_MAT[x.cl][1]}</span>{x.p ? x.p.nombre : 'Proyecto que ya no existe'} <span className="cnt">{x.n}</span></h3><TaskTable key={gk + '|' + x.id} roots={x.roots} tipo="proy" vis={v} /></div>)}
+    </div>; };
+  const porProc = <GruposProc hojas={base} vacio={<Vacio ic="buscar" chico t="No hay tareas pendientes con este filtro" />} render={(l, k) => tablasDe(l, 'proc|' + k)} />;
   const grupos = SECC.map(([k, l, c]) => { const n = deClase(k, 'rep').length + deClase(k, 'proy').length; if (!n && k !== 'pendiente') return null;
-    return <GrupoEstado key={k} k={k} l={l} c={c} n={n} plg={plgP} tog={togP} nota={<>{k === 'proximo' && <span className="mut">en el orden en que se marcaron · salen solas al iniciarlas</span>}{k === 'pausa' && <span className="mut">empezadas que no se están haciendo ahora, pausadas o frenadas</span>}</>}>
-      {n ? <div className="pcols">{lista(k, 'Repuestos', 'rep')}{lista(k, 'Proyectos, Post Venta y Taller', 'proy')}</div> : <Vacio ic="buscar" chico t="No hay tareas pendientes con este filtro" />}</GrupoEstado>; });
+    return <GrupoEstado key={k} k={k} l={l} c={c} n={n} plg={plgP} tog={togP} nota={<>{k === 'proximo' && <span className="mut">salen solas al iniciarlas</span>}{k === 'pausa' && <span className="mut">empezadas que no se están haciendo ahora, pausadas o frenadas</span>}</>}>
+      {tablasDe([...deClase(k, 'rep'), ...deClase(k, 'proy')], 'est|' + k)}</GrupoEstado>; });
   return <div className="view">
     <PushBanner />
     <section>
@@ -1253,7 +1254,7 @@ function aplicarRestan(S, up, ui, id, v, op = {}) {
 }
 const hijosDe = (V, id) => (V.kids[id] || []).reduce((a, c) => { const x = V.SUB[c.id] || V.D[c.id]; return { hh: a.hh + (x.hh || 0), hhReal: a.hhReal + (x.hhReal || 0) }; }, { hh: 0, hhReal: 0 });
 function TaskTable({ roots, tipo, vis, collapsed, toggle, orden, universo, conFin }) {
-  const { S, V, up, ui } = useApp(); const own = useSet();
+  const { S, V, up, ui, pm } = useApp(); const own = useSet();
   const col = collapsed || own[0], tog = toggle || own[1];
   const cols = colsDe(tipo), WK = 'produccionapp-cols5-' + tipo;
   const [W, setW] = useState(() => { const d = Object.fromEntries(cols.map(c => [c[0], c[2]])); try { return { ...d, ...JSON.parse(localStorage.getItem(WK) || '{}') }; } catch (e) { return d; } });
@@ -1361,7 +1362,7 @@ function TaskTable({ roots, tipo, vis, collapsed, toggle, orden, universo, conFi
       ...(!r.parent && E.esPend(t) ? [{ ic: '⏭', txt: prox ? 'Quitar de Próximo a realizar' : 'Marcar como Próximo a realizar', on: prox, fn: () => { up(s => E.setProximo(s, t.id, !prox)); ui.toast(!prox ? 'Marcada como Próximo a realizar' : 'Quitada de Próximo a realizar'); } }] : []),
       { ic: '＋', txt: 'Agregar hijo', fn: () => ui.modal({ k: 'task', draft: { ...E.blankTask(t.tipo, t.proyId), parentId: t.id, prioridad: t.prioridad } }) },
       { ic: '⧉', txt: 'Duplicar', fn: () => { up(s => E.dupTask(s, t.id)); ui.toast('Duplicada'); } },
-      ...(t.tipo === 'rep' && !t.parentId && E.recetaDe(S, t.nombre) ? [{ ic: '☰', txt: t.receta ? 'Receta: sumar piezas que falten' : (V.kids[t.id] || []).length ? 'Vincular a su receta' : 'Desglosar según su receta', fn: () => vincularRec(S, up, ui, t) }] : []),
+      ...(t.tipo === 'rep' && !t.parentId && E.recetaDe(S, t.nombre) ? [{ ic: '☰', txt: t.receta ? 'Receta: sumar piezas que falten' : (V.kids[t.id] || []).length ? 'Vincular a su receta' : 'Desglosar según su receta', fn: () => vincularRec(S, up, ui, t, pm) }] : []),
       ...(E.puedeCorte(S, t) ? [{ ic: '⚙', txt: 'Nuevo proceso', fn: () => ui.modal({ k: 'proceso', id: t.id }) }] : []),
       ...(t.nombre && !E.esGrupo(S, t) ? [{ ic: '▦', txt: 'Ficha de material', fn: () => ui.ficha({ key: E.claveCod(t.nombre.replace(/\s*\(parte \d+\)\s*$/i, '')), nombre: t.nombre }) }] : []),
       ...(orden && !so ? ['-', { ic: '▲', txt: 'Subir (orden manual)', queda: true, fn: () => mover(t, -1) }, { ic: '▼', txt: 'Bajar (orden manual)', queda: true, fn: () => mover(t, 1) }] : []),
@@ -1695,7 +1696,7 @@ function ProyTabs({ pid, setPid, info, lista }) {
       <span className="chip">{pr.ini}</span><span className="pt-n">{pr.nombre}</span>
       <span className="pt-av"><i style={{ width: Math.round(i.av) + '%' }} /></span><small>{Math.round(i.av)}%</small>{late && <em className="pt-late" title="Se pasa de la entrega">!</em>}
     </button>; };
-  return <div className="ptabs" ref={ref}>
+  return <div className="prtabs" ref={ref}>
     <button className={'ptab todos' + (!pid ? ' on' : '')} onClick={() => setPid(null)} title="Ver todos los proyectos">▦ Todos</button>
     {act.map((pr, k) => tab(pr, k))}
   </div>;
@@ -2228,7 +2229,7 @@ function Proyectos({ pv = false, tl = false }) {
 
 /* ================= EDITOR DE TAREA ================= */
 function TaskEditor({ id, draft, onClose }) {
-  const { S, V, up, ui } = useApp();
+  const { S, V, up, ui, pm } = useApp();
   const orig = id ? S.tareas.find(t => t.id === id) : draft;
   const [hhTocado, setHhTocado] = useState(!!id); const [t, setT] = useState(orig); const [procs, setProcs] = useState([]); const [procsF, setProcsF] = useState(false); /* pieza nueva (29/11): otros procesos que se suman como partes al guardar */ const [predOpen, setPredOpen] = useState(false); const [pq, setPq] = useState(''); const [calOp, setCalOp] = useState(false); const [calOtro, setCalOtro] = useState(false); const [askFin, setAskFin] = useState(false);
   if (!orig || !t) return null;
@@ -2282,7 +2283,8 @@ function TaskEditor({ id, draft, onClose }) {
     if (corta.length && meter === undefined) { avisarInterrumpe(S, ui, corta, x, retoma, () => save(true, true, aus), () => save(true, false, aus)); return; }
     const mover = !parent && (isNew || ['inicio', 'hh', 'turno'].some(k => x[k] !== orig[k]) || !!x.realFin !== !!orig.realFin || (x.realFin && x.finReal !== orig.finReal) || x.ops.join() !== orig.ops.join() || (x.preds || []).join() !== (orig.preds || []).join());
     let r = null; const rcD = isNew && root && x.tipo === 'rep' ? E.recetaDe(S, x.nombre) : null, desg = !!(rcD && (rcD.items || []).length);
-    up(s => { const s0 = pisa.length ? E.pausarEnCurso(s, x.ops, x.id) : corta.length && meter ? E.interrumpir(s, x, x.inicio, retoma) : s; let s2 = E.patchTask(isNew ? { ...s0, tareas: [...s0.tareas, x] } : s0, x.id, x, mover);
+    let sIni = null, sFin = null; const upF = fn => up(s => { const n = fn(s); sIni = s; sFin = n; return n; });   // 18/12: para ver qué piezas nuevas quedaron sin ficha de material
+    upF(s => { const s0 = pisa.length ? E.pausarEnCurso(s, x.ops, x.id) : corta.length && meter ? E.interrumpir(s, x, x.inicio, retoma) : s; let s2 = E.patchTask(isNew ? { ...s0, tareas: [...s0.tareas, x] } : s0, x.id, x, mover);
       if (isNew) (pVal || []).forEach(p => { const o = { ops: p.op ? [p.op] : [], hh: Number(p.hh) || 0 }; s2 = /corte/i.test(operName(s2, p.operacionId)) ? E.agregarCorte(s2, x.id, { ...o, restar: false }) : E.agregarProceso(s2, x.id, { ...o, operacionId: p.operacionId }); });
       if (desg) s2 = E.desglosar(s2, x.id).S;   // 17/12: el código tiene receta → se arma solo el árbol de piezas
       if (!cierra) return s2; r = E.trasCerrar(s2, s, x.id, finPlan); return r.S; });
@@ -2290,6 +2292,7 @@ function TaskEditor({ id, draft, onClose }) {
     const pa = !isNew && x.parte && x.estado === 'terminada' && orig.estado !== 'terminada' ? E.partesAbiertas({ ...S, tareas: S.tareas.map(y => y.id === x.id ? x : y) }, x.id) : null;
     const falta = pa && pa.abiertas.length ? `"${pa.padre.nombre}" sigue en pausa: falta finalizar ${pa.abiertas.map(y => y.nombre).join(', ')}.` : '';
     const a = [desg && `Se desglosó según la receta: ${E.recetaN(rcD.items) + (rcD.op ? 1 : 0)} piezas (se deshace con ↶).`, avisoCadena(r), falta].filter(Boolean).join(' '); if (a) ui.toast(a); onClose();
+    if (isNew && sFin) pedirFichas(sIni, sFin, ui, pm, desg);   // 18/12: pieza nueva sin material → se abre su ficha (con desglose, la lista de las piezas sin ficha)
     if (viaR && x.estado !== 'terminada') aplicarRestan({ ...S, tareas: S.tareas.map(y => y.id === x.id ? x : y) }, up, ui, x.id, rNuevo, { cant: Number(t.cant) || 0 });
   };
   const foot = <>
@@ -3095,7 +3098,7 @@ function SalidasPV({ p }) {
 
 /* ================= IMPORTADOR ================= */
 function Importer({ mode, proyId, onClose }) {
-  const { S, V, up, ui } = useApp();
+  const { S, V, up, ui, pm } = useApp();
   const campos = mode === 'rep' ? [['orden', 'OV/OC'], ['codigo', 'Código (opcional)'], ['nombre', 'Descripción'], ['cant', 'Cantidad'], ['restan', 'Restan (opcional)'], ['cliente', 'Cliente']] : [['n', 'N° (1, 1.1, 1.2…)'], ['codigo', 'Código'], ['cant', 'Cantidad'], ['nombre', 'Descripción (opcional)']];
   const { stock } = useApp(); const [fichasH, setFichasH] = useState(null); const [conFichas, setConFichas] = useState(true);   // hoja Fichas del mismo archivo (la arma la skill de importación)
   const [rows, setRows] = useState(null); const [fecha, setFecha] = useState(E.today()); const [head, setHead] = useState(true); const [map, setMap] = useState({}); const [txt, setTxt] = useState('');
@@ -3218,7 +3221,9 @@ function Importer({ mode, proyId, onClose }) {
       ui.toast(saltar && cuenta.cargada ? 'Todas las filas ya estaban cargadas. No hay nada nuevo.' : 'No encontré filas para importar. Revisá las columnas elegidas.'); return; }
     const conRc = mode === 'rep' ? nuevos.filter(t => { const rc = E.recetaDe(S, t.nombre); return rc && (rc.items || []).length; }) : [];   // 17/12: las filas con receta se desglosan solas
     const desgl = st => conRc.reduce((a, t) => E.desglosar(a, t.id).S, st), txR = conRc.length ? ` · ${conRc.length} ${conRc.length === 1 ? 'desglosada' : 'desglosadas'} según su receta` : '';
-    up(s => aplicarObs(aplicarCR(aplicarFaltan(E.conOpsFicha(ponFichas(desgl({ ...s, tareas: [...s.tareas, ...nuevos] })), nuevos.map(t => t.id)))))); ui.toast((nuevos.length === 1 ? "1 fila importada" : `${nuevos.length} filas importadas`) + txR + txF + txA); onClose();
+    let sIni = null, sFin = null;
+    up(s => { sIni = s; sFin = aplicarObs(aplicarCR(aplicarFaltan(E.conOpsFicha(ponFichas(desgl({ ...s, tareas: [...s.tareas, ...nuevos] })), nuevos.map(t => t.id))))); return sFin; }); ui.toast((nuevos.length === 1 ? "1 fila importada" : `${nuevos.length} filas importadas`) + txR + txF + txA); onClose();
+    if (sFin) pedirFichas(sIni, sFin, ui, pm, true);   // 18/12: lista de las piezas importadas sin ficha de material
   };
   const pedir = () => nObs ? ui.confirmar({ titulo: '¿Aplicar los cambios a las piezas obsoletas?', texto: [nOCer && `Se cierran sin fabricar: ${nOCer}${nOCer === 1 ? ' pieza' : ' piezas'} (las que no tenían horas no se costean).`, nOBor && `Se borran, con sus piezas hijas: ${nOBor}${nOBor === 1 ? ' pieza' : ' piezas'}${obsoletas.some(o => accO[o.t.id] === 'borrar' && o.hecha) ? ' (alguna ya tenía horas reales o estaba finalizada: se pierden)' : ''}.`].filter(Boolean).join(' ') + ' Podés deshacerlo arriba con ↶.', si: 'Sí, aplicar', peligro: nOBor > 0, onSi: importar }) : !nAcc ? importar() : ui.confirmar({ titulo: '¿Aplicar los cambios a los repuestos que no están en la planilla?', texto: [nFin && `Pasan a finalizada (sin día puntual, con las horas que llevaban): ${nFin}.`, nBor && `Se borran: ${nBor}.`].filter(Boolean).join(' ') + ' Podés deshacerlo arriba.', si: 'Sí, aplicar', peligro: nBor > 0, onSi: importar });
   const lblBtn = [aImportar ? (aImportar === 1 ? 'Importar 1 fila nueva' : `Importar ${aImportar} filas${saltar ? ' nuevas' : ''}`) : '', nF ? `${aImportar ? '' : 'Cargar '}${nF} ${nF === 1 ? 'ficha' : 'fichas'}${aImportar ? '' : ' de material'}` : '', nAcc ? `${aImportar || nF ? '' : 'Aplicar '}${nAcc} ${nAcc === 1 ? 'cambio' : 'cambios'} en faltantes` : '', nCR ? `${aImportar || nF || nAcc ? '' : 'Actualizar '}Restan de ${nCR} ${nCR === 1 ? 'pieza' : 'piezas'}` : '', nObs ? `${aImportar || nF ? '' : 'Aplicar '}${nObs} ${nObs === 1 ? 'cambio' : 'cambios'} en obsoletas` : ''].filter(Boolean).join(' y ');
@@ -3815,6 +3820,36 @@ function gruposMat(S, piezas) {
   return [...m.values()].sort((a, b) => CLASE_MAT[a.cl][0] - CLASE_MAT[b.cl][0] || a.nom.localeCompare(b.nom));
 }
 function dondeMat(S, V, p) { const t = V.byId[p.id]; if (!t) return '—'; if (p.tipo === 'rep') { const r = V.rootOf(t); return `${r.orden || 'S/N'} · ${r.cliente || ''}`; } const pr = S.proyectos.find(x => x.id === p.proyId); return pr ? pr.nombre : 'Proyecto'; }
+// 18/12: piezas recién cargadas (a mano, importadas o desglosadas) cuya ficha no tiene material: ítem de StockApp, chapa o «no consume».
+// Cuenta las piezas hoja sin finalizar (un ensamblaje o grupo no: su material está en las hijas); una por código, sumando cantidades.
+const conMatF = f => !!f && !!(f.stockId || f.chapa || f.noMat);
+function piezasSinFicha(S, ids) {
+  const nuevas = new Set(ids), kids = {}; S.tareas.forEach(t => { if (t.parentId) (kids[t.parentId] = kids[t.parentId] || []).push(t); });
+  const m = new Map();
+  S.tareas.forEach(t => { if (!nuevas.has(t.id) || t.parte || t.agrupa || t.tercerizada || t.estado === 'terminada' || (kids[t.id] || []).some(x => !x.parte)) return;
+    const nombre = String(t.nombre || '').replace(/\s*\(parte \d+\)\s*$/i, '').trim(), k = E.claveCod(nombre); if (!k || conMatF(E.fichaDe(S, k))) return;
+    const c = Math.max(1, Number(t.cant) || 1), x = m.get(k); if (x) x.cant += c; else m.set(k, { id: t.id, k, nombre, cant: c, tipo: t.tipo, proyId: t.proyId }); });
+  return [...m.values()].sort((a, b) => a.k.localeCompare(b.k, 'es', { numeric: true }));
+}
+// compara el estado antes y después de cargar: una sola pieza sin material → abre su ficha; varias (o lista = true) → ventana con la lista. Solo administradores (la ficha la editan ellos).
+function pedirFichas(S0, S1, ui, pm, lista) {
+  if (!pm || !pm.admin || !S0 || !S1) return; const viejas = new Set(S0.tareas.map(t => t.id));
+  const l = piezasSinFicha(S1, S1.tareas.filter(t => !viejas.has(t.id)).map(t => t.id)); if (!l.length) return;
+  if (l.length === 1 && !lista) ui.ficha({ key: l[0].k, nombre: l[0].nombre, nueva: true }); else ui.modal({ k: 'sinficha', lista: l });
+}
+function SinFichaDlg({ lista, onClose }) {
+  const { S, V, ui, pm } = useApp();
+  const G = gruposMat(S, lista.map(p => ({ ...p, tot: p.cant }))); const [ab, setAb] = useState(() => G.length ? [G[0].k] : []);
+  const tog = k => setAb(a => a.includes(k) ? a.filter(x => x !== k) : [...a, k]), ok = p => conMatF(E.fichaDe(S, p.k)), nOk = lista.filter(ok).length;
+  return <Modal title={`Piezas nuevas sin ficha de material · ${lista.length}`} wide onClose={onClose} foot={<><span className="mut">{nOk} de {lista.length} con material</span><span className="sp" /><button className="btn pri-b" onClick={onClose}>{nOk === lista.length ? 'Listo' : 'Más tarde'}</button></>}>
+    <p className="mut">Se cargaron sin material en la ficha. Elegí en cada una el ítem de StockApp, «Sale de chapa» o «No consume material». Las que dejes para más tarde siguen en Material → «Piezas sin ficha de material».</p>
+    <div className="sfd">{G.map(g => { const on = ab.includes(g.k), nk = g.piezas.filter(ok).length; return <div key={g.k} className="sfd-g">
+      <button type="button" className={'matg sfd-h ' + g.cl} aria-expanded={on} onClick={() => tog(g.k)}><span className="car">{on ? '▾' : '▸'}</span> {g.cl !== 'rep' && g.cl !== 'tl' && <span className="matg-c">{CLASE_MAT[g.cl][1]}</span>}<b>{g.nom}</b><small className="mut"> · {g.piezas.length} {g.piezas.length === 1 ? 'pieza' : 'piezas'}{nk ? ` · ${nk} con material` : ''}</small></button>
+      {on && <div className="matsf-l">{g.piezas.map(p => <div key={p.k} className={'matsf-f' + (ok(p) ? ' sfd-ok' : '')}><span><b>{p.nombre}</b><small className="mut"> · {fN(p.cant)} u.{g.cl === 'rep' || g.cl === 'tl' ? ' · ' + dondeMat(S, V, p).replace(/\s*·\s*$/, '') : ''}</small></span>
+        {ok(p) ? <span className="sfd-ya">✓ Material cargado <button className="lnk sm" onClick={() => ui.ficha({ key: p.k, nombre: p.nombre })}>Ver ficha</button></span> : pm.admin && <button className="btn sm pri-b" onClick={() => ui.ficha({ key: p.k, nombre: p.nombre, nueva: true })}>✎ Cargar ficha</button>}</div>)}</div>}
+    </div>; })}</div>
+  </Modal>;
+}
 
 // botón del encabezado: cantidad de ítems que no alcanzan (rojo) o que usan material reservado (ámbar)
 function MatBtn() {
@@ -3872,11 +3907,17 @@ function MaterialVista({ corta }) {
   const notaIt = (r, u) => <>{r.est === 'res' && <p className="note">Alcanza solo usando material reservado en StockApp: {(r.it.reservas || []).map(x => `${fQ(x.cantidad)} ${u} para ${x.destino}`).join(' · ')}. Faltan {fQ(r.nec - r.libre)} {u} de material libre: si lo usás, hay que reponerlo.</p>}
     {r.est === 'falta' && <p className="note bad">Faltan {fQ(r.nec - r.stock)} {u} aunque se use todo lo reservado.{r.ped ? ' Hay un pedido en curso en StockApp.' : ''}</p>}</>;
   const agrupa = l => { const m = new Map(); l.forEach(p => { let x = m.get(p.k); if (!x) { x = { k: p.k, nombre: p.nombre, cant: 0, donde: new Set(), it: p.it }; m.set(p.k, x); } x.cant += p.cant; x.donde.add(dondeMat(S, V, p)); }); return [...m.values()].sort((a, b) => a.k.localeCompare(b.k)); };
-  const SF = agrupa(NE.sinFicha), SC = agrupa(NE.sinConsumo), NI = agrupa(NE.noIt);
+  const SF = agrupa(NE.sinFicha), SC = agrupa(NE.sinConsumo), NI = agrupa(NE.noIt);   // para los contadores (una por código)
   const cargar = x => ui.ficha({ key: x.k, nombre: x.nombre });   // se abre encima: al cerrarla sigue la ventana de material
-  const lista = (tit, l, txt) => l.length > 0 && <div className="matsf"><b>{tit} <small className="mut">{l.length}</small></b><span className="mut">{txt}</span>
-    <div className="matsf-l">{(verSF || corta ? l.slice(0, corta ? 6 : 999) : l.slice(0, 12)).map(x => <div key={x.k} className="matsf-f"><span><b>{x.nombre}</b><small className="mut"> · {fN(x.cant)} u. · {[...x.donde].join(', ')}</small></span>{pm.admin && <button className="btn sm" onClick={() => cargar(x)}>Cargar ficha</button>}</div>)}</div>
-    {!corta && !verSF && l.length > 12 && <button className="lnk" onClick={() => setVerSF(true)}>Ver las {l.length}</button>}{corta && l.length > 6 && <span className="mut">y {l.length - 6} más (Ver todo)</span>}</div>;
+  const filaSF = (x, conDonde) => <div key={x.k} className="matsf-f"><span><b>{x.nombre}</b><small className="mut"> · {fN(x.cant)} u.{conDonde ? ' · ' + [...x.donde].join(', ') : ''}</small></span>{pm.admin && <button className="btn sm" onClick={() => cargar(x)}>Cargar ficha</button>}</div>;
+  // 18/12: en la ventana completa, las piezas de cada lista van agrupadas por proyecto / caso de Post Venta / Taller / Repuestos (plegables, cerradas al entrar); la tarjeta corta sigue en una lista
+  const lista = (tit, raw, txt, key) => { const l = agrupa(raw); if (!l.length) return null;
+    const G = corta ? [] : gruposMat(S, raw.map(p => ({ ...p, tot: p.cant })));
+    return <div className="matsf"><b>{tit} <small className="mut">{l.length}</small></b><span className="mut">{txt}</span>
+      {corta ? <><div className="matsf-l">{l.slice(0, 6).map(x => filaSF(x, true))}</div>{l.length > 6 && <span className="mut">y {l.length - 6} más (Ver todo)</span>}</>
+        : <div className="sfd">{G.map(g => { const gk = key + '|' + g.k, on = abG.includes(gk), gl = agrupa(g.piezas); return <div key={g.k} className="sfd-g">
+          <button type="button" className={'matg sfd-h ' + g.cl} aria-expanded={on} onClick={() => togG(gk)}><span className="car">{on ? '▾' : '▸'}</span> {g.cl !== 'rep' && g.cl !== 'tl' && <span className="matg-c">{CLASE_MAT[g.cl][1]}</span>}<b>{g.nom}</b><small className="mut"> · {gl.length} {gl.length === 1 ? 'pieza' : 'piezas'}</small></button>
+          {on && <div className="matsf-l">{gl.map(x => filaSF(x, g.cl === 'rep' || g.cl === 'tl'))}</div>}</div>; })}</div>}</div>; };
   // planilla para completar: todas las piezas pendientes (una fila por código) con lo que ya tienen cargado, más la lista de ítems de StockApp
   const planilla = () => { if (!window.XLSX) { ui.toast('No se pudo cargar el generador de Excel'); return; } const X = window.XLSX, wb = X.utils.book_new(), IT = new Map(stock.items.map(i => [i.id, i]));
     const todas = agrupa([...NE.sinFicha, ...NE.sinConsumo, ...NE.noIt, ...NE.chapa, ...NE.L.flatMap(r => r.piezas)]);
@@ -3928,9 +3969,9 @@ function MaterialVista({ corta }) {
                 <tr className={'matg ' + g.cl} onClick={() => togG(gk)}><td colSpan={pm.admin ? 6 : 5}><span className="car">{gab ? '▾' : '▸'}</span> {g.cl !== 'rep' && g.cl !== 'tl' && <span className="matg-c">{CLASE_MAT[g.cl][1]}</span>}<b>{g.nom}</b><small className="mut"> · {g.piezas.length} {g.piezas.length === 1 ? 'pieza' : 'piezas'} · </small><b>{fQ(g.tot)}</b> {u}</td></tr>
                 {gab && filasP(g.piezas, u, g.cl === 'rep')}</tbody>; })}</table></td></tr>}
         </React.Fragment>; })}</tbody></table></div>}
-    {lista('Piezas sin ficha de material', SF, 'Pendientes sin ítem de StockApp: no se puede saber si alcanza el material. Si una pieza no consume material de stock (plegado, pulido, armado…), marcalo en su ficha y deja de aparecer acá.')}
-    {lista('Falta el largo', SC, 'Tienen el ítem pero no el largo del plano (o el peso, si el ítem va en kg).')}
-    {lista('El ítem ya no existe en StockApp', NI, 'Se borró en StockApp: elegí otro en la ficha.')}
+    {lista('Piezas sin ficha de material', NE.sinFicha, 'Pendientes sin ítem de StockApp: no se puede saber si alcanza el material. Si una pieza no consume material de stock (plegado, pulido, armado…), marcalo en su ficha y deja de aparecer acá.', 'sf')}
+    {lista('Falta el largo', NE.sinConsumo, 'Tienen el ítem pero no el largo del plano (o el peso, si el ítem va en kg).', 'sc')}
+    {lista('El ítem ya no existe en StockApp', NE.noIt, 'Se borró en StockApp: elegí otro en la ficha.', 'ni')}
     {!corta && pm.admin && <div className="row matimp"><button className="btn" onClick={planilla} title="Planilla con todas las piezas pendientes para completar ítem y largo en Excel">Descargar planilla para completar (.xlsx)</button>
       <label className="btn">Importar fichas (.xlsx)<input type="file" accept=".xlsx,.xls" hidden onChange={leer} /></label></div>}
     {imp && <ImportFichas d={imp} onClose={() => setImp(null)} />}
@@ -3973,7 +4014,7 @@ function FichaStockLinea({ k, nombre }) {
     <button type="button" className="btn sm" onClick={() => ui.ficha({ key: k, nombre })}>{pm.admin ? '✎ Editar ficha' : 'Ver ficha'}</button></span>;
 }
 // Ficha de la pieza completa: ítem de StockApp, largo del plano, corte, chapa, y material y peso para el costo
-function FichaDlg({ k, nombre, onClose }) {
+function FichaDlg({ k, nombre, nueva, onClose }) {
   const { S, up, ui, pm, stock, STK } = useApp(); const f0 = E.fichaPropia(S, k) || {};
   const [f, setF] = useState({ stockId: f0.stockId || '', largoU: f0.largoU ?? '', corteU: f0.corteU ?? '', chapa: !!f0.chapa, noMat: !!f0.noMat, consumoU: f0.consumoU ?? '', material: f0.material || '', pesoU: f0.pesoU ?? '', uniones: f0.uniones ?? '', rectA: f0.rectA ?? '', rectB: f0.rectB ?? '' });
   const [q, setQ] = useState(''); const set = p => setF(x => ({ ...x, ...p }));
@@ -4017,7 +4058,8 @@ function FichaDlg({ k, nombre, onClose }) {
       else if (aFam) a = { ...a, familias: (a.familias || []).map(x => x.id === id ? { ...x, ficha: fichaFam(propio) } : x) };
       return conFicha(a, k, { ...propio, ...(aFam ? { stockId: '', chapa: false, noMat: false, material: '' } : {}), familia: id || '', ops: fops.filter(o => o.operacionId).map(o => ({ operacionId: o.operacionId, hhU: Number(String(o.hhU).replace(',', '.')) > 0 ? Math.round(Number(String(o.hhU).replace(',', '.')) * 1000) / 1000 : null })) }); });
     ui.toast(famId === '+' ? `Ficha guardada · familia ${famNueva.trim()} creada` : 'Ficha guardada'); onClose(); };
-  return <Modal arriba title={'Ficha de ' + nombre} onClose={onClose} foot={<><span className="mut">Vale para todas las veces que se fabrica.</span><span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" disabled={!pm.admin} onClick={guardar}>Guardar</button></>}>
+  return <Modal arriba title={'Ficha de ' + nombre} onClose={onClose} foot={<><span className="mut">Vale para todas las veces que se fabrica.</span><span className="sp" /><button className="btn canc-b" onClick={onClose}>{nueva ? 'Más tarde' : 'Cancelar'}</button><button className="btn pri-b" disabled={!pm.admin} onClick={guardar}>Guardar</button></>}>
+    {nueva && <p className="note fnueva">Pieza nueva sin material: elegí el ítem de StockApp, «Sale de chapa (nesting)» o «No consume material de stock», así entra al control de material. Si tocás «Más tarde», queda en Material → «Piezas sin ficha de material».</p>}
     <div className="fichad">
       <div className="fichad-fam">
         <div className="fsel-campo"><span>Familia de tiempo <small className="mut">piezas que se fabrican igual y llevan el mismo tiempo</small></span>
@@ -4257,13 +4299,13 @@ function DesgCosto({ r, c }) {
         <tr className="tdg-t"><td colSpan={5}><b>Total del lote</b> <span className="mut">(propio + hijas) · {fN(r.cant)} u.</span></td><td className="num" data-l="Material US$">{fPlata(c.mat)}</td><td className="num" data-l="Mano de obra US$">{fPlata(c.mo)}</td><td className="num" data-l="Total del lote US$"><b>{fPlata(c.total)}</b></td><td className="num" data-l="Por pieza US$"><b>{fPlata(c.unit)}</b></td></tr></tbody></table></div>;
 }
 // 17/12: OV/OC cargada antes de la receta (o desglosada a mano): la desglosa o la vincula, con confirmación
-function vincularRec(S, up, ui, t) {
+function vincularRec(S, up, ui, t, pm) {
   const pr = E.vincularReceta(S, t.id); if (!pr.ok) return;
   const rc = E.recetaDe(S, t.nombre);
   const texto = pr.desglose ? `Se arma el árbol de «${t.nombre}» según su receta: ${pr.nuevas} ${pr.nuevas === 1 ? 'pieza' : 'piezas'}, con las cantidades multiplicadas por las de la OV/OC.`
     : `Se vinculan a la receta ${pr.vinc} ${pr.vinc === 1 ? 'pieza que ya estaba cargada' : 'piezas que ya estaban cargadas'} (por su código)${pr.nuevas ? ` y se ${pr.nuevas === 1 ? 'agrega 1 pieza que faltaba' : 'agregan ' + pr.nuevas + ' piezas que faltaban'}` : ''}. Así los cambios futuros de la receta le llegan.${pr.sueltas.length ? ' No están en la receta y quedan como están: ' + pr.sueltas.join(', ') + '.' : ''}`;
   ui.confirmar({ titulo: pr.desglose ? '¿Desglosar según la receta?' : '¿Vincular a la receta?', texto: texto + ' Se deshace con ↶.', si: pr.desglose ? 'Sí, desglosar' : 'Sí, vincular',
-    onSi: () => { up(s => E.vincularReceta(s, t.id).S); ui.toast(pr.desglose ? `Desglosada según la receta de ${rc.k}` : `Vinculada a la receta de ${rc.k}${pr.nuevas ? ` · ${pr.nuevas} agregadas` : ''}`); } });
+    onSi: () => { let sIni = null, sFin = null; up(s => { sIni = s; sFin = E.vincularReceta(s, t.id).S; return sFin; }); if (sFin) pedirFichas(sIni, sFin, ui, pm, true); ui.toast(pr.desglose ? `Desglosada según la receta de ${rc.k}` : `Vinculada a la receta de ${rc.k}${pr.nuevas ? ` · ${pr.nuevas} agregadas` : ''}`); } });
 }
 // ===== Recetas (17/12): producto final → piezas que lo forman (varios niveles). Al cargar un repuesto con ese código, la app arma sola el árbol =====
 const recTxt = (S, r) => { const n = E.recetaN(r.items), nv = E.recetaNiv(r.items); return `${n} ${n === 1 ? 'pieza' : 'piezas'}${nv > 1 ? ` en ${nv} niveles` : ''} · ${r.op ? 'trabajo propio: ' + operName(S, r.op) : 'sin trabajo propio'}`; };
@@ -4979,9 +5021,10 @@ export function App({ db, ses, S0 }) {
       {modal && modal.k === 'salida' && <SalidaDlg key={modal.id || 'nueva'} {...modal} onClose={close} />}
       {modal && modal.k === 'retiro' && <RetiroDlg opId={modal.opId} onClose={close} />}
       {modal && modal.k === 'material' && <MaterialDlg onClose={close} />}
+      {modal && modal.k === 'sinficha' && <SinFichaDlg lista={modal.lista} onClose={close} />}
       {modal && modal.k === 'planmenu' && <PlanMenuDlg onClose={close} />}
       {modal && modal.k === 'plan' && <PlanificarDlg proyId={modal.proyId} alcance={modal.alcance} sel={modal.sel} opsIni={modal.opsIni} onClose={close} />}
-      {fichaAb && <FichaDlg k={fichaAb.key} nombre={fichaAb.nombre} onClose={() => setFichaAb(null)} />}
+      {fichaAb && <FichaDlg k={fichaAb.key} nombre={fichaAb.nombre} nueva={!!fichaAb.nueva} onClose={() => setFichaAb(null)} />}
       {verT && !modal && !fichaAb && <MatAlerta />}
       {conf && <ConfirmarDlg {...conf} onClose={() => setConf(null)} />}
       {toast && <div className="toast" role="status">{toast}</div>}

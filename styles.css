@@ -1949,3 +1949,18 @@ button.pproc-at:hover, button.pproc-at[aria-pressed="true"] { background: color-
 .lotec-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .lotec-t { font-size: 15px; color: var(--ink); text-decoration: none; }
 .lotec-fin td { opacity: .55; }
+
+/* 18/12: piezas sin ficha agrupadas por proyecto / repuestos (ventana Material y «Piezas nuevas sin ficha de material») */
+.sfd { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+.sfd-h { display: block; width: 100%; text-align: left; cursor: pointer; padding: 7px 8px; border: 0; border-bottom: 1px solid var(--accent); border-radius: 6px 6px 0 0; background: color-mix(in srgb, var(--accent) 8%, transparent); color: inherit; font: inherit; }
+.sfd-h:hover { background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.sfd-g > .matsf-l { padding: 0 8px; }
+.sfd-ok > span:first-child { opacity: .65; }
+.sfd-ya { color: var(--ok); font-size: 13px; white-space: nowrap; }
+.fnueva { margin-top: 0; }
+
+/* 18/12: Producción → Tareas por estado / por proceso en tablas como Repuestos y Proyectos */
+.prtabs { display: flex; flex-direction: column; gap: 14px; padding: 6px 0 4px; }
+.prtab { display: block; min-width: 0; }
+.prtab > h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 15px; }
+.prtab > h3 .cnt { font-weight: 400; }
