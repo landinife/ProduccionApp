@@ -1089,8 +1089,30 @@ export function siguienteDe(S, tId) {
     return `${pr ? pr.nombre : 'Sin proyecto'}${pa2 ? ' › ' + nomBase(pa2.nombre) : pa && !pa.partes ? ' › ' + nomBase(pa.nombre) : ''}`; };
   const libre = x => x.estado !== 'terminada' && !x.tercerizada && !x.frenada && !x.agrupa && isLeaf(S, x.id) && !deTerminado(S, x)
     && predsDe(S, x).every(p => { const pt = byId[p]; return !pt || pt.estado === 'terminada' || pt.tercerizada; });
-  const item = x => ({ id: x.id, nombre: nomBase(x.nombre), lugar: lugar(x), clase: claseDe(x), inicio: x.inicio || null, hh: Number(x.hh) || 0, prox: esProximo(x), estado: x.estado, operacionId: x.operacionId || null });
+  const mult = x => { let m = 1, a = x.parentId && byId[x.parentId], g = 0; while (a && g++ < 30) { if (!a.partes) m *= Math.max(1, Number(a.cant) || 1); a = a.parentId && byId[a.parentId]; } return m; };
+  const cantDe = x => { const b = x.parte && x.parentId && byId[x.parentId] ? byId[x.parentId] : x; return x.tipo === 'rep' ? restanDe(b) : Math.max(1, Number(b.cant) || 1) * mult(b); };
+  // grupo de la sugerencia (17/12): en Repuestos el producto armado de la OV/OC (su pieza de arriba); en los demás, el proyecto o caso.
+  // «dentro»: dónde está la pieza adentro del grupo (su padre, sin repetir el nombre del grupo).
+  // Un repuesto que es una pieza sola (la OV/OC no tiene producto armado arriba) va al grupo «Piezas sueltas».
+  const sinCod = n => nomBase(n).replace(/^TPF(?:[RD]|-[A-Z]{2,})[\w\-./]*\s*/i, '') || nomBase(n);
+  const ovDe = r => `${r.orden || 'sin OV/OC'}${r.cliente ? ' · ' + r.cliente : ''}`;
+  const suelta = x => { const r = raiz(x); return r.id === x.id || (!!r.partes && x.parentId === r.id); };
+  const grupoDe = x => { if (x.tipo === 'rep') { const r = raiz(x); return suelta(x) ? { gk: '_sueltas', gnom: 'Piezas sueltas (sin producto armado)', gsub: '' } : { gk: r.id, gnom: nomBase(r.nombre), gsub: ovDe(r) }; }
+    const pr = (S.proyectos || []).find(p => p.id === x.proyId); return { gk: x.proyId || '?', gnom: pr ? pr.nombre : 'Sin proyecto', gsub: '' }; };
+  const dentroDe = x => { if (x.tipo === 'rep' && suelta(x)) return ovDe(raiz(x));
+    let pa = x.parentId && byId[x.parentId]; if (pa && pa.partes) pa = pa.parentId && byId[pa.parentId]; return pa && (x.tipo !== 'rep' || pa.parentId) ? 'en ' + nomBase(pa.nombre) : ''; };
+  // texto corto del lugar, para la lista de piezas repetidas
+  const cortoDe = x => { if (x.tipo === 'rep') { const r = raiz(x); return suelta(x) ? ovDe(r) : `${r.orden || 'sin OV/OC'} · ${sinCod(r.nombre)}`; }
+    const pr = (S.proyectos || []).find(p => p.id === x.proyId), d = dentroDe(x); return `${pr ? pr.nombre : 'Sin proyecto'}${d ? ' › ' + d.replace(/^en /, '') : ''}`; };
+  const item = x => ({ id: x.id, nombre: nomBase(x.nombre), lugar: lugar(x), clase: claseDe(x), inicio: x.inicio || null, hh: Number(x.hh) || 0, prox: esProximo(x), estado: x.estado, operacionId: x.operacionId || null,
+    k: claveCod(x.nombre), cant: cantDe(x), dentro: dentroDe(x), corto: cortoDe(x), ...grupoDe(x) });
   const ord = (a, b) => (b.prox - a.prox) || ((a.inicio || '9') < (b.inicio || '9') ? -1 : (a.inicio || '9') > (b.inicio || '9') ? 1 : 0);
+  const agrupar = l => { const G = new Map(); l.forEach(it => { if (!G.has(it.gk)) G.set(it.gk, { k: it.gk, nom: it.gnom, sub: it.gsub, l: [] }); G.get(it.gk).l.push(it); });
+    return [...G.values()].map(g => ({ ...g, l: g.l.sort(ord) })).sort((a, b) => ((a.k === '_sueltas') - (b.k === '_sueltas')) || ord(a.l[0], b.l[0]) || a.nom.localeCompare(b.nom, 'es', { numeric: true })); };
+  // la misma pieza (mismo código) pendiente en 2 o más lugares de este nivel: se sugiere hacerlas todas, una detrás de la otra
+  const repetidas = l => { const G = new Map(); l.forEach(it => { if (!it.k) return; if (!G.has(it.k)) G.set(it.k, []); G.get(it.k).push(it); });
+    return [...G.values()].filter(g => g.length > 1).map(g => { g.sort(ord); return { k: g[0].k, nombre: g[0].nombre, total: g.reduce((a, x) => a + x.cant, 0), hh: g.reduce((a, x) => a + x.hh, 0), l: g }; })
+      .sort((a, b) => ord(a.l[0], b.l[0])); };
   const res = t.ops.map(op => {
     const o = (S.operarios || []).find(x => x.id === op); if (!o) return null;
     const mias = S.tareas.filter(x => x.id !== t.id && (x.ops || []).includes(op) && x.estado !== 'terminada' && !x.tercerizada && !x.agrupa && isLeaf(S, x.id) && !deTerminado(S, x));
@@ -1098,9 +1120,11 @@ export function siguienteDe(S, tId) {
     const prox = mias.filter(x => !x.frenada).sort((a, b) => (a.inicio || '9') < (b.inicio || '9') ? -1 : (a.inicio || '9') > (b.inicio || '9') ? 1 : 0);
     if (prox.length) return { op, nombre: o.nombre, sigue: item(prox[0]), luego: prox.slice(1, 3).map(item), sug: null };
     const sinOp = S.tareas.filter(x => !(x.ops || []).length && esPend(x) && x.operacionId && libre(x));
-    const sug = [o.op1, o.op2 && o.op2 !== o.op1 ? o.op2 : null].map((opId, i) => !opId ? null : {
-      nivel: i + 1, operacionId: opId,
-      clases: CLASES_SIG.map(([k, nom]) => ({ k, nom, l: sinOp.filter(x => x.operacionId === opId && claseDe(x) === k).map(item).sort(ord) })).filter(c => c.l.length) }).filter(Boolean);
+    const sug = [o.op1, o.op2 && o.op2 !== o.op1 ? o.op2 : null].map((opId, i) => { if (!opId) return null;
+      const todas = sinOp.filter(x => x.operacionId === opId).map(item), rep = repetidas(todas), veces = {}; rep.forEach(r => { veces[r.k] = r.l.length; });
+      todas.forEach(it => { it.veces = veces[it.k] || 0; });
+      return { nivel: i + 1, operacionId: opId, rep,
+        clases: CLASES_SIG.map(([k, nom]) => { const l = todas.filter(x => x.clase === k).sort(ord); return { k, nom, n: l.length, l, grupos: agrupar(l) }; }).filter(c => c.l.length) }; }).filter(Boolean);
     return { op, nombre: o.nombre, sigue: null, luego: [], sug, sinOps: !o.op1 && !o.op2 };
   }).filter(Boolean);
   return res.length ? { tId: t.id, tNombre: nomBase(t.nombre), fin: t.finReal || null, ops: res } : null;
@@ -1111,6 +1135,15 @@ export function seguirCon(S, id, op, desde) {
   const t = S.tareas.find(x => x.id === id); if (!t || t.estado === 'terminada') return S;
   let S1 = (t.ops || []).length ? S : patchTask(S, id, { ops: [op] });
   return iniciar(S1, id, desde ? { desde } : {});
+}
+// «Empezar todas» (17/12): la misma pieza en varios lugares. Empieza la primera y le asigna las demás al mismo operario,
+// en fila detrás de ella (primer hueco libre). Las que ya tienen operario o ya no están pendientes se saltean.
+export function seguirConTodas(S, ids, op, desde) {
+  const vivas = ids.filter(id => { const t = S.tareas.find(x => x.id === id); return t && t.estado !== 'terminada'; });
+  if (!vivas.length) return S;
+  let S2 = seguirCon(S, vivas[0], op, desde);
+  vivas.slice(1).forEach(id => { const t = S2.tareas.find(x => x.id === id); if (t && esPend(t) && !(t.ops || []).length) S2 = assignTo(S2, id, op); });
+  return S2;
 }
 // serie del código (TPFR, TPFD u Otros) y número único de pieza: los últimos dígitos de TPFR-111-222-333-4444
 export const serieCod = k => { const m = /^TPF([RD])/i.exec(k || ''); return m ? 'TPF' + m[1].toUpperCase() : /^TPF-/i.test(k || '') ? 'Otros' : ''; };

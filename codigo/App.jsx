@@ -1875,16 +1875,22 @@ function SugSeguidas({ sug, onClose }) {
 // Cartel «Seguir con…» (17/12): por cada operario de la tarea finalizada, su próxima tarea programada con «▶ Empezar ahora»;
 // si no tiene, sugerencias sin operario de su operación principal y después la secundaria, por Repuestos / Proyectos / Post Venta / Taller.
 function SeguirCon({ sig, onClose }) {
-  const { S, up, ui } = useApp(); const [mas, setMas] = useState({});
+  const { S, up, ui } = useApp(); const [mas, setMas] = useState({}); const [ab, setAb] = useState({});
   const [ops, setSigOps] = useState(sig.ops); useEffect(() => setSigOps(sig.ops), [sig]);
   const ahora = E.nowDT(), desde = sig.fin && sig.fin < ahora ? sig.fin : null;
   const vigente = id => { const t = S.tareas.find(x => x.id === id); return t && t.estado !== 'terminada'; };
   const empezar = (it, op, nom) => { if (!vigente(it.id)) { ui.toast('Esa tarea ya no está pendiente'); return; }
     up(s => E.seguirCon(s, it.id, op, desde)); ui.toast(`${nom} sigue con ${it.nombre}: en proceso${desde ? ' desde ' + fDT(desde) : ''}`);
     const quedan = ops.filter(o => !(o.sigue ? o.sigue.id === it.id : o.op === op)); if (quedan.length) setSigOps(quedan); else onClose(); };
-  const fila = (it, o, nivel) => <li key={it.id} className={'sigc-it' + (vigente(it.id) ? '' : ' hecha')}>
+  // la misma pieza en varios lugares: empieza la primera y le asigna las demás en fila al mismo operario
+  const empezarTodas = (r, op, nom) => { const ids = r.l.map(x => x.id).filter(vigente); if (!ids.length) { ui.toast('Esas tareas ya no están pendientes'); return; }
+    up(s => E.seguirConTodas(s, ids, op, desde));
+    ui.toast(`${nom} sigue con ${r.nombre}: la primera en proceso${desde ? ' desde ' + fDT(desde) : ''}${ids.length > 1 ? ` y ${ids.length - 1} más en fila` : ''}`);
+    const quedan = ops.filter(o => o.op !== op); if (quedan.length) setSigOps(quedan); else onClose(); };
+  const fila = (it, o, nivel, enGrupo) => <li key={it.id} className={'sigc-it' + (vigente(it.id) ? '' : ' hecha')}>
     <div className="sigc-tx"><button className="lnk" title="Abrir la tarea" onClick={() => ui.modal({ k: 'task', id: it.id })}><b>{it.nombre}</b></button>
-      <small className="mut">{it.lugar}{it.inicio ? ` · ${it.estado === 'en proceso' ? 'en pausa' : 'planificada'} ${fDT(it.inicio)}` : ' · sin fecha'}{it.hh ? ` · ${fH(it.hh)}` : ''}</small>{it.prox && <span className="tag ok">próxima a realizar</span>}</div>
+      <small className="mut">{enGrupo ? (it.dentro ? it.dentro + ' · ' : '') + 'cant. ' + fN(it.cant) : it.lugar}{it.inicio ? ` · ${it.estado === 'en proceso' ? 'en pausa' : 'planificada'} ${fDT(it.inicio)}` : ' · sin fecha'}{it.hh ? ` · ${fH(it.hh)}` : ''}</small>
+      {(it.prox || it.veces > 1) && <span className="sigc-tags">{it.prox && <span className="tag ok">próxima a realizar</span>}{it.veces > 1 && <span className="tag sigc-vez" title="La misma pieza está pendiente en otros lugares: mirá «Se repiten» arriba">se repite en {it.veces} lugares</span>}</span>}</div>
     <button className="btn sm pri-b" disabled={!vigente(it.id)} title={(nivel ? 'La asigna a ' + o.nombre + ' y ' : 'La ') + 'pone en proceso' + (desde ? ' desde el fin de la anterior' : ' ahora')} onClick={() => empezar(it, o.op, o.nombre)}>▶ Empezar</button></li>;
   return <div className="sugseg sigc" role="status"><div className="sugseg-h"><span className="sugseg-ic" aria-hidden="true">➡️</span><b>Finalizada: {sig.tNombre}</b><button className="btn ghost sm" onClick={onClose} aria-label="Cerrar">✕</button></div>
     <div className="sigc-cuerpo">{ops.filter((o, i) => !o.sigue || ops.findIndex(x => x.sigue && x.sigue.id === o.sigue.id) === i).map(o => <div key={o.op} className="sigc-op">
@@ -1895,9 +1901,21 @@ function SeguirCon({ sig, onClose }) {
         <p><b>{o.nombre}</b> no tiene más tareas asignadas.{o.sinOps ? ' No tiene operación principal ni secundaria (Configuración → Operarios).' : ' Tareas sin operario que puede hacer:'}</p>
         {!o.sinOps && (o.sug.every(n => !n.clases.length) ? <p className="mut">No hay tareas pendientes sin operario de {o.sug.map(n => operName(S, n.operacionId)).join(' ni de ')}.</p>
           : o.sug.map(n => <div key={n.nivel} className="sigc-niv"><h4>{n.nivel === 1 ? 'Principal' : 'Secundaria'}: {operName(S, n.operacionId)}</h4>
-            {!n.clases.length ? <small className="mut">Nada pendiente sin operario.</small> : n.clases.map(c => { const k = o.op + n.nivel + c.k, todo = mas[k], l = todo ? c.l : c.l.slice(0, 3);
-              return <div key={c.k} className="sigc-cl"><h5>{c.nom} <span className="mut">({c.l.length})</span></h5><ul>{l.map(it => fila(it, o, n.nivel))}</ul>
-                {c.l.length > 3 && <button className="lnk" onClick={() => setMas({ ...mas, [k]: !todo })}>{todo ? 'Ver menos' : `Ver las ${c.l.length}`}</button>}</div>; })}</div>))}
+            {n.rep.length > 0 && <div className="sigc-rep"><h5>🔁 Se repiten: hacelas todas juntas</h5>
+              <ul>{n.rep.map(r => { const vivas = r.l.filter(x => vigente(x.id)).length;
+                return <li key={r.k} className={'sigc-it sigc-rp' + (vivas ? '' : ' hecha')}><div className="sigc-tx"><b>{r.nombre}</b>
+                  <small className="mut">{r.l.length} lugares · {fN(r.total)} {r.total === 1 ? 'unidad' : 'unidades'} en total{r.hh ? ` · ${fH(r.hh)}` : ''}</small>
+                  <ul className="sigc-donde">{(mas['r' + o.op + r.k] ? r.l : r.l.slice(0, 3)).map(x => <li key={x.id}>{x.corto} · <b>{fN(x.cant)}</b></li>)}
+                    {r.l.length > 3 && <li><button className="lnk" onClick={() => setMas({ ...mas, ['r' + o.op + r.k]: !mas['r' + o.op + r.k] })}>{mas['r' + o.op + r.k] ? 'Ver menos' : `y ${r.l.length - 3} más`}</button></li>}</ul></div>
+                  <button className="btn sm pri-b" disabled={!vivas} title={`Empieza la primera y le asigna las otras a ${o.nombre}, una detrás de la otra`} onClick={() => empezarTodas(r, o.op, o.nombre)}>▶ Empezar todas ({vivas})</button></li>; })}</ul></div>}
+            {!n.clases.length ? <small className="mut">Nada pendiente sin operario.</small> : n.clases.map(c => { const k = o.op + n.nivel + c.k, todo = mas[k], gs = todo ? c.grupos : c.grupos.slice(0, 4);
+              return <div key={c.k} className="sigc-cl"><h5>{c.nom} <span className="mut">({c.n} {c.n === 1 ? 'pieza' : 'piezas'}{c.grupos.length > 1 ? ` en ${c.grupos.length} ${c.k === 'rep' ? 'productos' : c.k === 'proy' ? 'proyectos' : c.k === 'pv' ? 'casos' : 'trabajos'}` : ''})</span></h5>
+                {gs.map((g, gi) => { const gk = k + '|' + g.k, abierto = ab[gk] !== undefined ? ab[gk] : gi === 0, kl = gk + '|l', l = mas[kl] ? g.l : g.l.slice(0, 4);
+                  return <div key={g.k} className={'sigc-g' + (abierto ? ' ab' : '')}><button className="sigc-gh" aria-expanded={abierto} onClick={() => setAb({ ...ab, [gk]: !abierto })}>
+                    <span className="sigc-fl" aria-hidden="true">{abierto ? '▾' : '▸'}</span><span className="sigc-gn"><b>{g.nom}</b>{g.sub && <small className="mut">{g.sub}</small>}</span><span className="sigc-gc">{g.l.length}</span></button>
+                    {abierto && <><ul>{l.map(it => fila(it, o, n.nivel, true))}</ul>
+                      {g.l.length > 4 && <button className="lnk sigc-mas" onClick={() => setMas({ ...mas, [kl]: !mas[kl] })}>{mas[kl] ? 'Ver menos' : `Ver las ${g.l.length}`}</button>}</>}</div>; })}
+                {c.grupos.length > 4 && <button className="lnk" onClick={() => setMas({ ...mas, [k]: !todo })}>{todo ? 'Ver menos' : `Ver los ${c.grupos.length}`}</button>}</div>; })}</div>))}
       </>}</div>)}</div>
     <div className="row"><button className="btn sm" onClick={onClose}>Ahora no</button></div>
   </div>;
@@ -2363,7 +2381,7 @@ function OpTask({ t, op }) {
     {dlg === 'frenar' && <FrenarDlg id={t.id} pausa={run} onClose={() => setDlg(null)} />}{dlg === 'retomar' && <RetomarDlg id={t.id} onClose={() => setDlg(null)} />}
     {fre ? <div className="row"><button className="btn pri-b" onClick={() => setDlg('retomar')}>Retomar</button><button className="btn" title="Arranca ahora con los mismos operarios" onClick={() => iniciarConAviso(S, up, ui, t.id)}>Retomar ya</button><button className="btn" onClick={() => up(s => E.unassign(s, t.id, op))}>Quitar</button></div> : <>
     {t.estado === 'en proceso' && <div className="row crono"><Bar v={t.hh ? llev / t.hh * 100 : 0} color={llev > t.hh + 0.01 ? 'var(--bad)' : undefined} /><span>Llevado <b>{fHM(llev)}</b> de {fHM(t.hh)} proyectadas{t.ops.length > 1 ? ' (suma de los operarios)' : ''}</span></div>}
-    {fin ? <div className="finbox">
+    {fin ? <div className="finbox"><b className="finbox-t">✔ Finalizar esta tarea</b>
       <div className="row"><span className="mut">Tiempo real (horas-hombre)</span><HM value={real} onChange={setReal} cant={E.unidadesDe(t)} titulo={t.nombre} /></div>
       <div className="row"><span className="mut">Proyectado {fHM(t.hh)} ·</span><Desvio real={real} plan={t.hh} /></div>
       <div className="row"><button className="btn pri-b" onClick={() => cerrarTarea(up, ui, t.id, real, true)}>Confirmar</button><button className="btn" onClick={() => setFin(false)}>Cancelar</button></div></div>
@@ -2688,7 +2706,7 @@ function TallerTask({ t }) {
     <FrenoTag t={t} />
     {fre ? <div className="tbtns"><button className="btn big t-ini" title="Arranca ahora con los mismos operarios" onClick={() => iniciarConAviso(S, up, ui, t.id)}><svg className="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>Retomar ya</button><button className="btn big" onClick={() => setDlg('retomar')}>Retomar con cambios</button></div> : <>
     {(run || llev > 0) && <div className="tcrono"><b>{fHM(llev)}</b><span className="mut">de {fHM(t.hh)}</span><Bar v={t.hh ? llev / t.hh * 100 : 0} color={llev > t.hh + 0.01 ? 'var(--bad)' : undefined} /></div>}
-    {fin ? <div className="finbox">
+    {fin ? <div className="finbox"><b className="finbox-t">✔ Finalizar esta tarea</b>
       <div className="row"><span className="mut">Tiempo real</span><HM value={real} onChange={setReal} cant={E.unidadesDe(t)} titulo={t.nombre} /></div>
       <div className="row"><span className="mut">Proyectado {fHM(t.hh)} ·</span><Desvio real={real} plan={t.hh} /></div>
       <div className="tbtns"><button className="btn big t-fin" onClick={() => cerrarTarea(up, ui, t.id, real, true)}>Confirmar</button><button className="btn big" onClick={() => setFin(false)}>Cancelar</button></div></div>

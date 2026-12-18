@@ -73,5 +73,20 @@ const conRecetas = S => (S.recetas || []).some(r => r.id === 'rc1') ? S : { ...S
   { id: 'n1', nombre: 'TPFR-300-170-010-0210 Soporte de eje soldado (ejemplo)', cant: 2, op: 'k5', items: [{ id: 'n11', nombre: 'TPFR-200-110-020-0040 Buje de bronce Ø40', cant: 1, op: '', items: [] }, { id: 'n12', nombre: 'TPFR-120-150-010-0044 Guía de patas inox', cant: 2, op: '', items: [] }] },
   { id: 'n2', nombre: 'TPFR-200-110-020-0031 Eje de transportador', cant: 1, op: '', items: [] },
   { id: 'n3', nombre: 'TPFR-210-130-010-0008 Piñón Z18 de transportador', cant: 2, op: '', items: [] }] }] };
-const db = { inicial: () => conRecetas(conMaterial(loadState())), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
+// Vista previa de «Seguir con…» agrupado (17/12): operario «Demo Torno» con una sola tarea en proceso (al finalizarla no tiene otra) y
+// tres OV/OC sin operario: dos de la Transmisión de cinta y una de un Rodillo tensor; el eje 0031 se repite en las tres
+const conSigDemo = S => {
+  if (S.tareas.some(t => t.id === 'sg-run') || !S.operaciones.some(o => o.id === 'k3')) return S;
+  const op = { id: 'o99', nombre: 'Demo Torno', activo: true, op1: 'k3', op2: 'k4' };
+  const ini = E.nowDT().slice(0, 11) + '07:00';
+  const T = (id, x) => ({ ...E.blankTask('rep'), id, estado: 'pendiente', ops: [], creada: E.today(), ...x });
+  const ov = (id, orden, cliente, prod, cant, hijas) => [T(id, { orden, cliente, nombre: prod, cant, hh: 0 }),
+    ...hijas.map(([h, nom, c, opId, hh]) => T(id + h, { parentId: id, nombre: nom, cant: c, operacionId: opId, hh }))];
+  return { ...S, operarios: [...S.operarios, op], tareas: [...S.tareas,
+    T('sg-run', { orden: 'Ov 5000-1', cliente: 'Demo', nombre: 'TPFR-200-110-020-0099 Eje demo para finalizar', cant: 2, operacionId: 'k3', ops: ['o99'], hh: 3, estado: 'en proceso', inicio: ini }),
+    ...ov('sg-r1', 'Ov 5001-1', 'Granja Sur', 'TPFR-400-100-010-0200 Transmisión de cinta (ejemplo)', 2, [['a', 'TPFR-200-110-020-0031 Eje de transportador', 2, 'k3', 4], ['b', 'TPFR-210-130-010-0008 Piñón Z18 de transportador', 4, 'k4', 3], ['c', 'TPFR-200-110-020-0040 Buje de bronce Ø40', 4, 'k3', 1.5]]),
+    ...ov('sg-r2', 'Ov 5002-1', 'Avícola Delta', 'TPFR-400-100-010-0200 Transmisión de cinta (ejemplo)', 1, [['a', 'TPFR-200-110-020-0031 Eje de transportador', 1, 'k3', 2], ['b', 'TPFR-210-130-010-0008 Piñón Z18 de transportador', 2, 'k4', 1.5]]),
+    ...ov('sg-r3', 'Ov 5003-1', 'Granja Sur', 'TPFR-400-100-010-0300 Rodillo tensor (ejemplo)', 3, [['a', 'TPFR-200-110-020-0031 Eje de transportador', 3, 'k3', 5], ['b', 'TPFR-200-110-020-0077 Tapa de rodillo torneada', 6, 'k3', 2]])] };
+};
+const db = { inicial: () => conSigDemo(conRecetas(conMaterial(loadState()))), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
 createRoot(document.getElementById('root')).render(<App db={db} />);

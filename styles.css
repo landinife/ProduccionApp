@@ -1915,3 +1915,30 @@ button.pproc-at:hover, button.pproc-at[aria-pressed="true"] { background: color-
   .view.taller .tq { padding: 3px 8px 3px 3px; }
 }
 .ttask.abierta .tf-n { white-space: normal; }
+
+/* 17/12: «Seguir con…» con sugerencias agrupadas por producto / proyecto y piezas repetidas */
+.sigc-g { border: 1px solid var(--line); border-radius: 10px; margin: 5px 0; }
+.sigc-g > ul { margin: 0 6px 6px; }
+.sigc-gh { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 8px; width: 100%; padding: 7px 10px; }
+.sigc-gh:focus-visible { outline: 2px solid var(--accent); border-radius: 10px; }
+.sigc-fl { color: var(--accent); width: 12px; }
+.sigc-gn { flex: 1; min-width: 0; display: flex; flex-direction: column; } .sigc-gn b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sigc-gc { font-size: 12px; min-width: 22px; text-align: center; padding: 1px 7px; border-radius: 99px; background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.sigc-mas { margin: 0 0 6px 14px; }
+.sigc-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.sigc-vez { background: color-mix(in srgb, #f0a020 22%, transparent); color: inherit; }
+.sigc-rep { border: 1px solid color-mix(in srgb, #f0a020 55%, transparent); border-radius: 10px; padding: 4px 8px; margin: 6px 0; background: color-mix(in srgb, #f0a020 7%, transparent); }
+.sigc-rep h5 { margin: 4px 0 0; font-size: 13px; }
+.sigc-rp { background: transparent; padding: 6px 0; }
+
+.sigc .sigc-donde { margin: 2px 0 0; } .sigc-donde li { font-size: 12px; opacity: .85; padding-left: 10px; position: relative; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sigc-donde li::before { content: '•'; position: absolute; left: 0; }
+@media (max-width: 760px) { .sigc-rp { flex-wrap: wrap; } .sigc-rp .sigc-tx { flex-basis: 100%; } .sigc-rp .btn { margin-left: auto; } .sigc-donde li { white-space: normal; } }
+
+/* 18/12: colores de Iniciar / Pausar / Finalizar también en el tema vidrio (el fondo gris del tema los tapaba) y cartel de Finalizar con color */
+:root .tbtns .btn.big.t-ini:not(.pri-b):not(.ghost), :root .tbtns .btn.big.t-ini:not(.pri-b):hover:not(:disabled) { background: linear-gradient(180deg, color-mix(in srgb, var(--ok) 85%, #fff), var(--ok)); border-color: transparent; color: #062014; box-shadow: 0 3px 14px color-mix(in srgb, var(--ok) 35%, transparent); }
+:root .tbtns .btn.big.t-pausa:not(.pri-b):not(.ghost), :root .tbtns .btn.big.t-pausa:not(.pri-b):hover:not(:disabled) { background: linear-gradient(180deg, color-mix(in srgb, var(--warn) 85%, #fff), var(--warn)); border-color: transparent; color: #241a02; box-shadow: 0 3px 14px color-mix(in srgb, var(--warn) 30%, transparent); }
+:root .tbtns .btn.big.t-fin:not(.pri-b):not(.ghost), :root .tbtns .btn.big.t-fin:not(.pri-b):hover:not(:disabled) { background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 88%, #fff), var(--accent)); border-color: transparent; color: var(--on-accent); box-shadow: 0 3px 14px var(--glow); }
+:root .tbtns .btn.big.t-ini:hover:not(:disabled), :root .tbtns .btn.big.t-pausa:hover:not(:disabled), :root .tbtns .btn.big.t-fin:hover:not(:disabled) { filter: brightness(1.08); }
+.finbox { border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 12px; padding: 10px 12px; margin-top: 8px; background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.finbox-t { color: var(--accent); font-size: 15px; }
