@@ -88,5 +88,12 @@ const conSigDemo = S => {
     ...ov('sg-r2', 'Ov 5002-1', 'Avícola Delta', 'TPFR-400-100-010-0200 Transmisión de cinta (ejemplo)', 1, [['a', 'TPFR-200-110-020-0031 Eje de transportador', 1, 'k3', 2], ['b', 'TPFR-210-130-010-0008 Piñón Z18 de transportador', 2, 'k4', 1.5]]),
     ...ov('sg-r3', 'Ov 5003-1', 'Granja Sur', 'TPFR-400-100-010-0300 Rodillo tensor (ejemplo)', 3, [['a', 'TPFR-200-110-020-0031 Eje de transportador', 3, 'k3', 5], ['b', 'TPFR-200-110-020-0077 Tapa de rodillo torneada', 6, 'k3', 2]])] };
 };
-const db = { inicial: () => conSigDemo(conRecetas(conMaterial(loadState()))), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
+// Vista previa de Cerrar en lote encadenado (18/12): operario «Demo Lote» con 3 bujes planificados en lote desde ayer a las 7
+const conLoteDemo = S => {
+  if (S.tareas.some(t => t.id === 'ld-1') || !S.operaciones.some(o => o.id === 'k3')) return S;
+  const d = E.addDays(E.today(), -1), T = (id, nom, hora) => ({ ...E.blankTask('rep'), id, orden: 'Ov 5100-1', cliente: 'Demo', nombre: nom, cant: 4, operacionId: 'k3', ops: ['o98'], hh: 2, estado: 'pendiente', inicio: d + 'T' + hora, creada: d, lote: 'ld1', loteNom: 'Lote demo (bujes)' });
+  return { ...S, operarios: [...S.operarios, { id: 'o98', nombre: 'Demo Lote', activo: true, op1: 'k3' }], tareas: [...S.tareas,
+    T('ld-1', 'TPFR-200-110-020-0041 Buje demo A', '07:00'), T('ld-2', 'TPFR-200-110-020-0042 Buje demo B', '09:00'), T('ld-3', 'TPFR-200-110-020-0043 Buje demo C', '11:00')] };
+};
+const db = { inicial: () => conLoteDemo(conSigDemo(conRecetas(conMaterial(loadState())))), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
 createRoot(document.getElementById('root')).render(<App db={db} />);

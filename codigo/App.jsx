@@ -144,8 +144,8 @@ const AYUDA = [
     pasos: ['Escribí el proveedor (opcional).', 'Si sabés cuándo vuelve, elegí la fecha en «Vuelve el» (opcional).', 'Agregá una nota si hace falta (opcional).', 'Confirmá con el botón de abajo.'],
     ojo: ['Para traerla de vuelta, abrí la pieza y tocá «↩ Volver a planta».'] },
   { k: ['Cerrar en lote'], sirve: 'Finaliza juntas varias piezas iguales o de la misma familia y reparte entre ellas las horas reales del lote.',
-    pasos: ['Escribí las «Horas reales totales del lote». Si lo dejás vacío, cada pieza conserva lo que ya lleva.', 'Elegí «Repartir según»: estimación de la familia (por unión o por pieza), cantidad de unidades, horas planificadas o partes iguales.', 'Elegí cuándo se finalizaron: hoy (ahora), otra fecha o sin fecha puntual.', 'Revisá la tabla (HH plan, HH real hoy, HH real final) y confirmá.'],
-    ojo: ['La última pieza absorbe el redondeo para que la suma dé exacta.', 'Avisa si las piezas no son de la misma familia o si alguna quedó partida en pausa.', 'Todas las piezas llevan la misma fecha de fin.', 'Se deshace con ↶ (Deshacer).'] },
+    pasos: ['Escribí las «Horas reales totales del lote». Si lo dejás vacío, cada pieza conserva lo que ya lleva.', 'Elegí «Repartir según»: estimación de la familia (por unión o por pieza), cantidad de unidades, horas planificadas o partes iguales.', 'Elegí cuándo se finalizaron: hoy (ahora), otra fecha o sin fecha puntual.', 'Revisá la tabla (HH plan, HH real hoy, HH real final y «Queda de → a») y confirmá.'],
+    ojo: ['La última pieza absorbe el redondeo para que la suma dé exacta.', 'Las piezas quedan una detrás de la otra: cada operario por su lado, en el orden del inicio planificado, desde el inicio de la primera y con las horas de cada una. Si no entran hasta el momento del cierre, la cadena se corre hacia atrás para que la última termine en ese momento.', 'Un lote de «Lotes planificados» se cierra solo cuando se finaliza su última pieza: reparte el total de horas reales (según la familia o, si no todas tienen, la cantidad) y las encadena.', 'Avisa si las piezas no son de la misma familia o si alguna quedó partida en pausa.', 'Se deshace con ↶ (Deshacer).'] },
   { k: ['Tareas por revisar'], sirve: 'Muestra las piezas que siguen abiertas y que probablemente deberían estar cerradas, con el proyecto, caso, taller u OV/OC al que pertenecen, para cerrarlas o borrarlas de una vez.',
     pasos: ['Arriba elegí «Deberían estar cerradas» (las que el sistema marca) o «Todas las abiertas». Podés filtrar por tipo o buscar por nombre.', 'La columna «Motivo» dice por qué aparece: proyecto terminado o borrado, pieza padre borrada, «Restan 0», sin operario, sin fecha…', 'Tildá las que quieras y tocá «Cerrar las elegidas» (quedan finalizadas, sin día puntual) o «Borrar las elegidas».', 'El lápiz ✎ abre la pieza para revisarla antes de decidir.'],
     ojo: ['Las que se cierran sin haberse fabricado (sin horas reales) no se costean ni entran a ningún promedio.', 'Borrar no está disponible para piezas con hijas: abrilas y borralas desde su editor.', 'Lo abierto de un proyecto terminado no ocupa operarios ni se reprograma, pero sigue figurando acá hasta que lo cierres.', 'Se deshace con ↶ (Deshacer).'] },
@@ -435,25 +435,24 @@ function CierreLoteDlg({ ids, onClose }) {
   if (!lista.length) return null;
   const n2 = v => Math.round(v * 100) / 100, kF = t => E.claveCod((t.nombre || '').replace(/\s*\(parte \d+\)\s*$/i, ''));
   // 'fam': estimación de la familia de cada pieza (por unión: sus uniones × horas por unión; por pieza: horas por unidad × cantidad); sin estimación, sus horas planificadas
-  const estFam = t => { const hi = E.historial(S, t.nombre); return hi && hi.fam && hi.porUnidad > 0 ? hi.porUnidad * E.unidadesDe(t) : Number(t.hh) || 0; };
-  const w = t => base === 'cant' ? Math.max(1, Number(t.cant) || 1) : base === 'plan' ? Number(t.hh) || 0 : base === 'fam' ? estFam(t) : 1;
-  const W = lista.reduce((a, t) => a + w(t), 0) || lista.length, T = tot === '' ? null : Math.max(0, Number(tot) || 0);
+  const T = tot === '' ? null : Math.max(0, Number(tot) || 0);
   const llev = t => { const l = E.llevado(S, t); return l > 0 ? l : Number(t.hhReal) || 0; };
-  const nuevo = (() => { if (T === null) return lista.map(llev); let acum = 0; return lista.map((t, i) => { const v = i === lista.length - 1 ? n2(T - acum) : n2(T * (W === lista.length && !lista.some(x => w(x)) ? 1 : w(t)) / W); acum += v; return v; }); })();
+  const nuevo = E.repartoLote(S, lista, T, base);
+  // 18/12: se ubican una detrás de la otra (por operario, en el orden planificado, desde el inicio de la primera)
+  const items = lista.map((t, i) => ({ id: t.id, h: nuevo[i] })), cierre = modo === 'hoy' ? E.nowDT() : modo === 'otra' ? fecha : null;
+  const cad = modo === 'sin' || (modo === 'otra' && !fecha) ? [] : E.cadenaLote(S, items, cierre), cadDe = {}; cad.forEach((c, k) => { cadDe[c.id] = { ...c, k }; });
+  const orden = cad.length ? [...lista].sort((a, b) => (cadDe[a.id] ? cadDe[a.id].k : 1e9) - (cadDe[b.id] ? cadDe[b.id].k : 1e9)) : lista, corrida = cad.some(c => c.corrida);
   const hhAct = lista.reduce((a, t) => a + llev(t), 0), hhPlan = lista.reduce((a, t) => a + (Number(t.hh) || 0), 0), cantT = lista.reduce((a, t) => a + Math.max(1, Number(t.cant) || 1), 0);
   const fams = lista.map(t => E.familiaDe(S, kF(t))), nCod = new Set(lista.map(claveP)).size;
   const mezcla = nCod > 1 && (fams.some(f => !f) || new Set(fams.map(f => f && f.id)).size > 1);
   const finalizar = () => {
     if (modo === 'otra' && (!fecha || fecha > E.nowDT().slice(0, 16))) { ui.toast(!fecha ? 'Elegí el día y la hora' : 'La fecha no puede ser posterior a ahora'); return; }
     let ns = null;
-    up(s0 => { ns = lista.reduce((a, t0, i) => { const t = a.tareas.find(x => x.id === t0.id); if (!t) return a; const h = nuevo[i];
-      if (modo === 'sin') return E.finalizarSinFecha(a, t.id, h);
-      if (modo === 'hoy') return E.finalizarYEncadenar(a, t.id, h).S;
-      const b = E.finalizar(a, t.id, h); return { ...b, tareas: b.tareas.map(x => x.id === t.id ? { ...x, finReal: fecha, realFin: !!(x.inicio && x.inicio < fecha) } : x) }; }, s0); return ns; });
+    up(s0 => { ns = E.cerrarLote(s0, items.filter(it => s0.tareas.some(x => x.id === it.id)), modo, fecha); return ns; });
     const falta = ns ? avisoPausa(ns, lista.map(t => t.id)) : '';
     ui.toast(`${lista.length} ${lista.length === 1 ? 'pieza finalizada' : 'piezas finalizadas'}${T !== null ? ` · ${fN(T)} h repartidas` : ''}. Podés deshacerlo arriba.${falta ? ' ' + falta : ''}`); onClose(); };
   return createPortal(<Modal title={`Cerrar en lote · ${lista.length} ${lista.length === 1 ? 'pieza' : 'piezas'}`} onClose={onClose} wide foot={<><span className="mut">{fN(cantT)} unidades en total</span><span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" data-enter onClick={finalizar}>Finalizar las {lista.length}</button></>}>
-    <p className="mut">Se finalizan todas juntas. Las horas reales que pongas son el total del lote: la app las reparte entre las piezas y cada una queda con su parte (para Tiempos y Costos y los promedios). Si dejás el total vacío, cada pieza queda con las horas que ya lleva.</p>
+    <p className="mut">Se finalizan todas juntas, una detrás de la otra: cada operario, en el orden planificado, desde el inicio de la primera y con las horas de cada una. Las horas reales que pongas son el total del lote: la app las reparte entre las piezas y cada una queda con su parte (para Tiempos y Costos y los promedios). Si dejás el total vacío, cada pieza queda con las horas que ya lleva.</p>
     {mezcla && <p className="note">Ojo: no todas son de la misma familia de tiempo. Revisá que de verdad se hayan fabricado juntas.</p>}
     <div className="form lote">
       <label>Horas reales totales del lote<span className="incalc"><input type="number" min="0" step="0.25" placeholder={'hoy suman ' + fN(hhAct) + (hhPlan ? ' · plan ' + fN(hhPlan) : '')} value={tot} onChange={e => setTot(e.target.value)} /><CalcBtn cant={cantT} titulo="Horas reales totales del lote" onUse={v => setTot(String(n2(v)))} /></span></label>
@@ -462,10 +461,11 @@ function CierreLoteDlg({ ids, onClose }) {
     <div className="row wrap"><label className="chk"><input type="radio" name="cl-modo" checked={modo === 'hoy'} onChange={() => setModo('hoy')} /> Se finalizaron hoy (ahora)</label>
       <label className="chk"><input type="radio" name="cl-modo" checked={modo === 'otra'} onChange={() => setModo('otra')} /> Otra fecha</label>
       <label className="chk"><input type="radio" name="cl-modo" checked={modo === 'sin'} onChange={() => setModo('sin')} /> Sin fecha puntual</label></div>
+    {corrida && <p className="note">Las horas no entran entre el inicio planificado y {modo === 'hoy' ? 'ahora' : 'la fecha elegida'}: la cadena se corre hacia atrás para que la última termine {modo === 'hoy' ? 'ahora' : 'en esa fecha'}.</p>}
     {modo === 'otra' && <label className="fld">Día y hora en que se finalizaron<input type="datetime-local" value={fecha} max={E.nowDT().slice(0, 16)} onChange={e => setFecha(e.target.value)} /></label>}
-    <div className="scroll"><table className="tt lote-t"><thead><tr><th>Pieza</th><th>Equipo / padre</th><th className="num">Cant.</th><th>Familia</th><th className="num">HH plan</th><th className="num">HH real hoy</th><th className="num">HH real final</th></tr></thead>
-      <tbody>{lista.map((t, i) => { const rt = V.rootOf(t), pa = t.parentId && V.byId[t.parentId], h0 = llev(t), h1 = nuevo[i];
-        return <tr key={t.id}><td>{t.nombre}</td><td>{rt.id === t.id ? '—' : rt.nombre + (pa && pa.id !== rt.id ? ' › ' + pa.nombre : '')}</td><td className="num">{t.cant}</td><td>{fams[i] ? fams[i].nombre : '—'}</td><td className="num">{fN(Number(t.hh) || 0)}</td>
+    <div className="scroll"><table className="tt lote-t"><thead><tr><th>Pieza</th>{cad.length > 0 && <th>Queda de → a</th>}<th>Equipo / padre</th><th className="num">Cant.</th><th>Familia</th><th className="num">HH plan</th><th className="num">HH real hoy</th><th className="num">HH real final</th></tr></thead>
+      <tbody>{orden.map(t => { const i = lista.indexOf(t), c = cadDe[t.id], rt = V.rootOf(t), pa = t.parentId && V.byId[t.parentId], h0 = llev(t), h1 = nuevo[i];
+        return <tr key={t.id}><td>{t.nombre}</td>{cad.length > 0 && <td style={{ whiteSpace: 'nowrap' }}>{c && c.ini ? fDT(c.ini) + ' → ' + fDT(c.fin) : '—'}{c && t.ops.length ? <small className="mut" style={{ display: 'block' }}>{t.ops.map(o => opName(S, o)).join(', ')}</small> : null}</td>}<td>{rt.id === t.id ? '—' : rt.nombre + (pa && pa.id !== rt.id ? ' › ' + pa.nombre : '')}</td><td className="num">{t.cant}</td><td>{fams[i] ? fams[i].nombre : '—'}</td><td className="num">{fN(Number(t.hh) || 0)}</td>
           <td className="num">{h0 ? fN(h0) : '—'}</td><td className="num">{Math.abs(h1 - h0) > 0.004 ? <b>{fN(h1)}</b> : fN(h1)}</td></tr>; })}</tbody></table></div>
     <p className="mut">Con fecha ("hoy" u otra), las piezas entran a Tiempos y Costos y a los promedios. "Sin fecha puntual" las deja finalizadas sin entrar a los promedios.</p>
   </Modal>, document.body);
@@ -4848,6 +4848,12 @@ export function App({ db, ses, S0 }) {
     const antes = new Map(tp.map(t => [t.id, t])); if (S.tareas.some(t => !antes.has(t.id))) return;
     const fin = S.tareas.filter(t => { const o = antes.get(t.id); return o && t.estado === 'terminada' && o.estado !== 'terminada' && !t.tercerizada && (t.ops || []).length; });
     if (!fin.length || fin.length > 3) return; const sg = E.siguienteDe(S, fin[fin.length - 1].id); if (sg) { setSugSeg(null); setSig(sg); } }, [S.tareas]);
+  // Cerrar el lote solo (18/12): cuando un cambio propio finaliza la última pieza abierta de un lote planificado, reparte las horas y las encadena
+  const prevLote = useRef(null);
+  useEffect(() => { const tp = prevLote.current; prevLote.current = S.tareas; if (!tp || tp === S.tareas || !local.current || !pmRef.current.admin) return;
+    const antes = new Map(tp.map(t => [t.id, t])), lotes = [...new Set(S.tareas.filter(t => { const o = antes.get(t.id); return t.lote && !t.loteCerrado && t.estado === 'terminada' && o && o.estado !== 'terminada'; }).map(t => t.lote))];
+    for (const l of lotes) { let r = null; up(s => { r = E.cerrarLoteAuto(s, l); return r ? r.S : s; });
+      if (r) { setToast(`Lote «${r.nom}» cerrado: ${r.n} piezas, ${fN(r.T)} h repartidas según ${r.base === 'fam' ? 'la familia' : 'la cantidad'} y ubicadas una detrás de la otra. Podés deshacerlo arriba.`); break; } } }, [S.tareas]);
   useEffect(() => { if (!sugSeg) return; const t = setTimeout(() => setSugSeg(null), 45000); return () => clearTimeout(t); }, [sugSeg]);
   // si un cambio propio deja una tarea en horas extra sin extras habilitadas, se ofrece habilitarlas
   useEffect(() => { const ahora = new Set(S.tareas.filter(t => t.turno === 'extra' && t.ops.length && t.inicio && t.estado !== 'terminada' && V.D[t.id] && !V.D[t.id].parent && !V.D[t.id].ok).map(t => t.id));

@@ -2180,3 +2180,77 @@ export function cotDesdeReceta(S, rc, stk) {
   const nodo = (n, en, abs) => ({ id: uid(), nombre: n.nombre, cant: Number(n.cant) || 1, operacionId: n.op || en.opId || '', material: '', peso: '', hh: en.hu > 0 ? r2_(en.hu * abs) : '', items: (n.items || []).map((h, i) => nodo(h, en.items[i], abs * (Number(h.cant) || 1))) });
   return { v: 2, hhPor: 'unidad', nombre: rc.nombre, cant: 1, operacionId: rc.op || '', material: '', peso: '', hh: e.hu > 0 ? r2_(e.hu) : '', desg: (rc.items || []).map((n, i) => nodo(n, e.items[i], Number(n.cant) || 1)) };
 }
+
+// ---- Cerrar en lote con piezas encadenadas (18/12) ----
+// Reparto de las horas reales totales T entre las piezas del lote. base: 'fam' (estimación de la familia), 'cant', 'plan' o 'igual'.
+// T = null: cada pieza queda con lo que ya lleva.
+export function repartoLote(S, lista, T, base) {
+  const n2 = v => Math.round(v * 100) / 100;
+  const llev = t => { const l = llevado(S, t); return l > 0 ? l : Number(t.hhReal) || 0; };
+  if (T === null || T === undefined) return lista.map(llev);
+  const estFam = t => { const hi = historial(S, t.nombre); return hi && hi.fam && hi.porUnidad > 0 ? hi.porUnidad * unidadesDe(t) : Number(t.hh) || 0; };
+  const w = t => base === 'cant' ? Math.max(1, Number(t.cant) || 1) : base === 'plan' ? Number(t.hh) || 0 : base === 'fam' ? estFam(t) : 1;
+  const ws = lista.map(w), W = ws.reduce((a, x) => a + x, 0); let acum = 0;
+  return lista.map((t, i) => { const v = i === lista.length - 1 ? n2(T - acum) : n2(W > 0 ? T * ws[i] / W : T / lista.length); acum += v; return v; });
+}
+const _mi = dt => Date.parse(dt + ':00Z') / 60000, _dm = m => new Date(m * 60000).toISOString().slice(0, 16);
+// Primer momento desde el que entran "horas" de trabajo antes de "fin" (busca hacia atrás)
+function inicioParaTerminar(S, fin, horas, turno, ops) {
+  if (!(horas > 0)) return fin;
+  let lo = _mi(fin) - 400 * 1440, hi = _mi(fin);
+  for (let i = 0; i < 40 && hi - lo > 1; i++) { const m = Math.floor((lo + hi) / 2); if (workBetween(S, _dm(m), fin, turno, ops) >= horas - 1 / 120) lo = m; else hi = m; }
+  return normStart(S, _dm(lo), turno, ops);
+}
+// Ubica las piezas una detrás de la otra: por operario (y turno), en el orden del inicio planificado, desde el inicio de la primera,
+// cada una con sus horas reales (sin horas reales, sus horas planificadas). Si la cadena terminaría después de "cierre" (ahora o la
+// fecha elegida), se corre entera hacia atrás para que la última termine justo en el cierre; igual si la primera no tiene inicio.
+// items: [{ id, h }]. Devuelve [{ id, ini, fin, h, corrida }] en el orden de la cadena.
+export function cadenaLote(S, items, cierre) {
+  const ts = items.map((it, k) => ({ it, k, t: S.tareas.find(x => x.id === it.id) })).filter(z => z.t);
+  const grupos = new Map();
+  ts.forEach(z => { const key = (z.t.turno === 'extra' ? 'x' : 'n') + '|' + [...(z.t.ops || [])].sort().join(','); if (!grupos.has(key)) grupos.set(key, []); grupos.get(key).push(z); });
+  const out = [];
+  for (const g of grupos.values()) {
+    g.sort((a, b) => (a.t.inicio || '9999') < (b.t.inicio || '9999') ? -1 : (a.t.inicio || '9999') > (b.t.inicio || '9999') ? 1 : a.k - b.k);
+    const t0 = g[0].t, ops = t0.ops || [], turno = t0.turno, nOp = Math.max(1, ops.length);
+    const dur = z => { const h = Number(z.it.h) || 0; return (h > 0 ? h : Number(z.t.hh) || 0) / nOp; };
+    const tot = g.reduce((a, z) => a + dur(z), 0);
+    let ini = g.find(z => z.t.inicio) ? normStart(S, g.find(z => z.t.inicio).t.inicio, turno, ops) : null, corrida = false;
+    if (ini && cierre && addWork(S, ini, tot, turno, ops).end > cierre) { ini = null; corrida = true; }
+    if (!ini) ini = cierre ? inicioParaTerminar(S, cierre, tot, turno, ops) : null;
+    if (!ini) { g.forEach(z => out.push({ id: z.t.id, ini: z.t.inicio, fin: cierre, h: z.it.h, corrida })); continue; }
+    let cur = ini;
+    g.forEach((z, i) => { const a = normStart(S, cur, turno, ops); let f = addWork(S, a, dur(z), turno, ops).end;
+      if (cierre && (f > cierre || i === g.length - 1 && corrida)) f = cierre;
+      out.push({ id: z.t.id, ini: a < f ? a : f, fin: f, h: z.it.h, corrida }); cur = f; });
+  }
+  return out;
+}
+// Cierra las piezas del lote. modo: 'hoy' (cierre = ahora), 'otra' (cierre = fecha) o 'sin' (sin fecha puntual, no se encadenan).
+export function cerrarLote(S, items, modo, fecha) {
+  const marcar = s => ({ ...s, tareas: s.tareas.map(x => items.some(it => it.id === x.id) && x.lote ? { ...x, loteCerrado: true } : x) });
+  if (modo === 'sin') return marcar(items.reduce((a, it) => finalizarSinFecha(a, it.id, it.h), S));
+  const cierre = modo === 'hoy' ? nowDT() : fecha, S0 = S;
+  const plan = {}; items.forEach(it => { const t = S.tareas.find(x => x.id === it.id); plan[it.id] = t && t.inicio && t.estado !== 'terminada' && isLeaf(S, t.id) ? finOf(S, t) : null; });
+  const cad = cadenaLote(S, items, cierre); let S1 = S;
+  cad.forEach(c => { S1 = finalizar(S1, c.id, c.h); S1 = { ...S1, tareas: S1.tareas.map(x => x.id === c.id ? { ...x, inicio: c.ini || x.inicio, finReal: c.fin, realFin: !!(c.ini && c.fin && c.ini < c.fin), empuje: null } : x) }; });
+  if (modo === 'hoy') {   // lo que venía detrás de cada operario se corre o se adelanta según el fin de su última pieza del lote
+    const ult = new Map(); cad.forEach(c => { const t = S1.tareas.find(x => x.id === c.id); const key = (t.turno === 'extra' ? 'x' : 'n') + '|' + [...(t.ops || [])].sort().join(','); const g = ult.get(key) || { fp: null }; ult.set(key, { c, fp: plan[c.id] && (!g.fp || plan[c.id] > g.fp) ? plan[c.id] : g.fp }); });
+    for (const { c, fp } of ult.values()) if (fp) S1 = trasCerrar(S1, S0, c.id, fp).S;
+  }
+  return marcar(S1);
+}
+// Cierre automático: si ya no queda ninguna pieza abierta del lote, reparte el total de horas reales (según la familia o, si no todas
+// tienen, según la cantidad) y las encadena terminando en el fin real de la última. Devuelve null si no corresponde.
+export function cerrarLoteAuto(S, loteId) {
+  const ts = S.tareas.filter(t => t.lote === loteId && !t.tercerizada && hojaReal(S, t.id));
+  if (ts.length < 2 || ts.some(t => t.estado !== 'terminada') || ts.some(t => t.loteCerrado)) return null;
+  const lista = ts.filter(t => !t.sinFecha && t.finReal); if (lista.length < 2) return null;
+  const T = r2(lista.reduce((a, t) => a + (Number(t.hhReal) || 0), 0));
+  const kf = t => claveCod((t.nombre || '').replace(/\s*\(parte \d+\)\s*$/i, ''));
+  const base = lista.every(t => familiaDe(S, kf(t))) ? 'fam' : 'cant';
+  const hs = repartoLote(S, lista, T, base), cierre = lista.map(t => t.finReal).sort().pop();
+  const cad = cadenaLote(S, lista.map((t, i) => ({ id: t.id, h: hs[i] })), cierre);
+  const S1 = { ...S, tareas: S.tareas.map(x => { const c = cad.find(y => y.id === x.id); return c ? { ...x, hhReal: c.h, crono: { acum: c.h, desde: null }, inicio: c.ini || x.inicio, finReal: c.fin, realFin: !!(c.ini && c.fin && c.ini < c.fin), empuje: null, loteCerrado: true } : x.lote === loteId ? { ...x, loteCerrado: true } : x; }) };
+  return { S: S1, n: lista.length, T, base, nom: (ts[0].loteNom || 'Lote') };
+}
