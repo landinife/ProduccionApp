@@ -1942,3 +1942,10 @@ button.pproc-at:hover, button.pproc-at[aria-pressed="true"] { background: color-
 :root .tbtns .btn.big.t-ini:hover:not(:disabled), :root .tbtns .btn.big.t-pausa:hover:not(:disabled), :root .tbtns .btn.big.t-fin:hover:not(:disabled) { filter: brightness(1.08); }
 .finbox { border: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); border-radius: 12px; padding: 10px 12px; margin-top: 8px; background: color-mix(in srgb, var(--accent) 10%, transparent); }
 .finbox-t { color: var(--accent); font-size: 15px; }
+/* 18/12: Lotes planificados en ventana y la misma pieza en otros lugares al armar un lote */
+.lote-fuera { border: 1px solid color-mix(in srgb, #f0a020 55%, transparent); border-radius: 10px; padding: 8px 10px; margin: 8px 0; background: color-mix(in srgb, #f0a020 7%, transparent); }
+.lote-fuera .tt { margin-top: 6px; }
+.lotec { border: 1px solid var(--line); border-radius: 10px; padding: 6px 10px; margin: 8px 0; }
+.lotec-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.lotec-t { font-size: 15px; color: var(--ink); text-decoration: none; }
+.lotec-fin td { opacity: .55; }

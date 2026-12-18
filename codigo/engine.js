@@ -2254,3 +2254,17 @@ export function cerrarLoteAuto(S, loteId) {
   const S1 = { ...S, tareas: S.tareas.map(x => { const c = cad.find(y => y.id === x.id); return c ? { ...x, hhReal: c.h, crono: { acum: c.h, desde: null }, inicio: c.ini || x.inicio, finReal: c.fin, realFin: !!(c.ini && c.fin && c.ini < c.fin), empuje: null, loteCerrado: true } : x.lote === loteId ? { ...x, loteCerrado: true } : x; }) };
   return { S: S1, n: lista.length, T, base, nom: (ts[0].loteNom || 'Lote') };
 }
+// De dónde viene una tarea (18/12): tipo (Proyecto / Post Venta / Taller / Repuesto) y origen (nombre del proyecto o caso, u OV/OC · cliente)
+export function origenDe(S, t) {
+  if (!t) return { tipo: '', origen: '' };
+  const byId = id => S.tareas.find(x => x.id === id); let r = t, g = 0; while (r.parentId && byId(r.parentId) && g++ < 50) r = byId(r.parentId);
+  if (t.tipo === 'rep') return { tipo: 'Repuesto', origen: [r.orden, r.cliente].filter(Boolean).join(' · ') || 'Sin OV/OC' };
+  const p = (S.proyectos || []).find(x => x.id === t.proyId), TIPO = { pv: 'Post Venta', tl: 'Taller', proy: 'Proyecto' };
+  return p ? { tipo: TIPO[claseP(p)], origen: p.nombre } : { tipo: 'Sin proyecto', origen: '(proyecto que ya no existe)' };
+}
+// La misma pieza (por código) pendiente en otros lugares, fuera de "ids": para sugerir sumarla a un lote (18/12)
+export function mismasPiezasFuera(S, ids) {
+  const set = new Set(ids), kk = t => claveCod((t.nombre || '').replace(/\s*\(parte \d+\)\s*$/i, ''));
+  const cods = new Set(ids.map(id => S.tareas.find(x => x.id === id)).filter(Boolean).map(kk));
+  return S.tareas.filter(t => !set.has(t.id) && t.estado !== 'terminada' && !t.tercerizada && !estaFrenada(t) && !deTerminado(S, t) && isLeaf(S, t.id) && cods.has(kk(t)));
+}

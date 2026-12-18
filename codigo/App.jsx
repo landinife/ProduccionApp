@@ -146,6 +146,9 @@ const AYUDA = [
   { k: ['Cerrar en lote'], sirve: 'Finaliza juntas varias piezas iguales o de la misma familia y reparte entre ellas las horas reales del lote.',
     pasos: ['Escribí las «Horas reales totales del lote». Si lo dejás vacío, cada pieza conserva lo que ya lleva.', 'Elegí «Repartir según»: estimación de la familia (por unión o por pieza), cantidad de unidades, horas planificadas o partes iguales.', 'Elegí cuándo se finalizaron: hoy (ahora), otra fecha o sin fecha puntual.', 'Revisá la tabla (HH plan, HH real hoy, HH real final y «Queda de → a») y confirmá.'],
     ojo: ['La última pieza absorbe el redondeo para que la suma dé exacta.', 'Las piezas quedan una detrás de la otra: cada operario por su lado, en el orden del inicio planificado, desde el inicio de la primera y con las horas de cada una. Si no entran hasta el momento del cierre, la cadena se corre hacia atrás para que la última termine en ese momento.', 'Un lote de «Lotes planificados» se cierra solo cuando se finaliza su última pieza: reparte el total de horas reales (según la familia o, si no todas tienen, la cantidad) y las encadena.', 'Avisa si las piezas no son de la misma familia o si alguna quedó partida en pausa.', 'Se deshace con ↶ (Deshacer).'] },
+  { k: ['Lotes planificados'], sirve: 'Muestra los lotes armados en «Editar en lote» que todavía tienen piezas sin cerrar, con cada pieza: código, cantidad, inicio, fin, de dónde viene (proyecto, OV/OC, caso de Post Venta o taller), operario y estado.',
+    pasos: ['Tocá el nombre de un lote para abrir o cerrar su lista de piezas.', 'Tocá el código de una pieza para abrir su editor.', '«✔ Cerrar lote» abre la ventana para finalizarlas juntas; «Deshacer lote» solo saca la marca de lote.'],
+    ojo: ['Un lote se arma al aplicar «Editar en lote» con fecha de inicio y 2 o más piezas.', 'Al finalizar la última pieza el lote se cierra solo y desaparece de esta lista.', 'Las piezas finalizadas del lote figuran atenuadas.'] },
   { k: ['Tareas por revisar'], sirve: 'Muestra las piezas que siguen abiertas y que probablemente deberían estar cerradas, con el proyecto, caso, taller u OV/OC al que pertenecen, para cerrarlas o borrarlas de una vez.',
     pasos: ['Arriba elegí «Deberían estar cerradas» (las que el sistema marca) o «Todas las abiertas». Podés filtrar por tipo o buscar por nombre.', 'La columna «Motivo» dice por qué aparece: proyecto terminado o borrado, pieza padre borrada, «Restan 0», sin operario, sin fecha…', 'Tildá las que quieras y tocá «Cerrar las elegidas» (quedan finalizadas, sin día puntual) o «Borrar las elegidas».', 'El lápiz ✎ abre la pieza para revisarla antes de decidir.'],
     ojo: ['Las que se cierran sin haberse fabricado (sin horas reales) no se costean ni entran a ningún promedio.', 'Borrar no está disponible para piezas con hijas: abrilas y borralas desde su editor.', 'Lo abierto de un proyecto terminado no ocupa operarios ni se reprograma, pero sigue figurando acá hasta que lo cierres.', 'Se deshace con ↶ (Deshacer).'] },
@@ -169,7 +172,7 @@ const AYUDA = [
     ojo: ['«Es solo un grupo» es para pasos sin trabajo propio: suman lo que tienen adentro.', '«Fecha fijada a mano 📌»: la tarea no se corre cuando cambian las etapas anteriores.', 'Las horas adicionales cuentan solo para el costo.'] },
   { k: ['Editar en lote'], sirve: 'Cambia de una sola vez varias piezas seleccionadas: estado, operación, prioridad, turno, horas, inicio y familia de tiempo.',
     pasos: ['Tildá las piezas en la tabla y tocá «✎ Editar en lote».', 'En «Horas-hombre planificadas» elegí el modo: según la familia o el promedio (estimación de cada pieza), las mismas horas a cada pieza, horas por unidad (× cantidad de cada pieza) o total del lote (se reparte según la cantidad).', 'Elegí la «Familia de tiempo» si querés agruparlas (solo administradores): si no escribiste horas, el modo pasa solo a «Según la familia» y cada pieza muestra su tiempo estimado (en una familia por unión: sus uniones × las horas por unión).', 'Lo que dejás en «— no cambiar —» no se toca. La tabla muestra «antes → después».', 'Si cargás un inicio y hay 2 o más piezas, queda armado un lote que aparece en «Lotes planificados» en Producción.'],
-    ojo: ['Toma solo piezas con trabajo propio (no ensamblajes).', 'Según la familia o el promedio: una pieza sin familia usa el promedio de las veces que ya se fabricó; si nunca se fabricó, si es de una familia por unión sin uniones cargadas o de una familia sin tiempos medidos, no tiene estimación y conserva sus horas.', 'Desde acá también podés tocar «✔ Cerrar en lote…».'] },
+    ojo: ['Toma solo piezas con trabajo propio (no ensamblajes).', 'Si la misma pieza (mismo código) está pendiente en otro proyecto, OV/OC, caso o taller, aparece el recuadro «La misma pieza está en otros lugares»: con «＋ Sumar» entra a este lote y se edita junto con las demás.', 'Según la familia o el promedio: una pieza sin familia usa el promedio de las veces que ya se fabricó; si nunca se fabricó, si es de una familia por unión sin uniones cargadas o de una familia sin tiempos medidos, no tiene estimación y conserva sus horas.', 'Desde acá también podés tocar «✔ Cerrar en lote…».'] },
   { k: ['Faltan horas extra habilitadas'], sirve: 'Avisa que una tarea cae en horas extra de un día en que el operario no las tiene habilitadas.',
     pasos: ['«Habilitar extras»: indicá las horas extra por día.', '«Pasar a turno normal»: la tarea vuelve al horario normal.', '«Dejar así»: no cambia nada.'], ojo: [] },
   { k: ['Asignar a'], sirve: 'Elegís qué tarea hace un operario en un día y turno determinados.',
@@ -927,20 +930,35 @@ function Proximas({ filtro, donde }) {
 }
 
 // Lotes planificados (10/12): piezas que se planificaron juntas desde "Editar en lote"; se cierran todas juntas con un botón.
-function LotesPlan() {
-  const { S, V, up, ui } = useApp();
+// Lotes planificados (18/12): botón en Producción que abre esta ventana con cada lote y sus piezas
+function lotesAbiertos(S, V) {
   const gs = {}; S.tareas.forEach(t => { if (t.lote && V.D[t.id] && !V.D[t.id].parent) (gs[t.lote] = gs[t.lote] || { id: t.lote, nom: t.loteNom || 'Lote', ts: [] }).ts.push(t); });
-  const L = Object.values(gs).map(g => ({ ...g, ab: g.ts.filter(t => t.estado !== 'terminada' && !t.tercerizada) })).filter(g => g.ab.length);
-  if (!L.length) return null;
-  const quitar = g => { up(s => ({ ...s, tareas: s.tareas.map(t => t.lote === g.id ? { ...t, lote: null, loteNom: null } : t) })); ui.toast('El lote se deshizo: las piezas siguen como estaban'); };
-  return <section className="proxsec"><div className="sec-h"><h2>Lotes planificados <span className="cnt">{L.length}</span></h2><span className="mut">Piezas planificadas juntas en "Editar en lote". Cuando terminen, cerralas todas juntas y la app reparte las horas.</span></div>
-    {L.map(g => { const hh = g.ab.reduce((a, t) => a + (Number(t.hh) || 0), 0), un = g.ab.reduce((a, t) => a + Math.max(1, Number(t.cant) || 1), 0), ini = g.ab.map(t => t.inicio).filter(Boolean).sort()[0], fin = g.ab.map(t => V.D[t.id].fin).filter(Boolean).sort().pop(), enc = g.ab.filter(t => t.estado === 'en proceso').length;
-      return <div key={g.id} className="row wrap" style={{ alignItems: 'center', gap: 8, padding: '6px 0' }}>
-        <div style={{ flex: 1, minWidth: 220 }}><b>{g.nom}</b> <span className="mut">· {g.ab.length} {g.ab.length === 1 ? 'pieza' : 'piezas'}{g.ab.length < g.ts.length ? ` de ${g.ts.length}` : ''} · {fN(un)} u · {fN(hh)} h plan{ini ? ` · ${fDT(ini)}${fin ? ' → ' + fDT(fin) : ''}` : ''}{enc ? ` · ${enc} en proceso` : ''}</span>
-          <div className="mut" style={{ fontSize: '.85em' }}>{g.ab.map(t => t.nombre + (V.rootOf(t).id !== t.id ? ' (' + V.rootOf(t).nombre + ')' : '')).join(' · ')}</div></div>
-        <button className="btn pri-b sm" onClick={() => ui.modal({ k: 'cierreLote', ids: g.ab.map(t => t.id) })}>✔ Cerrar lote</button>
-        <button className="btn sm" title="Las piezas siguen como están; solo deja de verse como lote" onClick={() => quitar(g)}>Deshacer lote</button></div>; })}
-  </section>;
+  return Object.values(gs).map(g => ({ ...g, ts: g.ts.slice().sort((a, b) => (a.inicio || '9') < (b.inicio || '9') ? -1 : 1), ab: g.ts.filter(t => t.estado !== 'terminada' && !t.tercerizada) })).filter(g => g.ab.length)
+    .sort((a, b) => (a.ab.map(t => t.inicio).filter(Boolean).sort()[0] || '9') < (b.ab.map(t => t.inicio).filter(Boolean).sort()[0] || '9') ? -1 : 1);
+}
+function LotesDlg({ onClose }) {
+  const { S, V, up, ui } = useApp();
+  const L = lotesAbiertos(S, V), [ab, setAb] = useState(() => new Set(L.length ? [L[0].id] : []));
+  const tog = id => setAb(a => { const b = new Set(a); if (b.has(id)) b.delete(id); else b.add(id); return b; });
+  const quitar = g => ui.confirmar({ titulo: '¿Deshacer el lote?', texto: `Las ${g.ts.length} piezas siguen como están (fechas, horas y operario); solo dejan de verse como lote.`, si: 'Sí, deshacer', onSi: () => { up(s => ({ ...s, tareas: s.tareas.map(t => t.lote === g.id ? { ...t, lote: null, loteNom: null } : t) })); ui.toast('El lote se deshizo: las piezas siguen como estaban. Podés deshacerlo arriba.'); } });
+  const cod = t => { const k = E.claveCod(t.nombre); return /^TPF/i.test(k) ? k : (t.codigo || '—'); };
+  const finDe = t => t.estado === 'terminada' ? t.finReal : V.D[t.id] && V.D[t.id].fin;
+  return createPortal(<Modal title={`Lotes planificados · ${L.length}`} wide onClose={onClose}>
+    {!L.length ? <p className="mut">No hay lotes abiertos. Se arman en «Editar en lote» con fecha de inicio y 2 o más piezas.</p> : <>
+    <p className="mut">Piezas planificadas juntas en «Editar en lote». Cuando terminen, cerralas con «✔ Cerrar lote» (o se cierra solo al finalizar la última pieza).</p>
+    {L.map(g => { const hh = g.ab.reduce((a, t) => a + (Number(t.hh) || 0), 0), un = g.ab.reduce((a, t) => a + Math.max(1, Number(t.cant) || 1), 0), ini = g.ts.map(t => t.inicio).filter(Boolean).sort()[0], fin = g.ts.map(finDe).filter(Boolean).sort().pop(), enc = g.ab.filter(t => t.estado === 'en proceso').length, abierto = ab.has(g.id);
+      return <div key={g.id} className="lotec">
+        <div className="lotec-h"><button className="lnk lotec-t" onClick={() => tog(g.id)}>{abierto ? '▾' : '▸'} <b>{g.nom}</b></button>
+          <span className="mut">{g.ab.length} {g.ab.length === 1 ? 'pieza' : 'piezas'}{g.ab.length < g.ts.length ? ` de ${g.ts.length}` : ''} · {fN(un)} u · {fN(hh)} h plan{ini ? ` · ${fDT(ini)}${fin ? ' → ' + fDT(fin) : ''}` : ''}{enc ? ` · ${enc} en proceso` : ''}</span>
+          <span className="sp" /><button className="btn pri-b sm" onClick={() => ui.modal({ k: 'cierreLote', ids: g.ab.map(t => t.id) })}>✔ Cerrar lote</button><button className="btn sm" title="Las piezas siguen como están; solo deja de verse como lote" onClick={() => quitar(g)}>Deshacer lote</button></div>
+        {abierto && <div className="scroll"><table className="tt"><thead><tr><th>Código</th><th className="num">Cant.</th><th>Inicio</th><th>Fin</th><th>De dónde</th><th>Operario</th><th>Estado</th></tr></thead>
+          <tbody>{g.ts.map(t => { const o = E.origenDe(S, t), pa = t.parentId && V.byId[t.parentId], f = finDe(t);
+            return <tr key={t.id} className={t.estado === 'terminada' ? 'lotec-fin' : ''}><td style={{ whiteSpace: 'normal', minWidth: 170 }}><button className="lnk" title="Abrir la pieza" onClick={() => ui.modal({ k: 'task', id: t.id })}><b style={{ whiteSpace: 'nowrap' }}>{cod(t)}</b></button><small className="mut" style={{ display: 'block' }}>{(t.nombre || '').toUpperCase().startsWith(cod(t)) ? (t.nombre.slice(cod(t).length).trim() || t.nombre) : t.nombre}{pa ? ' · en ' + pa.nombre : ''}</small></td>
+              <td className="num">{t.cant}</td><td>{t.inicio ? fDT(t.inicio) : <span className="mut">sin fecha</span>}</td><td>{f ? fDT(f) : '—'}</td>
+              <td style={{ whiteSpace: 'normal', minWidth: 130 }}><b>{o.origen}</b><small className="mut" style={{ display: 'block' }}>{o.tipo}</small></td>
+              <td>{t.ops.length ? t.ops.map(x => opName(S, x)).join(', ') : <span className="mut">sin operario</span>}</td><td>{estTxt(t.estado)}</td></tr>; })}</tbody></table></div>}
+      </div>; })}</>}
+  </Modal>, document.body);
 }
 function Resumen() {
   const { S, V, up, ui } = useApp();
@@ -1046,9 +1064,9 @@ function Resumen() {
         {(() => { const fr = S.tareas.filter(t => E.estaFrenada(t) && !E.deTerminado(S, t) && !V.D[t.id].parent); return <Kpi l="Tareas frenadas" v={fr.length} tone={fr.length ? 'warn' : ''} s={fr.length ? `${fN(fr.reduce((a, t) => a + (Number(t.hh) || 0), 0))} HH paradas` : ''} onClick={() => setAl(al === 'frenadas' ? null : 'frenadas')} on={al === 'frenadas'} />; })()}
         <Kpi l="Tareas atrasadas" v={atr} tone={atr ? 'warn' : ''} s={atr ? 'debían haber empezado o terminado' : ''} onClick={() => setAl(al === 'atraso' ? null : 'atraso')} on={al === 'atraso'} />
         {(() => { const ab = E.abiertasRevisar(S, nowR), n = ab.filter(x => x.cerrar).length; return <Kpi l="Tareas por revisar" v={n} tone={n ? 'bad' : ''} s={n ? 'abiertas que deberían estar cerradas' : `${ab.length} abiertas, ninguna de más`} onClick={() => ui.modal({ k: 'abiertas' })} />; })()}
+        {(() => { const L = lotesAbiertos(S, V); return <Kpi l="Lotes planificados" v={L.length} tone={L.length ? 'warn' : ''} s={L.length ? `${L.reduce((a, g) => a + g.ab.length, 0)} piezas por cerrar` : 'ninguno abierto'} onClick={() => ui.modal({ k: 'lotes' })} />; })()}
       </div>
       {al && <Alertas tipo={al} days={days} ops={ops} wk={wk} cerrar={() => setAl(null)} />}
-      <LotesPlan />
       {vista === 'sem' ? <>
       <div className="scroll calw"><table className="cal">
         <thead><tr><th className="stk">Operario</th>{days.map(d => { const f = E.feriadoDe(S, d); return <th key={d} className={(d === hoy ? 'hoy ' : '') + (E.isWork(S, d) ? '' : 'off')}>{fDia(d)}{f && <small>{f.nombre}</small>}</th>; })}</tr></thead>
@@ -2472,8 +2490,10 @@ function DarTareas({ op, grande }) {
   </div>;
 }
 // Edición en lote: la misma pieza repetida en varios ensamblajes. Las horas se reparten según la cantidad de cada uno.
-function LoteEditor({ ids, titulo, onClose }) {
+function LoteEditor({ ids: ids0, titulo, onClose }) {
   const { S, V, up, ui, pm } = useApp();
+  const [mas, setMas] = useState([]), ids = mas.length ? [...ids0, ...mas] : ids0;   // 18/12: la misma pieza sumada desde otro proyecto, OV/OC, caso o taller
+  const fuera = useMemo(() => E.mismasPiezasFuera(S, ids).filter(t => !V.D[t.id].parent), [S, ids.length]);
   const ts = ids.map(id => V.byId[id]).filter(t => t && !V.D[t.id].parent);
   const cantT = ts.reduce((a, t) => a + (Number(t.cant) || 0), 0) || ts.length;
   const peso = t => cantT ? (Number(t.cant) || (cantT === ts.length ? 1 : 0)) / cantT : 1 / ts.length;
@@ -2500,7 +2520,7 @@ function LoteEditor({ ids, titulo, onClose }) {
         : { hh: null, fm, motivo: !fm ? 'sin familia ni fabricaciones anteriores' : E.porUnion(fm) && !(E.unionesDe(S2, kF(t)) > 0) ? 'sin uniones en la ficha' : 'la familia aún no tiene tiempos' }; });
     const fams = [...new Set(ts.map(t => (m[t.id].fm || {}).id).filter(Boolean))], fam = fams.length === 1 && ts.every(t => m[t.id].fm) ? m[ts[0].id].fm : null;
     return { m, fam, fu: fam && E.porUnion(fam) ? E.famUnion(S2, fam) : null };
-  }, [S, f.famId, f.un]);
+  }, [S, f.famId, f.un, mas]);
   const estFam = t => EST.m[t.id] || { hh: null, motivo: 'sin familia' }, sinEst = ts.filter(t => estFam(t).hh == null);
   const usaFam = f.hhModo === 'familia', hayUn = usaFam && Object.values(f.un).some(v => v !== ''), cambiaHH = usaFam ? sinEst.length < ts.length : f.hh !== '';
   const colUn = usaFam && ts.some(t => estFam(t).fm && E.porUnion(estFam(t).fm));
@@ -2557,13 +2577,22 @@ function LoteEditor({ ids, titulo, onClose }) {
       <label className="chk lote-seg"><input type="checkbox" checked={f.seguidas} onChange={e => set('seguidas', e.target.checked)} /> Una detrás de la otra (si no, todas arrancan a esa hora)</label>
       <div className="g2 lote-ops"><span className="mut">Operarios {f.ops ? '' : '(no cambiar)'}</span><div className="row wrap">{ops.map(o => { const on = f.ops && f.ops.includes(o.id); return <button key={o.id} className={'togb' + (on ? ' on' : '')} onClick={() => set('ops', on ? (f.ops.filter(x => x !== o.id).length ? f.ops.filter(x => x !== o.id) : null) : [...(f.ops || []), o.id])}>{o.nombre}</button>; })}</div></div>
     </div>
+    {fuera.length > 0 && <div className="lote-fuera"><b>La misma pieza está en otros lugares</b> <span className="mut">· pendiente{fuera.length === 1 ? '' : 's'}, sin finalizar. Podés sumarla{fuera.length === 1 ? '' : 's'} a este lote y hacer todo junto.</span>
+      <div className="scroll"><table className="tt"><thead><tr><th>Pieza</th><th className="num">Cant.</th><th>De dónde</th><th>Operario</th><th>Inicio</th><th /></tr></thead>
+        <tbody>{fuera.slice(0, 12).map(t => { const o = E.origenDe(S, t), pa = t.parentId && V.byId[t.parentId];
+          return <tr key={t.id}><td style={{ whiteSpace: 'normal', minWidth: 160 }}>{t.nombre}{pa && <small className="mut" style={{ display: 'block' }}>en {pa.nombre}</small>}</td><td className="num">{t.cant}</td>
+            <td style={{ whiteSpace: 'normal' }}><b>{o.origen}</b><small className="mut" style={{ display: 'block' }}>{o.tipo}{t.lote ? ' · ya en otro lote' : ''}</small></td>
+            <td>{t.ops.length ? t.ops.map(x => opName(S, x)).join(', ') : <span className="mut">sin operario</span>}</td><td>{t.inicio ? fDT(t.inicio) : <span className="mut">sin fecha</span>}</td>
+            <td><button className="btn sm sug-b" onClick={() => setMas(m => [...m, t.id])}>＋ Sumar</button></td></tr>; })}</tbody></table></div>
+      <div className="row wrap" style={{ gap: 8, marginTop: 6 }}>{fuera.length > 1 && <button className="btn sm sug-b" onClick={() => setMas(m => [...m, ...fuera.map(t => t.id)])}>＋ Sumar las {fuera.length}</button>}{fuera.length > 12 && <span className="mut">y {fuera.length - 12} más</span>}</div></div>}
+    {mas.length > 0 && <p className="hint">Sumaste {mas.length} {mas.length === 1 ? 'pieza' : 'piezas'} de otros lugares: están en la tabla de abajo y entran al lote al aplicar. <button type="button" className="lnk" onClick={() => setMas([])}>Quitarlas</button></p>}
     {sugerirProm && <p className="hint">Sugerencia: {conHist.length === ts.length ? 'las ' + ts.length + ' piezas tienen' : conHist.length + ' de ' + ts.length + ' piezas tienen'} tiempo de familia o ya se fabricaron antes. Con el promedio de cada una el lote suma <b>{fN(sugTot)} h</b> (hoy {fN(hhAct)} h). <button type="button" className="btn sm sug-b" title="La sugerencia no se aplica sola: antes de aplicar se ve pieza por pieza en la tabla" onClick={() => setF(p => ({ ...p, hhModo: 'familia', hhPrev: p.hhModo }))}>Usar el promedio de cada pieza</button></p>}
     {usaFam && conHist.some(t => estFam(t).fuente === 'promedio') && <p className="hint">{conHist.filter(t => estFam(t).fuente === 'promedio').length === 1 ? '1 pieza no tiene familia y usa' : conHist.filter(t => estFam(t).fuente === 'promedio').length + ' piezas no tienen familia y usan'} el promedio de sus fabricaciones anteriores.</p>}
     {usaFam && EST.fam && <p className="hint">Familia <b>{EST.fam.nombre}</b>{E.porUnion(EST.fam) ? ' (por unión)' : ''}.{EST.fu && EST.fu.porUnion != null ? ` Cada unión lleva ${fN(EST.fu.porUnion)} h${EST.fu.base ? ` (base ${fN(EST.fu.base)} h${EST.fu.n ? ' corregida con ' + EST.fu.n + (EST.fu.n === 1 ? ' fabricación medida' : ' fabricaciones medidas') : ''})` : ''}.` : ''}</p>}
     {usaFam && sinEst.length > 0 && <p className="note">{sinEst.length === ts.length ? 'Ninguna pieza tiene estimación' : `${sinEst.length} de ${ts.length} piezas no tienen estimación`} ({[...new Set(sinEst.map(t => estFam(t).motivo))].join('; ')}): {sinEst.length === ts.length ? 'elegí una familia de tiempo o cambiá el modo de horas.' : 'conservan las horas que ya tienen.'}{sinEst.some(t => estFam(t).motivo === 'sin uniones en la ficha') ? ' Escribí las uniones en la columna Uniones de la tabla.' : ''}</p>}
     <div className="scroll"><table className="tt lote-t"><thead><tr><th>Ensamblaje</th><th>Dentro de</th><th className="num">Cant.</th><th className="num">% del total</th><th className="num">HH plan</th><th className="num">HH real</th><th>Familia</th>{colUn && <th className="num">Uniones</th>}<th>Estado</th><th>Inicio</th></tr></thead>
       <tbody>{ts.map(t => { const rt = V.rootOf(t), pa = t.parentId && V.byId[t.parentId]; const h0 = Number(t.hh) || 0, h1 = nuevoHH(t), r0 = Number(t.hhReal) || 0, r1 = nuevoReal(t);
-        return <tr key={t.id}><td>{rt.id === t.id ? '—' : rt.nombre}</td><td>{pa && pa.id !== rt.id ? pa.nombre : '—'}</td><td className="num">{t.cant}</td><td className="num">{Math.round(peso(t) * 100)}%</td>
+        return <tr key={t.id}><td>{rt.id === t.id ? (mas.length ? E.origenDe(S, t).origen : '—') : rt.nombre}{mas.includes(t.id) && <small className="mut" style={{ display: 'block' }}>sumada · {E.origenDe(S, t).tipo}{rt.id !== t.id ? ' · ' + E.origenDe(S, t).origen : ''}</small>}</td><td>{pa && pa.id !== rt.id ? pa.nombre : '—'}</td><td className="num">{t.cant}</td><td className="num">{Math.round(peso(t) * 100)}%</td>
           <td className="num">{h1 !== h0 ? <><s className="mut">{fN(h0)}</s> → <b>{fN(h1)}</b></> : fN(h0)}{usaFam && (() => { const es = estFam(t); return es.hh != null ? <small className="mut" style={{ display: 'block' }}>{es.hi.uniones ? `${es.hi.uniones} uniones × ${fN(es.hi.porUnion)} h` : `${fN(es.hi.porUnidad)} h por unidad${es.fuente === 'promedio' ? ` · promedio de ${es.hi.n} ${es.hi.n === 1 ? 'vez' : 'veces'}` : ''}`}{es.u > 1 ? ` × ${es.u}` : ''}</small> : <small className="c-bad" style={{ display: 'block' }}>{es.motivo}</small>; })()}</td><td className="num">{r1 !== r0 ? <><s className="mut">{fN(r0)}</s> → <b>{fN(r1)}</b></> : (r0 ? fN(r0) : '—')}</td>
           <td>{(() => { const a = E.familiaDe(S, kF(t)), n = !pm.admin || !f.famId ? a : f.famId === '-' ? null : f.famId === '+' ? { id: '+', nombre: f.famNueva.trim() || 'nueva' } : FAMS.find(x => x.id === f.famId); const tx = x => x ? x.nombre : '—'; return (a ? a.id : '') !== (n ? n.id : '') ? <><s className="mut">{tx(a)}</s> → <b>{tx(n)}</b></> : tx(a); })()}</td>{colUn && <td className="num">{(() => { const es = estFam(t), k = kF(t); return es.fm && E.porUnion(es.fm) ? <input type="number" min="0" step="1" style={{ width: 64 }} aria-label="Uniones de la pieza" placeholder={String(E.unionesDe(S, k) || '—')} value={f.un[k] != null ? f.un[k] : ''} onChange={e => setF(p => ({ ...p, un: { ...p.un, [k]: e.target.value } }))} /> : '—'; })()}</td>}<td>{estTxt(f.estado || (V.D[t.id].parent ? V.D[t.id].estado : estDe(t)))}</td><td>{fDT(t.inicio)}</td></tr>; })}</tbody></table></div>
   </Modal>;
@@ -4919,6 +4948,7 @@ export function App({ db, ses, S0 }) {
       {modal && modal.k === 'tercerizar' && <TercerizarDlg id={modal.id} ids={modal.ids} onClose={close} />}
       {modal && modal.k === 'cierreLote' && <CierreLoteDlg ids={modal.ids} onClose={close} />}
       {modal && modal.k === 'abiertas' && <AbiertasDlg onClose={close} />}
+      {modal && modal.k === 'lotes' && <LotesDlg onClose={close} />}
       {modal && modal.k === 'fechaFin' && <FechaFinDlg ids={modal.ids} sin={modal.sin} onClose={close} />}
       {modal && modal.k === 'retomar' && <RetomarDlg id={modal.id} onClose={close} />}
       {modal && modal.k === 'proceso' && <ProcesoDlg id={modal.id} onClose={close} />}

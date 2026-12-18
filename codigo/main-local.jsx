@@ -93,6 +93,7 @@ const conLoteDemo = S => {
   if (S.tareas.some(t => t.id === 'ld-1') || !S.operaciones.some(o => o.id === 'k3')) return S;
   const d = E.addDays(E.today(), -1), T = (id, nom, hora) => ({ ...E.blankTask('rep'), id, orden: 'Ov 5100-1', cliente: 'Demo', nombre: nom, cant: 4, operacionId: 'k3', ops: ['o98'], hh: 2, estado: 'pendiente', inicio: d + 'T' + hora, creada: d, lote: 'ld1', loteNom: 'Lote demo (bujes)' });
   return { ...S, operarios: [...S.operarios, { id: 'o98', nombre: 'Demo Lote', activo: true, op1: 'k3' }], tareas: [...S.tareas,
+    { ...E.blankTask('rep'), id: 'ld-ov', orden: 'Ov 5200-1', cliente: 'Granja Norte', nombre: 'TPFD-114-900-1801 Pata chica', cant: 6, operacionId: 'k5', ops: [], hh: 3, estado: 'pendiente', creada: d },   // la misma pata del proyecto: «Editar en lote» sugiere sumarla
     T('ld-1', 'TPFR-200-110-020-0041 Buje demo A', '07:00'), T('ld-2', 'TPFR-200-110-020-0042 Buje demo B', '09:00'), T('ld-3', 'TPFR-200-110-020-0043 Buje demo C', '11:00')] };
 };
 const db = { inicial: () => conLoteDemo(conSigDemo(conRecetas(conMaterial(loadState())))), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
