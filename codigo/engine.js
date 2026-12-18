@@ -2268,3 +2268,30 @@ export function mismasPiezasFuera(S, ids) {
   const cods = new Set(ids.map(id => S.tareas.find(x => x.id === id)).filter(Boolean).map(kk));
   return S.tareas.filter(t => !set.has(t.id) && t.estado !== 'terminada' && !t.tercerizada && !estaFrenada(t) && !deTerminado(S, t) && isLeaf(S, t.id) && cods.has(kk(t)));
 }
+// Cerrar un lote sin terminar todas las piezas (18/12). sel: { [id]: 'hecha' | 'no' | número de unidades hechas (parcial) }.
+// 'no': sale del lote y pasa a Próximo a realizar, sin operario ni fecha. Parcial: se parte como al pausar: lo hecho queda como
+// una parte (con sus unidades) que se cierra con el lote, y lo que falta como una parte nueva Próxima a realizar, sin operario ni fecha.
+// Devuelve { S, ids: piezas a cerrar (los ids de lo hecho), mapa: id original → id de lo hecho, sacadas, partidas, padres }.
+export function prepararCierreParcial(S, sel) {
+  const now = nowDT(), ids = [], padres = [], mapa = {}; let sacadas = 0, partidas = 0;
+  const libre = x => ({ ...x, estado: 'proximo', proximo: now, ops: [], inicio: null, lote: null, loteNom: null, loteCerrado: null, crono: null, pausada: false, empuje: null, preds: [] });
+  let tareas = S.tareas.slice();
+  for (const [id, v] of Object.entries(sel)) {
+    const t = tareas.find(x => x.id === id); if (!t) continue;
+    if (v === 'hecha' || v === true) { ids.push(id); mapa[id] = id; continue; }
+    if (v === 'no' || v === false || !(Number(v) > 0)) { tareas = tareas.map(x => x.id === id ? libre({ ...x, hhReal: 0 }) : x); sacadas++; continue; }
+    const u = unidadesDe(t), fab = Math.floor(Number(v));
+    if (fab >= u) { ids.push(id); mapa[id] = id; continue; }
+    const H = Number(t.hh) || 0, hhH = r2(H * fab / u), hhR = r2(Math.max(0.25, H - hhH));
+    const par = t.parte && t.parentId && tareas.find(x => x.id === t.parentId && x.partes);
+    const rid = uid(), base = par ? par.nombre : t.nombre, k = par ? tareas.filter(x => x.parentId === par.id && x.parte).length : 1;
+    const resto = libre({ ...t, id: rid, parentId: par ? par.id : t.id, nombre: `${base} (parte ${k + 1})`, hh: hhR, hhReal: 0, avance: 0, finReal: null, realFin: false, cantFab: null, parte: true, partes: false, restan: t.tipo === 'rep' ? u - fab : t.restan });
+    if (par) { tareas = tareas.map(x => x.id === id ? { ...x, hh: hhH, cantFab: fab } : x).concat(resto); ids.push(id); mapa[id] = id; padres.push(par.id); }
+    else { const did = uid();
+      tareas = tareas.map(x => x.id === id ? { ...x, partes: true, crono: null, pausada: false, lote: null, loteNom: null } : x)
+        .concat({ ...t, id: did, parentId: t.id, nombre: `${t.nombre} (parte 1)`, preds: [], partes: false, parte: true, hh: hhH, cantFab: fab }, resto);
+      ids.push(did); mapa[id] = did; padres.push(t.id); }
+    partidas++;
+  }
+  return { S: { ...S, tareas }, ids, mapa, sacadas, partidas, padres };
+}
