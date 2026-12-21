@@ -1983,20 +1983,49 @@ button.pproc-at:hover, button.pproc-at[aria-pressed="true"] { background: color-
 .g-lab .g-cr{font-weight:600;color:var(--warn);font-variant-numeric:tabular-nums}
 .g-lab .g-cr.run{color:var(--ok)}
 .g-lab .g-cr.pasada{color:var(--bad)}
-/* 21/12: editor de tareas más ancho en PC para que entre en una pantalla (6 columnas) */
+/* 21/12: editor de tareas ancho en PC: 12 columnas y filas en orden (order), sin tocar el orden del código */
 @media (min-width:1200px){
   .modal:has(> .modal-b > .te-form){width:min(96vw,1500px)}
-  .te-form{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px 14px}
-  .te-form>.g2{grid-column:span 6}
-  .te-form>label:has(#te-nom){grid-column:span 4}
-  .te-form>label.chk{grid-column:span 3}
-  .te-form>.fld:has(>.togs),.te-form>.fila-ini,.te-form>.te-crono{grid-column:span 3}
-  .te-form .reclist{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
-  .te-form>.hx4{grid-column:span 4}
-  .te-form>small.g2{grid-column:span 2;align-self:center}
-  .te-form>label.g2:has(textarea){grid-column:span 3}
-  .te-form>.tefi{grid-column:span 4}
-  .te-form>.preds,.te-form>.nprocs,.te-form>p.g2{grid-column:span 6}
+  .te-form{grid-template-columns:repeat(12,minmax(0,1fr));gap:8px 12px}
+  .te-form>*{order:2;grid-column:span 2}
+  .te-form>.g2{grid-column:span 12}
+  /* fila 1: Pieza, Cantidad, Prioridad, Operación, Turno */
+  .te-form>label:has(#te-nom){order:1;grid-column:span 5}
+  .te-form>label:has(#te-cant){order:1;grid-column:span 1}
+  .te-form>label:has(#te-pri),.te-form>label:has(#te-op),.te-form>label:has(#te-tur){order:1;grid-column:span 2}
+  /* fila 3: operarios en línea con el calendario; fila 4: recomendados */
+  .te-form>.fld:has(>.togs):not(.preds){order:3}
+  .te-form>.recs{order:4}
+  .te-form .reclist{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr))}
+  .te-form .rec{grid-template-columns:auto 1fr auto;gap:2px 8px}
+  .te-form .rec>.mut{grid-row:2;grid-column:1/-1}
+  .te-form .rec>.btn{grid-column:3;grid-row:1}
+  .te-form .rec>.tag{justify-self:start}
+  /* fila 5: Inicio (Ahora, Pegar a la anterior), HH planificadas, Fin, Duración */
+  .te-form>.fila-ini{display:contents}
+  .te-form>.fila-ini>label:has(#te-ini){order:5;grid-column:span 5}
+  .te-form>.fila-ini>.hh-ch{order:5;grid-column:span 3}
+  .te-form>label:has(#te-fin){order:5;grid-column:span 2}
+  .te-form>.fld:has(>.big){order:5;grid-column:span 2}
+  .te-form>p.note.bad{order:5}
+  .te-form>.nprocs{order:6}
+  /* fila 7: Estado, Avance, HH reales, HH adicionales, Horas totales */
+  .te-form>label:has(#te-est){order:7;grid-column:span 2}
+  .te-form>.hx4{display:contents}
+  .te-form>.hx4>*{order:7;grid-column:span 2}
+  .te-form>.hx4>label:has(#te-real),.te-form>.hx4>.hxtot{grid-column:span 3}
+  .te-form>small.g2{display:none}
+  .te-form>.te-crono,.te-form>label:has(#te-finr),.te-form>div.g2:not(.fld):not(.tefi):not(.recs){order:8}
+  .te-form>.te-crono{grid-column:span 12}
+  .te-form>label:has(#te-finr){grid-column:span 4}
+  /* fila 9: Observaciones, Pieza de stock y Fecha fijada a mano */
+  .te-form>label:has(#te-obs){order:9;grid-column:span 6}
+  .te-form>label:has(#te-stk),.te-form>label:has(#te-man){order:10;grid-column:span 3;align-self:center}
   .te-form textarea{min-height:40px}
+  /* abajo: Ficha de la pieza, Post Venta y predecesoras */
+  .te-form>.tefi{order:11}
+  .te-form>.tefi~*{order:12}
+  .te-form>.preds{order:13}
 }
 .te-crono .pbar{width:100%;max-width:none}
+.te-cr-fix{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;color:var(--warn)}

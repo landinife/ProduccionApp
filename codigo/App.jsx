@@ -2346,6 +2346,9 @@ function TaskEditor({ id, draft, onClose }) {
     if (!E.esPend(x)) x.proximo = null; else if (x.estado === 'proximo') x.proximo = x.proximo || E.nowDT(); else x.proximo = null;   // al iniciarla o finalizarla deja de estar en Próximo a realizar
     if (x.estado === 'terminada') { x.avance = 100; if (!x.finReal && !x.sinFecha) x.finReal = E.nowDT(); if (x.sinFecha) { x.finReal = null; x.realFin = false; } if (x.realFin && !(x.inicio && x.finReal > x.inicio)) x.realFin = false; } else { x.finReal = null; x.realFin = false; }
     if (x.estado !== orig.estado || isNew) x.crono = x.estado === 'en proceso' ? { acum: orig.crono ? Number(orig.crono.acum) || 0 : x.hhReal, desde: E.nowDT() } : x.estado === 'terminada' ? { acum: x.hhReal, desde: null } : null;
+    else if (orig.crono !== undefined) x.crono = orig.crono;   // 21/12: sin cambio de estado se guarda el cronómetro actual (no el de cuando se abrió el editor)
+    // 21/12: el tiempo en curso cuenta desde el Inicio cargado (si ya pasó), no desde que se guardó. Vale al ponerla en proceso y al corregir el inicio de una que ya corre sin horas hechas.
+    if (x.estado === 'en proceso' && x.crono && x.crono.desde && !(Number(x.crono.acum) > 0) && x.inicio && x.inicio < E.nowDT() && (x.estado !== orig.estado || isNew || x.inicio !== orig.inicio)) x.crono = { ...x.crono, desde: x.inicio };
     if (x.estado === 'terminada' && !x.sinFecha && !x.realFin && x.finReal && x.inicio && x.finReal > x.inicio && x.inicio !== orig.inicio) { x.realFin = true; if (!(x.hhReal > 0) && x.ops.length) x.hhReal = Math.round(E.workBetween(S, x.inicio, x.finReal, x.turno, x.ops) * x.ops.length * 100) / 100; }   // se corrigió el inicio: el fin real que había quedado antes vuelve a valer
     if (aus && aus.sin) { x.ops = x.ops.filter(o => !aus.sin.includes(o)); if (x.realFin && x.finReal > x.inicio && x.ops.length) x.hhReal = Math.round(E.workBetween(S, x.inicio, x.finReal, x.turno, x.ops) * x.ops.length * 100) / 100; }
     if (!x.ops.length || (x.frenada && x.estado !== 'terminada')) x.inicio = x.inicio || null; else if (!x.inicio) { const pg = E.pegadoA(S, x.ops, x.turno, x.id, x); x.inicio = pg ? pg.ini : E.nextFree(S, x.ops[0], x.turno, x.ops, x); }   // frenada sin fecha: sigue sin ocupar el calendario
@@ -2400,7 +2403,7 @@ function TaskEditor({ id, draft, onClose }) {
       {parent ? <><p className="note g2">{t.partes ? ((V.kids[id] || []).some(x => !x.parte) ? 'Este ensamblaje tiene procesos propios además de sus piezas' : 'Esta tarea está partida en partes') : t.agrupa ? 'Es un grupo (por ejemplo Mecanizado o Soldadura)' : 'Es un ensamblaje general (primer nivel)'}: sus fechas, horas y avance salen del resumen de todo lo que tiene adentro ({fDT(V.D[id].inicio)} → {fDT(V.D[id].fin)}, {fN(V.D[id].hh)} HH, {Math.round(V.D[id].avance)}%).</p>{t.partes && <div className="g2"><ProcHH S={S} t={t} grande /></div>}{t.partes && !isNew && <TramosPadre t={t} />}</> : <>
         {!!id && (V.kids[id] || []).length > 0 && t.parentId && <label className="chk g2"><input type="checkbox" checked={!!t.agrupa} onChange={e => set('agrupa', e.target.checked)} /> Es solo un grupo (no lleva trabajo propio: suma lo que tiene adentro)</label>}
         {!!id && (V.kids[id] || []).length > 0 && <p className="note g2">Esta pieza tiene {(V.kids[id] || []).length} {(V.kids[id] || []).length === 1 ? 'hija' : 'hijas'} y lleva su propio trabajo (por ejemplo, soldarlas o armarlas): las horas, el operario y el avance son solo de este paso. Empieza cuando terminan sus hijas.{(() => { const hj = hijosDe(V, id); return <> Sus hijas suman <b>{fN(hj.hh)} HH planificadas</b> y <b>{hj.hhReal > 0 ? fN(hj.hhReal) : '0'} HH reales</b>.</>; })()}</p>}
-        {t.tipo === 'proy' && !isNew && <label className="chk g2"><input type="checkbox" checked={!!t.manual} onChange={e => set('manual', e.target.checked)} /> Fecha fijada a mano 📌 (no se corre por las etapas anteriores)</label>}
+        {t.tipo === 'proy' && !isNew && <label className="chk g2"><input id="te-man" type="checkbox" checked={!!t.manual} onChange={e => set('manual', e.target.checked)} /> Fecha fijada a mano 📌 (no se corre por las etapas anteriores)</label>}
         <label>Operación<select id="te-op" value={t.operacionId} onChange={e => setT(p => ({ ...p, operacionId: e.target.value, opAuto: false }))}><option value="">—</option>{S.operaciones.map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select>
           {cod && (cod.operacionId ? <small className={t.operacionId === cod.operacionId ? 'hint ok' : 'hint'}>Código {cod.num} → {operName(S, cod.operacionId)}{t.operacionId !== cod.operacionId && t.operacionId ? ' (la cambiaste a mano)' : ''}</small> : <small className="hint">El código {cod.num} no tiene operación asignada. Se carga en Configuración → Códigos de operación.</small>)}</label>
         <label>Turno<select id="te-tur" value={t.turno} onChange={e => set('turno', e.target.value)}><option value="normal">Normal</option><option value="extra">Horas extra</option><option value="ambos">Normal + extra</option></select></label>
@@ -2453,9 +2456,7 @@ function TaskEditor({ id, draft, onClose }) {
         <small className="hint g2">Planificadas = la estimación con la que se programa (arriba). Reales = lo que llevó de verdad; con ellas se arman los promedios y el costo. Horas totales = reales + adicionales.</small>
         <label className="chk g2"><input id="te-stk" type="checkbox" checked={!!t.stock} onChange={e => set('stock', e.target.checked)} /> Pieza de stock: costea sus horas adicionales y no entra al promedio de Tiempos</label>
         <label className="g2">Observaciones<textarea id="te-obs" rows="2" value={t.obs || ''} onChange={e => set('obs', e.target.value)} placeholder="Recordatorios y pendientes de esta pieza" /></label>
-        <label>Material<select id="te-mat" value={t.material || ''} onChange={e => set('material', e.target.value)}><option value="">—</option>{(S.materiales || []).map(m => <option key={m.id} value={m.id}>{m.nombre}</option>)}</select>
-          {!(S.materiales || []).length && <small className="hint">Los materiales se cargan en Configuración → Materiales.</small>}</label>
-        <label>Peso total (kg)<input id="te-peso" type="number" min="0" step="0.1" value={t.peso ?? ''} placeholder="de toda la cantidad" onChange={e => set('peso', e.target.value === '' ? null : Number(e.target.value))} /></label>
+        {/* 21/12: Material y Peso total se quitaron del editor: el material va en la Ficha de la pieza (los datos guardados no se borran) */}
         {t.nombre && t.nombre.trim() && <div className="g2 tefi"><div><b>Ficha de la pieza</b> <small className="mut">· vale para todas las veces que se fabrica (ítem de StockApp, largo y material para el costo)</small></div><FichaStockLinea k={E.claveCod(t.nombre.replace(/\s*\(parte \d+\)\s*$/i, ''))} nombre={t.nombre} /></div>}
         {pvT && <><div className="g2 fld"><b>Post venta</b><small className="mut">Dejá acá el registro de lo que se hizo y se envió: sirve para cruzarlo con los remitos de depósito.</small></div>
           <label className="chk g2" title="Destildala si es un subproducto que se usa para armar otra pieza: no aparece en el Registro de envíos ni da avisos de envío."><input id="te-desp" type="checkbox" checked={E.seDespacha(t)} onChange={e => set('despachar', e.target.checked)} /> Pieza para despachar <small className="mut">(si no se despacha, es un subproducto para armar otra pieza)</small></label>
@@ -2485,7 +2486,7 @@ function TaskEditor({ id, draft, onClose }) {
 // 21/12: tiempo que va transcurriendo de una tarea en proceso (editor de tarea). Se refresca cada 30 s.
 const crTxt = (S, t) => { const l = E.llevado(S, t), h = Number(t.hh) || 0; return { l, h, run: E.corriendo(t), pct: h ? l / h * 100 : 0, pasada: l > h + 0.01 }; };
 function TranscurreEd({ t }) {
-  const { S } = useApp(); useReloj();
+  const { S, up, ui } = useApp(); useReloj();
   if (!t || t.estado !== 'en proceso' || t.tercerizada || E.estaFrenada(t)) return null;
   const c = crTxt(S, t), desde = (t.crono && t.crono.desde) || t.inicio;
   return <div className={'g2 te-crono' + (c.run ? ' run' : '') + (c.pasada ? ' pasada' : '')} role="status">
@@ -2493,6 +2494,7 @@ function TranscurreEd({ t }) {
     <span className="te-cr-v">Lleva <b>{fHM(c.l)}</b> de {fHM(c.h)} planificadas <b className="te-cr-p">{Math.round(c.pct)}%</b>{c.pasada ? <small> · pasada {fHM(c.l - c.h)}</small> : null}</span>
     <Bar v={c.pct} color={c.pasada ? 'var(--bad)' : undefined} />
     <small className="mut">Horas-hombre trabajables (según el horario{t.ops.length > 1 ? `, × ${t.ops.length} operarios` : ''}). Se actualiza sola.</small>
+    {c.run && !(Number(t.crono.acum) > 0) && t.inicio && t.inicio < t.crono.desde && <span className="te-cr-fix">Empezó a contar el {fDT(t.crono.desde)}, después del inicio cargado. <button type="button" className="btn sm" title="El tiempo pasa a contar desde el Inicio de la tarea" onClick={() => { up(s => E.patchTask(s, t.id, { crono: { ...t.crono, desde: t.inicio } })); ui.toast(`Ahora cuenta desde ${fDT(t.inicio)}`); }}>Contar desde el inicio ({fDT(t.inicio)})</button></span>}
   </div>;
 }
 /* ================= PANEL DE OPERARIO ================= */
