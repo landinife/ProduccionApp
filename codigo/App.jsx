@@ -1617,7 +1617,7 @@ const LETRA = ['D', 'L', 'M', 'M', 'J', 'V', 'S'];
 const prefG = (k, d) => { try { const v = localStorage.getItem('produccionapp-gantt-' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
 const guardaG = (k, v) => { try { localStorage.setItem('produccionapp-gantt-' + k, JSON.stringify(v)); } catch (e) { } };
 function Gantt({ rows, entrega, color, collapsed, toggle, alto, todo, ts, pv }) {
-  const { S, V, ui, up } = useApp(); const [arr, setArr] = useState(null); const t0 = E.today(), W = 28;
+  const { S, V, ui, up } = useApp(); useReloj(); const [arr, setArr] = useState(null); const t0 = E.today(), W = 28;   // useReloj (21/12): el tiempo de las tareas en proceso avanza solo
   const [fila, setFila] = useState(null);   // fila que se está arrastrando para cambiar el orden: { id, sobre, abajo }
   const pad = t => t.parentId || null, mismos = (a, b) => pad(a) === pad(b) && a.tipo === b.tipo && a.proyId === b.proyId;
   const hijosDe = (pid, t) => ordenProy(S)(S.tareas.filter(x => pad(x) === pid && x.tipo === t.tipo && x.proyId === t.proyId));
@@ -1698,7 +1698,7 @@ function Gantt({ rows, entrega, color, collapsed, toggle, alto, todo, ts, pv }) 
           title={`${t.nombre}: ${fDT(r.inicio)} → ${fDT(r.fin)}${r.parent || ok ? '' : ' · arrastrala para moverla de día'}`} onPointerDown={e => arrastrar(e, t, r)}><span style={{ width: r.avance + '%' }} /></div>}
         {E.estaFrenada(t) && !r.inicio && <span className="g-lab fren" style={{ left: xHoy + 6 }}>⏸ frenada sin fecha · {t.frenada.motivo}</span>}
         {arr && arr.id === t.id && arr.d !== 0 && <span className="g-mov" style={{ left: x(r.inicio) + arr.d * W }}>{arr.d > 0 ? '+' : ''}{arr.d} d · {fD(E.addDays(t.inicio.slice(0, 10), arr.d))}</span>}
-        {r.inicio && r.fin && xr === null && <span className={'g-lab' + (ok ? ' ok' : '') + (ok && t.tercerizada ? ' terc' : '') + (ok && r.sin0 ? ' w0' : '')} style={{ left: Math.max(x(r.fin), x(r.inicio) + 6) + 6 }}>{ok ? (t.tercerizada ? '↗ tercerizada' + (t.proveedor ? ' · ' + t.proveedor : '') : t.sinFecha ? '✓ ! finalizada sin fecha' : '✓ finalizada') : Math.round(r.avance) + '%'}{r.sigueProc ? ' · sigue en proceso' : ''}{t.empuje && !ok ? ' · ↦' : ''}</span>}
+        {r.inicio && r.fin && xr === null && <span className={'g-lab' + (ok ? ' ok' : '') + (ok && t.tercerizada ? ' terc' : '') + (ok && r.sin0 ? ' w0' : '')} style={{ left: Math.max(x(r.fin), x(r.inicio) + 6) + 6 }}>{ok ? (t.tercerizada ? '↗ tercerizada' + (t.proveedor ? ' · ' + t.proveedor : '') : t.sinFecha ? '✓ ! finalizada sin fecha' : '✓ finalizada') : !r.parent && t.estado === 'en proceso' && !t.tercerizada && !E.estaFrenada(t) ? (() => { const c = crTxt(S, t); return <b className={'g-cr' + (c.run ? ' run' : '') + (c.pasada ? ' pasada' : '')} title={`${c.run ? 'En curso' : 'En pausa'}: lleva ${fHM(c.l)} de ${fHM(c.h)} planificadas`}>{c.run ? '⏱' : '⏸'} {fHM(c.l)} / {fHM(c.h)} · {Math.round(c.pct)}%</b>; })() : Math.round(r.avance) + '%'}{r.sigueProc ? ' · sigue en proceso' : ''}{t.empuje && !ok ? ' · ↦' : ''}</span>}
         {xr !== null && (() => { const x0 = r.inicio && r.fin ? Math.max(x(r.fin), x(r.inicio) + 6) : x(t.finReal || E.nowDT()), pas = t.tercFecha < t0; return <>
           {xr > x0 && <i className="g-tr-line" style={{ left: x0, width: xr - x0 }} />}
           <span className={'g-tr-pin' + (pas ? ' pas' : '')} style={{ left: xr }} title={tercTxt(t) + (t.tercNota ? ' · ' + t.tercNota : '')}>◆</span>
@@ -2386,7 +2386,7 @@ function TaskEditor({ id, draft, onClose }) {
     {orig.tercerizada && <p className="note terc">{tercTxt(orig)}{orig.tercNota ? ` · ${orig.tercNota}` : ''}. Cuenta como finalizada; no ocupa operarios ni horas de planta.</p>}
     {E.estaFrenada(orig) && <p className="note fren">⏸ Frenada · {txtFreno(orig)}{orig.frenada.nota ? ` · ${orig.frenada.nota}` : ''}. {orig.inicio ? `Programada para ${fDT(orig.inicio)}.` : 'No ocupa el calendario hasta que la retomes.'}</p>}
     {!isNew && (orig.frenoHist || []).length > 0 && <p className="mut">Estuvo frenada {orig.frenoHist.length === 1 ? 'una vez' : orig.frenoHist.length + ' veces'}: {orig.frenoHist.map(h => `${h.motivo} (${fD((h.desde || '').slice(0, 10))} → ${fD((h.retomada || '').slice(0, 10))}${h.nota ? ', ' + h.nota : ''})`).join(' · ')}{E.puedeRearmar(S, orig) && <> <button type="button" className="btn sm pri-b" onClick={() => setRearmar(true)}>Rearmar tramos desde las frenadas</button></>}</p>}{rearmar && <RearmarDlg id={orig.id} onClose={() => setRearmar(false)} onListo={onClose} />}
-    <div className="form">
+    <div className="form te-form">
       <label className="g2">Pieza<input id="te-nom" value={t.nombre} onChange={e => set('nombre', e.target.value)} onBlur={alSalirNombre} autoFocus /></label>
       {isNew && root && t.tipo === 'rep' && (() => { const rc = E.recetaDe(S, t.nombre); return rc && (rc.items || []).length ? <p className="note g2">Este código tiene receta: al guardar se desglosa solo en {E.recetaN(rc.items) + (rc.op ? 1 : 0)} piezas, multiplicadas por la cantidad. Las horas y el operario se cargan en cada pieza.</p> : null; })()}
       <label>Cantidad<input id="te-cant" type="number" min="0" value={t.cant} onChange={e => set('cant', e.target.value)} onBlur={alSalirNombre} /></label>
@@ -2437,6 +2437,7 @@ function TaskEditor({ id, draft, onClose }) {
                 <button type="button" className="btn sm" title="Quitar este proceso" onClick={() => setProcs(l => l.filter((y, j) => j !== i))}>✕</button></div>; })}
           <div><button type="button" className="btn sm" onClick={() => setProcs(l => [...l, { operacionId: '', op: '', hh: '' }])}>+ Otro proceso</button> <button type="button" className="btn sm" title="Mirar el calendario de los operarios: días y horas libres" onClick={() => setCalOtro(true)}>📅 Ver calendario</button>{procs.length > 0 && <small className="mut"> · El proceso 1 es el de arriba ({t.operacionId ? operName(S, t.operacionId) : 'sin operación'}, {fN(hh)} HH).</small>}</div></div>}
         <label>Estado<select id="te-est" value={sinF(t) ? 'sinfecha' : estDe(t)} onChange={e => { const v = e.target.value; if (v === 'sinfecha' && !sinF(t)) { setAskFin(true); return; } setT(p => v === 'sinfecha' ? { ...p, estado: 'terminada', sinFecha: true, finReal: null, realFin: false } : { ...p, estado: v, sinFecha: false, proximo: v === 'proximo' ? (p.proximo || E.nowDT()) : null }); }}><option>pendiente</option><option value="proximo">próximo a realizar</option><option>en proceso</option><option value="terminada">finalizada</option><option value="sinfecha">finalizada, sin fecha puntual</option></select></label>
+        {!isNew && <TranscurreEd t={orig} />}
         {sinF(t) && <div className="g2"><small className="hint">Finalizada sin día ni hora puntual: no tiene fecha de fin real y no corre lo que viene detrás. Las horas reales que cargues suman al proyecto, pero no entran al promedio de Tiempos.</small></div>}
         {t.estado === 'terminada' && !t.sinFecha && (() => { const h = t.realFin ? hhEntre(t.finReal) : 0, malo = t.realFin && t.finReal && t.inicio && t.finReal <= t.inicio;
           return <label>Fin real<span className="incalc"><input id="te-finr" type="datetime-local" value={t.realFin ? (t.finReal || '').slice(0, 16) : ''} min={t.inicio || undefined} onChange={e => setFinReal(e.target.value)} /><button type="button" className="btn sm" title="Poner la fecha y hora actual" onClick={() => setFinReal(E.nowDT())}>Ahora</button></span>
@@ -2481,6 +2482,19 @@ function TaskEditor({ id, draft, onClose }) {
   </Modal>;
 }
 
+// 21/12: tiempo que va transcurriendo de una tarea en proceso (editor de tarea). Se refresca cada 30 s.
+const crTxt = (S, t) => { const l = E.llevado(S, t), h = Number(t.hh) || 0; return { l, h, run: E.corriendo(t), pct: h ? l / h * 100 : 0, pasada: l > h + 0.01 }; };
+function TranscurreEd({ t }) {
+  const { S } = useApp(); useReloj();
+  if (!t || t.estado !== 'en proceso' || t.tercerizada || E.estaFrenada(t)) return null;
+  const c = crTxt(S, t), desde = (t.crono && t.crono.desde) || t.inicio;
+  return <div className={'g2 te-crono' + (c.run ? ' run' : '') + (c.pasada ? ' pasada' : '')} role="status">
+    <span className="te-cr-t">{c.run ? '⏱ En curso' : '⏸ En pausa'}{desde ? <small className="mut"> · {c.run ? 'corre desde' : 'último inicio'} {fDT(desde)}</small> : null}</span>
+    <span className="te-cr-v">Lleva <b>{fHM(c.l)}</b> de {fHM(c.h)} planificadas <b className="te-cr-p">{Math.round(c.pct)}%</b>{c.pasada ? <small> · pasada {fHM(c.l - c.h)}</small> : null}</span>
+    <Bar v={c.pct} color={c.pasada ? 'var(--bad)' : undefined} />
+    <small className="mut">Horas-hombre trabajables (según el horario{t.ops.length > 1 ? `, × ${t.ops.length} operarios` : ''}). Se actualiza sola.</small>
+  </div>;
+}
 /* ================= PANEL DE OPERARIO ================= */
 function OpTask({ t, op }) {
   const { S, V, up, ui } = useApp(); const r = V.D[t.id]; const run = E.corriendo(t), pausa = !!t.pausada || (t.estado === 'en proceso' && !run), llev = E.llevado(S, t);

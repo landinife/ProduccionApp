@@ -1972,3 +1972,31 @@ button.pproc-at:hover, button.pproc-at[aria-pressed="true"] { background: color-
 .rr-n{width:1.6em}
 .rr-h{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
 .rr-falta,.rr-tot{background:var(--panel2)}
+/* 21/12: tiempo que va transcurriendo de las tareas en proceso (editor y Gantt) */
+.te-crono{display:flex;flex-direction:column;gap:4px;padding:8px 10px;border-radius:10px;border:1px solid color-mix(in srgb,var(--warn) 45%,var(--line));background:color-mix(in srgb,var(--warn) 7%,transparent)}
+.te-crono.run{border-color:color-mix(in srgb,var(--ok) 55%,var(--line));background:color-mix(in srgb,var(--ok) 8%,transparent)}
+.te-crono.pasada{border-color:var(--bad)}
+.te-cr-t{font-weight:600;color:var(--ink);font-size:14px}
+.te-cr-v{font-size:15px;color:var(--ink);font-variant-numeric:tabular-nums}
+.te-cr-p{margin-left:6px}
+.te-crono.run .te-cr-t{color:var(--ok)}
+.g-lab .g-cr{font-weight:600;color:var(--warn);font-variant-numeric:tabular-nums}
+.g-lab .g-cr.run{color:var(--ok)}
+.g-lab .g-cr.pasada{color:var(--bad)}
+/* 21/12: editor de tareas más ancho en PC para que entre en una pantalla (6 columnas) */
+@media (min-width:1200px){
+  .modal:has(> .modal-b > .te-form){width:min(96vw,1500px)}
+  .te-form{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px 14px}
+  .te-form>.g2{grid-column:span 6}
+  .te-form>label:has(#te-nom){grid-column:span 4}
+  .te-form>label.chk{grid-column:span 3}
+  .te-form>.fld:has(>.togs),.te-form>.fila-ini,.te-form>.te-crono{grid-column:span 3}
+  .te-form .reclist{display:grid;grid-template-columns:repeat(4,minmax(0,1fr))}
+  .te-form>.hx4{grid-column:span 4}
+  .te-form>small.g2{grid-column:span 2;align-self:center}
+  .te-form>label.g2:has(textarea){grid-column:span 3}
+  .te-form>.tefi{grid-column:span 4}
+  .te-form>.preds,.te-form>.nprocs,.te-form>p.g2{grid-column:span 6}
+  .te-form textarea{min-height:40px}
+}
+.te-crono .pbar{width:100%;max-width:none}
