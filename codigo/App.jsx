@@ -165,8 +165,8 @@ const AYUDA = [
     pasos: ['Elegí el día y la hora en que se retomó («Ahora» si es en este momento).', 'Tocá «Reanudar».'],
     ojo: ['No puede ser antes de la pausa ni después de ahora.', 'Si el operario tiene otra tarea en curso, se pausa a la hora elegida y lo que le falta sigue en la cola.'] },
   { k: ['Rearmar tramos ·'], sirve: 'Arma las partes de una tarea que se frenó antes del 21/12 y no quedó partida (se perdieron las horas hechas antes de cada frenada).',
-    pasos: ['Elegí el día y la hora en que empezó el primer tramo.', 'Revisá la tabla: cada tramo va de una retomada a la frenada siguiente, con sus horas.', 'Tocá «Rearmar tramos».'],
-    ojo: ['Las horas salen del horario laboral entre esas horas; si el operario hizo otra cosa en el medio, corregí las horas reales en el editor de cada parte.', 'Solo aparece en tareas frenadas sin partes. Se deshace con ↶.'] },
+    pasos: ['Completá el inicio del primer tramo.', 'Revisá la tabla: cada tramo va de una retomada a la frenada siguiente. Corregí el día y la hora de cualquiera, borralo con 🗑 o sumá otro con «＋ Agregar tramo».', 'Revisá desde cuándo sigue lo que falta y tocá «Rearmar tramos».'],
+    ojo: ['Las horas salen del horario laboral entre esas horas; si el operario hizo otra cosa en el medio, corregí las horas reales en el editor de cada parte.', 'Las frenadas repetidas (misma hora) se juntan en una. «Volver a la propuesta» descarta los cambios de la tabla.', 'Solo aparece en tareas frenadas sin partes. Se deshace con ↶.'] },
   { k: ['Retomar ·'], sirve: 'Vuelve a poner en marcha una pieza frenada o pausada.',
     pasos: ['Elegí quiénes la retoman.', 'Si ya tienen otra en curso, decidí: que siga con esa (esta va a la cola) o pausar esa y arrancar esta ahora.', 'Elegí desde cuándo: ya retomó a esa hora, solo programarla (desde ahora), en el primer hueco libre o un día puntual.'],
     ojo: ['Se puede retomar desde una hora anterior a la frenada actual.', '«Solo programarla» no cuenta horas trabajadas: la deja en la cola desde ahora.'] },
@@ -792,30 +792,34 @@ function ReanudarDlg({ id, onClose }) {
     {otras.length > 0 && <p className="mut">{t.ops.map(o => opName(S, o)).join(' y ')} {otras.length === 1 ? 'tiene en curso' : 'tienen en curso'} {cuales}: se {otras.length === 1 ? 'pausa' : 'pausan'} a la hora elegida y lo que falta sigue en la cola.</p>}
   </Modal>, document.body);
 }
-// Rearmar tramos desde las frenadas (21/12): para las tareas frenadas antes del arreglo, que quedaron sin partes ni horas hechas
+// Rearmar tramos desde las frenadas (21/12): para las tareas frenadas antes del arreglo, que quedaron sin partes ni horas hechas.
+// Propone los tramos con las frenadas (sin repetir) y cada uno se edita, borra o agrega en la tabla.
 function RearmarDlg({ id, onClose, onListo }) {
   const { S, up, ui } = useApp(); const t = S.tareas.find(x => x.id === id);
-  const p0 = t && [...(t.frenoHist || [])].filter(h => h.desde).sort((a, b) => a.desde < b.desde ? -1 : 1)[0];
-  const [dia, setDia] = useState(() => p0 ? p0.desde.slice(0, 10) : E.today()), [hora, setHora] = useState('');
-  if (!t || !p0) return null;
-  const ini = dia && hora ? dia + 'T' + hora : null, R = ini ? E.tramosFrenadas(S, t, ini) : null, mal = ini && ini >= p0.desde;
-  const fc = dt => dt ? `${fDia(dt.slice(0, 10))} ${dt.slice(11, 16)}` : '—';
+  const prop = () => { const p = E.propuestaTramos(t, ''); return { filas: p.tramos.map(x => ({ ...x, k: Math.random() })), desde: p.desde }; };
+  const [st, setSt] = useState(() => t ? prop() : { filas: [], desde: '' });
+  if (!t) return null;
+  const { filas, desde } = st, R = E.tramosFrenadas(S, t, filas, desde), nP = E.pausasDe(t).length, nH = (t.frenoHist || []).length;
+  const ponF = (i, k, v) => setSt(p => ({ ...p, filas: p.filas.map((x, j) => j === i ? { ...x, [k]: v } : x) }));
+  const borrar = i => setSt(p => ({ ...p, filas: p.filas.filter((x, j) => j !== i) }));
+  const agregar = () => setSt(p => { const u = p.filas[p.filas.length - 1]; return { ...p, filas: [...p.filas, { ini: u ? u.fin : '', fin: '', k: Math.random() }] }; });
+  const maxDT = E.nowDT().slice(0, 16);
   const ok = () => {
-    if (!ini) { ui.toast('Elegí el día y la hora en que empezó el primer tramo'); return; }
-    if (mal) { ui.toast(`Tiene que ser antes de la primera frenada (${fDT(p0.desde)})`); return; }
-    if (!R || !R.ok) { ui.toast('Con esa hora algún tramo queda sin horas: revisá el inicio'); return; }
-    up(s => E.rearmarTramos(s, id, ini));
+    if (!R || R.err.length) { ui.toast(R && R.err.length ? R.err[0] : 'Revisá los tramos'); return; }
+    if (!R.ok) { ui.toast('Los tramos no suman horas: revisá los horarios'); return; }
+    up(s => E.rearmarTramos(s, id, filas, desde));
     ui.toast(`Tramos rearmados: ${R.tramos.length} ${R.tramos.length === 1 ? 'tramo cerrado' : 'tramos cerrados'} con ${fHM(R.hecho)} reales. Podés deshacerlo arriba.`); onClose(); onListo && onListo(); };
-  return createPortal(<Modal title={'Rearmar tramos · ' + t.nombre} onClose={onClose} foot={<><span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" onClick={ok}>Rearmar tramos</button></>}>
-    <p className="mut">Esta tarea se frenó {t.frenoHist.length === 1 ? 'una vez' : t.frenoHist.length + ' veces'} pero no quedó partida: se perdió lo hecho antes de cada frenada. Con la hora en que empezó el primer tramo se arman las partes con sus horas, usando las fechas de cada frenada y retomada.</p>
-    <div className="fld"><span>¿Cuándo empezó el primer tramo?</span><div className="row">
-      <input type="date" value={dia} max={p0.desde.slice(0, 10)} onChange={e => setDia(e.target.value)} />
-      <input type="time" value={hora} aria-label="Hora en que empezó" onChange={e => setHora(e.target.value)} /></div>
-      <small className={'hint' + (mal ? ' bad' : '')}>{mal ? `Tiene que ser antes de la primera frenada (${fDT(p0.desde)}).` : `La primera frenada fue el ${fDT(p0.desde)}.`}</small></div>
-    {R && !mal && <div className="scroll"><table className="tt"><thead><tr><th>#</th><th>Desde → hasta</th><th className="num">HH reales</th><th>Después</th></tr></thead>
-      <tbody>{R.tramos.map((x, i) => <tr key={i} className="done"><td>{i + 1}</td><td>{fc(x.ini)} → {fc(x.fin)}</td><td className="num">{x.hh > 0 ? fHM(x.hh) : <span className="bad">sin horas</span>}</td><td>{x.pausa.motivo || 'Frenada'}{x.pausa.retomada ? ` · retomada ${fc(x.pausa.retomada)}` : ''}</td></tr>)}
-        <tr><td>{R.tramos.length + 1}</td><td>{R.desde ? fc(R.desde) : '—'} → {E.estaFrenada(t) ? 'frenada' : '…'}</td><td className="num"><span className="mut">faltan {fHM(R.falta)}</span></td><td>{E.estaFrenada(t) ? 'sigue frenada' : E.corriendo(t) ? 'sigue en curso' : 'sigue abierta'}</td></tr></tbody>
-      <tfoot><tr className="par"><td colSpan="2"><b>Total hecho</b></td><td className="num"><b>{fHM(R.hecho)}</b></td><td></td></tr></tfoot></table></div>}
+  const dt = (v, on, lbl) => <input type="datetime-local" value={v || ''} max={maxDT} aria-label={lbl} onChange={e => on(e.target.value)} />;
+  return createPortal(<Modal title={'Rearmar tramos · ' + t.nombre} onClose={onClose} foot={<><button className="btn" onClick={() => setSt(prop())}>Volver a la propuesta</button><span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" onClick={ok}>Rearmar tramos</button></>}>
+    <p className="mut">Esta tarea se frenó {nH === 1 ? 'una vez' : nH + ' veces'}{nP < nH ? ` (${nP === 1 ? 'todas a la misma hora' : nP + ' horas distintas'}: las repetidas van juntas)` : ''} pero no quedó partida. Los tramos salen de las frenadas y retomadas: completá el inicio del primero y corregí, borrá o agregá los que hagan falta.</p>
+    <div className="rearm">{filas.map((x, i) => { const r = R && R.tramos[i]; return <div className="rr" key={x.k} title={x.pausa ? 'Terminó por: ' + (x.pausa.motivo || 'frenada') : 'Tramo agregado'}>
+        <b className="rr-n">{i + 1}</b>{dt(x.ini, v => ponF(i, 'ini', v), `Inicio del tramo ${i + 1}`)}<span className="mut">→</span>{dt(x.fin, v => ponF(i, 'fin', v), `Fin del tramo ${i + 1}`)}
+        <span className="rr-h">{r && r.ok ? fHM(r.hh) : <span className="bad">—</span>}</span>
+        <button type="button" className="btn sm" title="Borrar este tramo" aria-label={`Borrar el tramo ${i + 1}`} onClick={() => borrar(i)}>🗑</button></div>; })}
+      <div className="rr"><button type="button" className="btn sm" onClick={agregar}>＋ Agregar tramo</button></div>
+      <div className="rr rr-falta"><b className="rr-n">{filas.length + 1}</b>{E.estaFrenada(t) ? <span className="mut">sigue frenada</span> : <>{dt(desde, v => setSt(p => ({ ...p, desde: v })), 'Desde cuándo sigue lo que falta')}<span className="mut">→ {E.corriendo(t) ? 'en curso…' : 'abierta'}</span></>}<span className="rr-h mut">faltan {R ? fHM(R.falta) : '—'}</span></div>
+      <div className="rr rr-tot"><b>Total hecho</b><b className="rr-h">{R ? fHM(R.hecho) : '—'}</b></div></div>
+    {R && R.err.length > 0 && <p className="hint bad">{R.err.join(' · ')}</p>}
     <p className="mut">Las horas de cada tramo salen del horario laboral del operario entre esas horas. Después se pueden corregir en el editor de cada parte. Se deshace con ↶.</p>
   </Modal>, document.body);
 }

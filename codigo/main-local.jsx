@@ -101,9 +101,9 @@ const conFrenadasDemo = S => {
   if (S.tareas.some(t => t.id === 'rf-1') || !S.operaciones.some(o => o.id === 'k3')) return S;
   let d1 = E.addDays(E.today(), -4); while (!E.isWork(S, d1)) d1 = E.addDays(d1, -1);
   let d2 = E.addDays(d1, 1); while (!E.isWork(S, d2)) d2 = E.addDays(d2, 1);
-  const hist = [{ motivo: 'Máquina', nota: '', desde: d1 + 'T10:00', retomada: d1 + 'T13:00' }, { motivo: 'Máquina', nota: '', desde: d1 + 'T15:00', retomada: d2 + 'T07:00' }, { motivo: 'Máquina', nota: '', desde: d2 + 'T09:00', retomada: d2 + 'T10:00' }];
+  const hist = [{ motivo: 'Máquina', nota: '', desde: d1 + 'T15:00', retomada: d2 + 'T09:12' }, { motivo: 'Máquina', nota: '', desde: d1 + 'T15:00', retomada: d2 + 'T09:12' }, { motivo: 'Máquina', nota: '', desde: d1 + 'T15:00', retomada: d2 + 'T06:12' }];   // como el caso real: 3 frenadas con la misma hora (correcciones)
   return { ...S, operarios: [...S.operarios, { id: 'o97', nombre: 'Demo Fresa', activo: true, op1: 'k3' }], tareas: [...S.tareas,
-    { ...E.blankTask('rep'), id: 'rf-1', orden: 'Ov 5300-1', cliente: 'Demo', nombre: 'TPFD-005-202-1882 Módulo demo frenado (ejemplo)', cant: 36, operacionId: 'k3', ops: ['o97'], hh: 36, turno: 'normal', estado: 'en proceso', inicio: d2 + 'T10:00', crono: { acum: 0, desde: d2 + 'T10:00' }, frenoHist: hist, creada: d1 }] };
+    { ...E.blankTask('rep'), id: 'rf-1', orden: 'Ov 5300-1', cliente: 'Demo', nombre: 'TPFD-005-202-1882 Módulo demo frenado (ejemplo)', cant: 36, operacionId: 'k3', ops: ['o97'], hh: 36, turno: 'normal', estado: 'en proceso', inicio: d2 + 'T06:12', crono: { acum: 0, desde: d2 + 'T06:12' }, frenoHist: hist, creada: d1 }] };
 };
 const db = { inicial: () => conFrenadasDemo(conLoteDemo(conSigDemo(conRecetas(conMaterial(loadState()))))), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
 createRoot(document.getElementById('root')).render(<App db={db} />);

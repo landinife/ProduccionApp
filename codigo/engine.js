@@ -741,29 +741,48 @@ export function retomar(S, id, { ops, desde, ya, turno, hora, retomada } = {}) {
 // con el historial de frenadas (frenoHist: desde = se frenó, retomada = se retomó) pero sin las partes ni sus horas.
 // Con la hora en que empezó el primer tramo se rearman: inicio → 1.ª frenada, 1.ª retomada → 2.ª frenada, … y lo que falta sigue abierto.
 export const puedeRearmar = (S, t) => !!t && (t.frenoHist || []).length > 0 && t.estado !== 'terminada' && !t.partes && hojaReal(S, t.id) && isLeaf(S, t.id) && !S.tareas.some(x => x.parte && x.parentId === t.id);
-export function tramosFrenadas(S, t, inicio1) {
-  if (!puedeRearmar(S, t)) return null;
-  const P = [...(t.frenoHist || [])].filter(h => h.desde).sort((a, b) => a.desde < b.desde ? -1 : a.desde > b.desde ? 1 : 0), n = Math.max(1, t.ops.length);
-  const tr = []; let ini = inicio1 || null, ok = !!ini;
-  P.forEach(h => { const fin = h.desde, valido = !!ini && ini < fin, w = valido ? workBetween(S, ini, fin, t.turno, t.ops) : 0;
-    const hs = valido ? r2((w > 0 ? w : (new Date(fin) - new Date(ini)) / 36e5) * n) : 0;
-    if (!valido) ok = false; tr.push({ ini, fin, hh: hs, pausa: h }); ini = h.retomada || null; });
-  const hecho = r2(tr.reduce((a, x) => a + x.hh, 0)), H = Number(t.hh) || 0;
-  return { tramos: tr, desde: ini, hecho, falta: r2(Math.max(0.25, H - hecho)), ok: ok && hecho > 0 };
+// Frenadas sin repetir (21/12): varias con la misma hora de frenada (correcciones) cuentan una vez, con la última retomada cargada
+export function pausasDe(t) {
+  const m = new Map(); (t.frenoHist || []).filter(h => h.desde).forEach(h => m.set(h.desde, h));
+  return [...m.values()].sort((a, b) => a.desde < b.desde ? -1 : a.desde > b.desde ? 1 : 0);
 }
-export function rearmarTramos(S, id, inicio1) {
-  const t = S.tareas.find(x => x.id === id), R = tramosFrenadas(S, t, inicio1); if (!R || !R.ok) return S;
+// Propuesta de tramos: inicio → 1.ª frenada, 1.ª retomada → 2.ª frenada, …; desde = cuándo sigue lo que falta
+export function propuestaTramos(t, inicio1) {
+  const P = pausasDe(t), tramos = []; let ini = inicio1 || '';
+  P.forEach(h => { tramos.push({ ini, fin: h.desde, pausa: h }); ini = h.retomada || ''; });
+  return { tramos, desde: ini || (t.inicio || '') };
+}
+// Horas de cada tramo (con su horario laboral) y validación: cada tramo con inicio antes del fin, en orden y sin pisarse,
+// y lo que falta no puede arrancar antes del fin del último
+export function tramosFrenadas(S, t, lista, desde) {
+  if (!puedeRearmar(S, t)) return null;
+  const n = Math.max(1, t.ops.length), now = nowDT();
+  const tramos = (lista || []).map(x => { const ok = !!(x.ini && x.fin && x.ini < x.fin && x.fin <= now), w = ok ? workBetween(S, x.ini, x.fin, t.turno, t.ops) : 0;
+    return { ...x, ok, hh: ok ? r2((w > 0 ? w : (new Date(x.fin) - new Date(x.ini)) / 36e5) * n) : 0 }; });
+  const err = [];
+  tramos.forEach((x, i) => { if (!x.ini || !x.fin) err.push(`Tramo ${i + 1}: falta el día o la hora`); else if (x.ini >= x.fin) err.push(`Tramo ${i + 1}: el inicio tiene que ser antes del fin`); else if (x.fin > now) err.push(`Tramo ${i + 1}: el fin no puede ser posterior a ahora`);
+    else if (i > 0 && tramos[i - 1].fin && x.ini < tramos[i - 1].fin) err.push(`Tramo ${i + 1}: empieza antes de que termine el tramo ${i}`); });
+  const ult = tramos.length ? tramos[tramos.length - 1].fin : '';
+  if (!tramos.length) err.push('Agregá al menos un tramo');
+  if (desde && ult && desde < ult) err.push('Lo que falta no puede seguir antes del fin del último tramo');
+  const hecho = r2(tramos.reduce((a, x) => a + x.hh, 0)), H = Number(t.hh) || 0;
+  return { tramos, desde: desde || '', hecho, falta: r2(Math.max(0.25, H - hecho)), err, ok: !err.length && hecho > 0 };
+}
+export function rearmarTramos(S, id, lista, desde) {
+  const t = S.tareas.find(x => x.id === id), R = tramosFrenadas(S, t, lista, desde); if (!R || !R.ok) return S;
   const par = t.parentId && S.tareas.find(x => x.id === t.parentId), cont = par && par.partes;
   const base = cont ? par.nombre : t.nombre; let k = cont ? S.tareas.filter(x => x.parentId === par.id && x.parte).length : 0;   // en una pieza con procesos, la propia tarea pasa a ser el primer tramo y las nuevas siguen la numeración
-  const cerrado = (x, i) => ({ hh: x.hh, hhReal: x.hh, estado: 'terminada', avance: 100, proximo: null, inicio: x.ini, finReal: x.fin, realFin: true, crono: { acum: x.hh, desde: null }, pausada: false, empuje: null, frenada: null, frenoHist: i > 0 ? [R.tramos[i - 1].pausa] : null, parte: true, partes: false });
+  const P = pausasDe(t), pausaDe = x => x.pausa || P.find(h => h.desde === x.fin) || null;   // la frenada que cerró cada tramo (para mostrar el motivo en la lista de tramos)
+  const cerrado = (x, i) => { const pv = i > 0 ? pausaDe(R.tramos[i - 1]) : null;
+    return { hh: x.hh, hhReal: x.hh, estado: 'terminada', avance: 100, proximo: null, inicio: x.ini, finReal: x.fin, realFin: true, crono: { acum: x.hh, desde: null }, pausada: false, empuje: null, frenada: null, frenoHist: pv ? [pv] : null, parte: true, partes: false }; };
   const nuevos = [], pid = cont ? par.id : t.id; let tareas = S.tareas;
   R.tramos.forEach((x, i) => {
     if (cont && i === 0) { tareas = tareas.map(y => y.id === id ? { ...y, ...cerrado(x, 0) } : y); return; }
     nuevos.push({ ...t, id: uid(), parentId: pid, nombre: `${base} (parte ${++k})`, preds: [], ...cerrado(x, i) });
   });
-  const ultP = R.tramos[R.tramos.length - 1].pausa, corre = corriendo(t);
+  const ultP = pausaDe(R.tramos[R.tramos.length - 1]), corre = corriendo(t), d = R.desde;
   const abierta = { ...t, id: uid(), parentId: pid, nombre: `${base} (parte ${++k})`, hh: R.falta, hhReal: 0, avance: 0, finReal: null, realFin: false, preds: [], parte: true, partes: false, empuje: null,
-    frenoHist: [ultP], ...(R.desde && t.inicio && t.inicio < R.desde ? { inicio: R.desde } : {}), crono: corre && R.desde && t.crono.desde < R.desde ? { acum: 0, desde: R.desde } : corre ? { acum: 0, desde: t.crono.desde } : null };
+    frenoHist: ultP ? [ultP] : null, ...(d && !t.frenada ? { inicio: d } : {}), crono: corre ? { acum: 0, desde: d && d <= nowDT() ? d : t.crono.desde } : null };
   if (!cont) tareas = tareas.map(y => y.id === id ? { ...y, partes: true, crono: null, pausada: false, frenada: null, frenoHist: null, empuje: null } : y);
   if (cont) tareas = tareas.map(y => (y.preds || []).includes(id) && !(y.preds || []).includes(abierta.id) ? { ...y, preds: [...y.preds, abierta.id] } : y);   // lo que esperaba a este proceso espera también lo que falta
   tareas = tareas.concat(nuevos, abierta);

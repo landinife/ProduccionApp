@@ -1964,3 +1964,11 @@ button.pproc-at:hover, button.pproc-at[aria-pressed="true"] { background: color-
 .prtab { display: block; min-width: 0; }
 .prtab > h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 15px; }
 .prtab > h3 .cnt { font-weight: 400; }
+/* 21/12: Rearmar tramos — tramos editables en filas que se acomodan al ancho */
+.rearm{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.rr{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid var(--line)}
+.rr:last-child{border-bottom:0}
+.rr input[type=datetime-local]{width:auto;flex:1 1 190px;max-width:230px;min-width:0;font-size:14px}
+.rr-n{width:1.6em}
+.rr-h{margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rr-falta,.rr-tot{background:var(--panel2)}
