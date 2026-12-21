@@ -1696,7 +1696,7 @@ function ProyTabs({ pid, setPid, info, lista }) {
       <span className="chip">{pr.ini}</span><span className="pt-n">{pr.nombre}</span>
       <span className="pt-av"><i style={{ width: Math.round(i.av) + '%' }} /></span><small>{Math.round(i.av)}%</small>{late && <em className="pt-late" title="Se pasa de la entrega">!</em>}
     </button>; };
-  return <div className="prtabs" ref={ref}>
+  return <div className="ptabs" ref={ref}>
     <button className={'ptab todos' + (!pid ? ' on' : '')} onClick={() => setPid(null)} title="Ver todos los proyectos">▦ Todos</button>
     {act.map((pr, k) => tab(pr, k))}
   </div>;
