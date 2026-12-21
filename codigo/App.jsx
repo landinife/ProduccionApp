@@ -160,7 +160,10 @@ const AYUDA = [
     ojo: ['Lo hecho hasta esa hora queda registrado y lo que falta sigue detrás.', 'Si el operario figura ausente ese día, avisa que la tarea se correría.'] },
   { k: ['Frenar ·', 'Pausar ·'], sirve: 'Detiene una pieza que está en proceso y deja registrado lo hecho hasta ese momento.',
     pasos: ['Elegí el último día y hora trabajados («Hoy (ahora)» o una fecha anterior).', 'Si querés, cargá las unidades fabricadas en este tramo.', 'Elegí «¿Cómo sigue?»: sigue en la cola (pausa corta), frenada hasta una fecha o frenada sin fecha.', 'Anotá el motivo y las notas (opcional) y confirmá.'],
-    ojo: ['Lo hecho queda como una parte finalizada (parte 1, 2…) y se crea una parte nueva sin realizar.', '«Frenada sin fecha» no ocupa el calendario hasta que la retomes.'] },
+    ojo: ['Lo hecho queda como una parte finalizada (parte 1, 2…) y se crea una parte nueva sin realizar.', 'Si la hora de la pausa queda antes de cuando se tocó Iniciar en la app, pide «¿A qué hora había empezado?»: sin eso lo hecho no tendría horas y el tramo se perdería.', '«Frenada sin fecha» no ocupa el calendario hasta que la retomes.'] },
+  { k: ['Reanudar ·'], sirve: 'Vuelve a poner en curso una pieza en pausa, desde ahora o desde la hora en que en realidad se retomó.',
+    pasos: ['Elegí el día y la hora en que se retomó («Ahora» si es en este momento).', 'Tocá «Reanudar».'],
+    ojo: ['No puede ser antes de la pausa ni después de ahora.', 'Si el operario tiene otra tarea en curso, se pausa a la hora elegida y lo que le falta sigue en la cola.'] },
   { k: ['Retomar ·'], sirve: 'Vuelve a poner en marcha una pieza frenada o pausada.',
     pasos: ['Elegí quiénes la retoman.', 'Si ya tienen otra en curso, decidí: que siga con esa (esta va a la cola) o pausar esa y arrancar esta ahora.', 'Elegí desde cuándo: ya retomó a esa hora, solo programarla (desde ahora), en el primer hueco libre o un día puntual.'],
     ojo: ['Se puede retomar desde una hora anterior a la frenada actual.', '«Solo programarla» no cuenta horas trabajadas: la deja en la cola desde ahora.'] },
@@ -634,10 +637,14 @@ function FrenarDlg({ id, pausa, onClose }) {
   const [ultDia, setUltDia] = useState(() => E.today());   // último día trabajado: hoy = se frena ahora; antes = a la hora elegida de ese día
   const [hora, setHora] = useState(() => E.nowDT().slice(11, 16));   // hora en que se cierra lo hecho
   const [fab, setFab] = useState('');   // unidades que se fabricaron en este tramo (opcional)
+  const [iniD, setIniD] = useState(() => E.today()), [iniH, setIniH] = useState('');   // 21/12: a qué hora había empezado en realidad (si se tocó Iniciar después)
   if (!t) return null;
   const ahoraDT = E.nowDT(), hoyD = E.today(), ini0 = (t.crono && t.crono.desde) || t.inicio || '';   // inicio registrado en la app (la app lo puede haber movido: no limita la fecha)
   const finJ = ultDia < hoyD ? E.finJornada(S, t, ultDia) : null;   // fin de la jornada de ese día (null si no se trabaja)
   const cuando = ultDia && hora ? ultDia + 'T' + hora : null;   // fecha y hora en que se cierra lo hecho
+  // 21/12: corriendo y, hasta esa hora, sin horas hechas en la app (Iniciar se tocó después): se pregunta el inicio real; si no, el tramo se perdía
+  const pideIni = E.corriendo(t) && !!cuando && !(Number(t.avance) > 0) && E.llevado(S, t, cuando) < 0.05;
+  const iniReal = pideIni && iniD && iniH ? iniD + 'T' + iniH : null;
   const elegirDia = d => { setUltDia(d); setHora(d >= hoyD ? E.nowDT().slice(11, 16) : (E.finJornada(S, t, d) || '').slice(11, 16)); };   // por defecto: ahora, o el cierre de la jornada de ese día
   const diaAnt = () => { let d = E.addDays(hoyD, -1), g = 0; while (!E.isWork(S, d) && g++ < 14) d = E.addDays(d, -1); return d; };
   const valida = () => {
@@ -646,10 +653,16 @@ function FrenarDlg({ id, pausa, onClose }) {
     if (!cuando) { ui.toast('Elegí la hora'); return false; }
     if (cuando > ahoraDT) { ui.toast('La hora no puede ser posterior a ahora'); return false; }
     if (Number(fab) < 0 || Number(fab) > E.restanDe(t)) { ui.toast(`Las unidades fabricadas no pueden ser más que las que restan (${E.restanDe(t)})`); return false; }
+    if (pideIni) {
+      if (!iniReal) { ui.toast('Elegí a qué hora había empezado: si no, lo hecho no queda registrado'); return false; }
+      if (iniReal >= cuando) { ui.toast('La hora en que empezó tiene que ser anterior a la pausa'); return false; }
+      if (E.workBetween(S, iniReal, cuando, t.turno, t.ops) <= 0 && (new Date(cuando) - new Date(iniReal)) / 36e5 < 0.05) { ui.toast('Entre el inicio y la pausa no hay tiempo trabajado: revisá las horas'); return false; }
+    }
     return true; };
-  const cola = () => { if (!valida()) return; up(s => E.partir(s, id, { corte: cuando, fab: Number(fab) || 0 })); ui.toast(`En pausa desde ${fDT(cuando)}: lo que falta sigue en la cola`); onClose(); };
+  const extra = () => ({ corte: cuando, fab: Number(fab) || 0, ...(iniReal ? { inicioReal: iniReal } : {}) });
+  const cola = () => { if (!valida()) return; up(s => E.partir(s, id, extra())); ui.toast(`En pausa desde ${fDT(cuando)}${iniReal ? ` (trabajó desde ${fDT(iniReal)})` : ''}: lo que falta sigue en la cola`); onClose(); };
   const ok = () => { if (!motivo) { ui.toast('Elegí el motivo'); return; } if (!valida()) return; const h = modo === 'fecha' ? hasta : null; let n = 0;
-    up(s => { const r = E.frenar(s, id, { motivo, nota, hasta: h, desde: cuando, horaHasta: h ? horaH : '', fab: Number(fab) || 0 }); n = r.n; return r.S; });
+    up(s => { const r = E.frenar(s, id, { motivo, nota, hasta: h, desde: cuando, horaHasta: h ? horaH : '', fab: Number(fab) || 0, ...(iniReal ? { inicioReal: iniReal } : {}) }); n = r.n; return r.S; });
     ui.toast((h ? `Frenada hasta el ${fD(h)}${horaH ? ' ' + horaH : ''}` : 'Frenada sin fecha: no ocupa el calendario') + (n ? `. ${n === 1 ? 'La tarea que venía detrás se adelantó' : n + ' tareas que venían detrás se adelantaron'}.` : '.')); onClose(); };
   return createPortal(<Modal title={(pausa ? 'Pausar · ' : 'Frenar · ') + t.nombre} onClose={onClose} foot={modo ? <><span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn warn-b" onClick={ok}>Frenar</button></> : null}>
     <div className="fld"><span>Último día y hora trabajados</span><div className="row">
@@ -658,7 +671,12 @@ function FrenarDlg({ id, pausa, onClose }) {
       <button type="button" className={'btn sm' + (ultDia === hoyD && hora === ahoraDT.slice(11, 16) ? ' pri-b' : '')} onClick={() => elegirDia(hoyD)}>Hoy (ahora)</button>
       <button type="button" className={'btn sm' + (ultDia === diaAnt() ? ' pri-b' : '')} onClick={() => elegirDia(diaAnt())}>{fDia(diaAnt())}</button></div>
       {cuando && <small className={'hint' + (ultDia < hoyD && !finJ ? ' bad' : '')}>{ultDia < hoyD && !finJ ? 'Ese día no se trabaja: elegí otro.' : `Lo hecho se cierra el ${fDT(cuando)}.${ultDia < hoyD ? ' Los días siguientes no cuentan como trabajados.' : ''}`}</small>}
-      {cuando && ini0 && ini0 > cuando && <small className="hint">En la app esta tarea figura desde el {fDT(ini0)}: lo trabajado antes no quedó registrado acá, y lo registrado desde esa fecha no se cuenta. Si una parte anterior ya cerró incluyendo el día de la ausencia, corregí sus horas reales en el editor de esa parte.</small>}</div>
+      {cuando && ini0 && ini0 > cuando && !pideIni && <small className="hint">En la app esta tarea figura desde el {fDT(ini0)}: lo trabajado antes no quedó registrado acá, y lo registrado desde esa fecha no se cuenta. Si una parte anterior ya cerró incluyendo el día de la ausencia, corregí sus horas reales en el editor de esa parte.</small>}</div>
+    {pideIni && <div className="fld fr-ini"><span>¿A qué hora había empezado?</span><div className="row">
+      <input type="date" value={iniD} max={hoyD} onChange={e => setIniD(e.target.value)} />
+      <input type="time" value={iniH} aria-label="Hora en que empezó" onChange={e => setIniH(e.target.value)} /></div>
+      <small className="hint bad">En la app figura en curso desde el {fDT(ini0)}, después de la pausa{ini0 <= cuando ? ' (o casi a la misma hora)' : ''}: así no quedaría ninguna hora hecha y el tramo se perdería. Cargá cuándo empezó a trabajar de verdad.</small>
+      {iniReal && iniReal < cuando && <small className="hint">Lo hecho se cierra con {fHM(E.workBetween(S, iniReal, cuando, t.turno, t.ops) * Math.max(1, t.ops.length))} trabajadas ({fDT(iniReal)} → {fDT(cuando)}).</small>}</div>}
     {Number(t.cant) > 1 && <label className="fld">Unidades fabricadas en este tramo <small className="mut">(opcional)</small>
       <input type="number" min="0" max={E.restanDe(t)} step="1" value={fab} placeholder={`de ${E.restanDe(t)} que restan`} onChange={e => setFab(e.target.value)} />
       <small className="hint">{Number(fab) > 0 ? (t.tipo === 'rep' ? `Restan quedaría en ${Math.max(0, E.restanDe(t) - Math.floor(Number(fab)))} de ${t.cant}. ` : '') + 'Con esto se calcula el promedio por pieza de este tramo.' : 'Si se hizo una parte de las piezas, ponelas acá: así Restan y el promedio por pieza quedan bien. Podés cargarlas o corregirlas después, en la lista de tramos de la pieza.'}</small></label>}
@@ -743,6 +761,32 @@ function ProcesoDlg({ id, onClose }) {
     <label className="fld">{hecho ? 'Día' : 'Desde (opcional)'}<span className="row"><input type="date" value={dia} max={hecho ? E.today() : undefined} onChange={e => setDia(e.target.value)} /><input type="time" value={hora} aria-label="Hora" onChange={e => setHora(e.target.value)} /></span></label>
     {esCorte && abierta && <label className="chk"><input type="checkbox" checked={restar} onChange={e => setRestar(e.target.checked)} /> Restar estas horas de lo planificado de la pieza (si su tiempo ya incluía el corte, como el tiempo estándar del historial)</label>}
     {calOp && <CalOpDlg opIni={ops[0]} asignados={ops} onElegir={(ini, op, solo) => { setOps(p => solo ? [op] : p.includes(op) ? p : [...p, op]); setDia(ini.slice(0, 10)); setHora(ini.slice(11, 16)); if (ini.slice(0, 10) > E.today()) setHecho(false); }} onClose={() => setCalOp(false)} />}
+  </Modal>, document.body);
+}
+// Reanudar una pieza en pausa (21/12): elegir la hora en que se retomó (por defecto, ahora), para cargarlo después sin perder el horario real
+function ReanudarDlg({ id, onClose }) {
+  const { S, up, ui } = useApp(); const t = S.tareas.find(x => x.id === id);
+  const [dia, setDia] = useState(() => E.today()), [hora, setHora] = useState(() => E.nowDT().slice(11, 16));
+  if (!t) return null;
+  const ahoraDT = E.nowDT(), hoyD = E.today(), cuando = dia && hora ? dia + 'T' + hora : null, esAhora = !cuando || cuando >= ahoraDT.slice(0, 16);
+  // límite: el fin del último tramo cerrado de la misma pieza (no puede retomarse antes de haberse pausado)
+  const lim = t.parte && t.parentId ? S.tareas.filter(x => x.parentId === t.parentId && x.id !== t.id && x.parte && x.estado === 'terminada' && x.finReal && x.operacionId === t.operacionId).reduce((a, x) => x.finReal > a ? x.finReal : a, '') : '';
+  const otras = t.ops.length ? E.enCurso(S, t.ops, id) : [], cuales = otras.map(x => `"${x.nombre}"`).join(' y ');
+  const ok = () => {
+    if (!cuando) { ui.toast('Elegí el día y la hora'); return; }
+    if (cuando > ahoraDT) { ui.toast('La hora no puede ser posterior a ahora'); return; }
+    if (lim && cuando < lim) { ui.toast(`No puede ser antes de la pausa (${fDT(lim)})`); return; }
+    if (!esAhora && t.ops.length && E.workBetween(S, cuando, ahoraDT, t.turno, t.ops) <= 0) { ui.toast('Entre esa hora y ahora no hay horas de trabajo (jornada, ausencia o feriado): elegí otra'); return; }
+    up(s => E.iniciar(s, id, esAhora ? {} : { desde: cuando }));
+    ui.toast(esAhora ? 'Reanudada: en curso desde ahora' : `Reanudada desde ${fDT(cuando)}: lleva ${fHM(E.workBetween(S, cuando, ahoraDT, t.turno, t.ops) * Math.max(1, t.ops.length))} trabajadas${otras.length ? `. ${otras.length === 1 ? 'Se pausó' : 'Se pausaron'} ${cuales} a esa hora` : ''}`); onClose(); };
+  return createPortal(<Modal title={'Reanudar · ' + t.nombre} onClose={onClose} foot={<><span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" onClick={ok}>{esAhora ? 'Reanudar ahora' : 'Reanudar desde esa hora'}</button></>}>
+    <div className="fld"><span>¿Cuándo se retomó?</span><div className="row">
+      <input type="date" value={dia} max={hoyD} min={lim ? lim.slice(0, 10) : undefined} onChange={e => setDia(e.target.value)} />
+      <input type="time" value={hora} aria-label="Hora" onChange={e => setHora(e.target.value)} />
+      <button type="button" className={'btn sm' + (esAhora ? ' pri-b' : '')} onClick={() => { setDia(E.today()); setHora(E.nowDT().slice(11, 16)); }}>Ahora</button></div>
+      {lim && <small className="hint">Se pausó el {fDT(lim)}.</small>}
+      {!esAhora && cuando && cuando <= ahoraDT && <small className="hint">Queda en curso desde el {fDT(cuando)}: el tiempo desde esa hora cuenta como trabajado.</small>}</div>
+    {otras.length > 0 && <p className="mut">{t.ops.map(o => opName(S, o)).join(' y ')} {otras.length === 1 ? 'tiene en curso' : 'tienen en curso'} {cuales}: se {otras.length === 1 ? 'pausa' : 'pausan'} a la hora elegida y lo que falta sigue en la cola.</p>}
   </Modal>, document.body);
 }
 function RetomarDlg({ id, onClose }) {
@@ -2414,7 +2458,7 @@ function OpTask({ t, op }) {
     <span className="mut">{operName(S, t.operacionId)} · {fH(t.hh)} HH{t.ops.length > 1 ? ` entre ${t.ops.length} (${fH(r.durCal)} en calendario)` : ''} · {t.turno === 'extra' ? 'extra · ' : t.turno === 'ambos' ? 'normal + extra · ' : ''}{fDT(t.inicio)} → {fDT(r.fin)}</span>
     {(() => { const esp = espera(S, V, t); return esp && <span className="tag">⧖ Espera a {esp.nombre}{esp.fin ? ` (termina ${fDT(esp.fin)})` : ''}</span>; })()}
     <FrenoTag t={t} />
-    {dlg === 'frenar' && <FrenarDlg id={t.id} pausa={run} onClose={() => setDlg(null)} />}{dlg === 'retomar' && <RetomarDlg id={t.id} onClose={() => setDlg(null)} />}
+    {dlg === 'frenar' && <FrenarDlg id={t.id} pausa={run} onClose={() => setDlg(null)} />}{dlg === 'retomar' && <RetomarDlg id={t.id} onClose={() => setDlg(null)} />}{dlg === 'reanudar' && <ReanudarDlg id={t.id} onClose={() => setDlg(null)} />}
     {fre ? <div className="row"><button className="btn pri-b" onClick={() => setDlg('retomar')}>Retomar</button><button className="btn" title="Arranca ahora con los mismos operarios" onClick={() => iniciarConAviso(S, up, ui, t.id)}>Retomar ya</button><button className="btn" onClick={() => up(s => E.unassign(s, t.id, op))}>Quitar</button></div> : <>
     {t.estado === 'en proceso' && <div className="row crono"><Bar v={t.hh ? llev / t.hh * 100 : 0} color={llev > t.hh + 0.01 ? 'var(--bad)' : undefined} /><span>Llevado <b>{fHM(llev)}</b> de {fHM(t.hh)} proyectadas{t.ops.length > 1 ? ' (suma de los operarios)' : ''}</span></div>}
     {fin ? <div className="finbox"><b className="finbox-t">✔ Finalizar esta tarea</b>
@@ -2424,7 +2468,7 @@ function OpTask({ t, op }) {
       : <div className="row">
         <input className="rng" type="range" min="0" max="100" step="5" value={av} aria-label="Avance" onChange={e => setAv(e.target.value)} onPointerUp={commit} onKeyUp={commit} onBlur={commit} /><span className="pct">{Math.round(av)}%</span>
         {run && t.ops.length > 1 && <button className="btn" title="La tarea se parte: lo hecho queda cerrado y el resto sigue con los demás" onClick={() => up(s => E.salir(s, t.id, op))}>{opName(S, op)} sale</button>}
-        {run ? <button className="btn" title="Parte la tarea: cierra lo hecho hasta ahora. Elegís si lo que falta sigue en la cola o queda frenado" onClick={() => setDlg('frenar')}>Pausar</button> : <><button className="btn" onClick={() => iniciarConAviso(S, up, ui, t.id)}>{pausa ? 'Reanudar' : 'Iniciar'}</button><button className="btn" title="Para el trabajo por días: lo que falta queda frenado" onClick={() => setDlg('frenar')}>Frenar</button></>}
+        {run ? <button className="btn" title="Parte la tarea: cierra lo hecho hasta ahora. Elegís si lo que falta sigue en la cola o queda frenado" onClick={() => setDlg('frenar')}>Pausar</button> : <><button className="btn" onClick={() => pausa ? setDlg('reanudar') : iniciarConAviso(S, up, ui, t.id)}>{pausa ? 'Reanudar' : 'Iniciar'}</button><button className="btn" title="Para el trabajo por días: lo que falta queda frenado" onClick={() => setDlg('frenar')}>Frenar</button></>}
         <button className="btn pri-b" onClick={() => { setReal(llev > 0 ? llev : t.hh); setFin(true); }}>Finalizar</button>
         {run && t.turno !== 'ambos' && (() => { const ta = E.turnoAhora(S, t.ops); return ta && ta !== t.turno; })() && <button className="btn warn-b" title="La tarea sigue corriendo: lo hecho queda en su turno y desde ahora cuenta en el otro" onClick={() => up(s => E.pasarTurno(s, t.id, t.turno === 'extra' ? 'normal' : 'extra'))}>Ahora es turno {t.turno === 'extra' ? 'normal' : 'extra'}: seguir ahí</button>}
         {(llev > 0 || t.avance > 0 || t.pausada || t.parte) && !run && t.turno !== 'ambos' && <button className="btn" title={t.turno === 'extra' ? 'Lo hecho queda en horas extra; lo que falta pasa al turno normal' : 'Lo hecho queda en el turno normal; lo que falta pasa a horas extra'} onClick={() => up(s => E.pasarTurno(s, t.id, t.turno === 'extra' ? 'normal' : 'extra'))}>{t.turno === 'extra' ? 'Seguir en turno normal' : 'Seguir en horas extra'}</button>}
@@ -2736,7 +2780,7 @@ function TallerTask({ t }) {
   const [abierta, setAbierta] = useState(false), vis = abierta || fin;   // 17/12: cada tarea es una fila de un renglón; al tocarla se abre con sus datos y botones
   const estC = 'est e-' + (fre ? 'fren' : pausa ? 'pausa' : run ? 'enproceso' : estDe(t).replace(' ', '')), estT = fre ? 'frenada' : run ? 'en curso' : pausa ? 'en pausa' : estTxt(estDe(t));
   return <div className={'ttask fila' + (run ? ' run' : '') + (fre ? ' fren' : '') + (vis ? ' abierta' : '')}>
-    {dlg === 'frenar' && <FrenarDlg id={t.id} pausa={run} onClose={() => setDlg(null)} />}{dlg === 'retomar' && <RetomarDlg id={t.id} onClose={() => setDlg(null)} />}
+    {dlg === 'frenar' && <FrenarDlg id={t.id} pausa={run} onClose={() => setDlg(null)} />}{dlg === 'retomar' && <RetomarDlg id={t.id} onClose={() => setDlg(null)} />}{dlg === 'reanudar' && <ReanudarDlg id={t.id} onClose={() => setDlg(null)} />}
     <button type="button" className="tfila" aria-expanded={vis} title={vis ? 'Cerrar' : 'Ver datos y botones'} onClick={() => { if (fin) setFin(false); setAbierta(!vis); }}>
       <span className={estC}>{estT}</span>
       <b className="tf-n">{E.esProximo(t) && <span className="mk prox" title="Próximo a realizar">⏭</span>} {etiqueta(V, t)}</b>
@@ -2758,7 +2802,7 @@ function TallerTask({ t }) {
       <div className="row"><span className="mut">Proyectado {fHM(t.hh)} ·</span><Desvio real={real} plan={t.hh} /></div>
       <div className="tbtns"><button className="btn big t-fin" onClick={() => cerrarTarea(up, ui, t.id, real, true)}>Confirmar</button><button className="btn big" onClick={() => setFin(false)}>Cancelar</button></div></div>
       : <div className="tbtns">
-        {run ? <button className="btn big t-pausa" onClick={() => setDlg('frenar')}><svg className="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" /></svg>Pausar</button> : <button className="btn big t-ini" onClick={() => iniciarConAviso(S, up, ui, t.id)}><svg className="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>{pausa ? 'Reanudar' : 'Iniciar'}</button>}
+        {run ? <button className="btn big t-pausa" onClick={() => setDlg('frenar')}><svg className="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" /></svg>Pausar</button> : <button className="btn big t-ini" onClick={() => pausa ? setDlg('reanudar') : iniciarConAviso(S, up, ui, t.id)}><svg className="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>{pausa ? 'Reanudar' : 'Iniciar'}</button>}
         <button className="btn big t-fin" onClick={() => { setReal(llev > 0 ? llev : t.hh); setFin(true); }}>Finalizar</button>
         {run && t.turno !== 'ambos' && (() => { const ta = E.turnoAhora(S, t.ops); return ta && ta !== t.turno; })() && <button className="btn big warn-b" onClick={() => up(s => E.pasarTurno(s, t.id, t.turno === 'extra' ? 'normal' : 'extra'))}>Ahora es turno {t.turno === 'extra' ? 'normal' : 'extra'}: seguir ahí</button>}
         {(llev > 0 || t.avance > 0 || t.pausada || t.parte) && !run && t.turno !== 'ambos' && <button className="btn" onClick={() => up(s => E.pasarTurno(s, t.id, t.turno === 'extra' ? 'normal' : 'extra'))}>{t.turno === 'extra' ? 'Seguir en turno normal' : 'Seguir en horas extra'}</button>}

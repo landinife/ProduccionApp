@@ -526,9 +526,15 @@ export function llevado(S, t, hasta) {
 // Parte una tarea en dos: lo hecho hasta ahora (terminado, con su tiempo real) y el resto, que vuelve a la cola.
 // La primera vez la tarea original pasa a ser el "resumen" de sus partes; las siguientes suman una parte más.
 // corte: fecha y hora en que se cierra lo hecho (por ejemplo, el cierre de ayer si el operario faltó hoy). Sin corte, es ahora.
-export function partir(S, id, { ops, correr, turno, desde, corte, fab } = {}) {
-  const t = S.tareas.find(x => x.id === id); if (!t || !isLeaf(S, id)) return S;
+// inicioReal (21/12): hora en que en realidad arrancó este tramo, cuando en la app se tocó Iniciar más tarde (si no, una pausa
+// a una hora anterior a ese Iniciar no tenía horas hechas y la tarea volvía a pendiente sin partirse, perdiendo el tramo).
+export function partir(S, id, { ops, correr, turno, desde, corte, fab, inicioReal } = {}) {
+  let t = S.tareas.find(x => x.id === id); if (!t || !isLeaf(S, id)) return S;
   const ahora = nowDT(), now = corte && corte < ahora ? corte : ahora, H = Number(t.hh) || 0, av = Number(t.avance) || 0;
+  if (inicioReal && inicioReal < now) {
+    const ic = { ...t, crono: { acum: t.crono ? Number(t.crono.acum) || 0 : 0, desde: inicioReal }, inicio: !t.inicio || t.inicio > inicioReal ? inicioReal : t.inicio };
+    S = { ...S, tareas: S.tareas.map(x => x.id === id ? ic : x) }; t = ic;
+  }
   let L = r2(llevado(S, t, now));
   const ultRet = (t.frenoHist || []).length ? t.frenoHist[t.frenoHist.length - 1].retomada : null;   // última retomada (si la tarea estuvo frenada)
   if (corte && L < 0.05 && !t.crono && t.inicio && t.inicio < now && (t.estado === 'en proceso' || (esPend(t) && ultRet && ultRet < now)))   // en proceso, o retomada, sin cronómetro: lo hecho sale del calendario
@@ -691,9 +697,9 @@ const soltarFreno = (x, now) => x.frenada ? (x.frenada.desde && now < x.frenada.
 // Sin fecha no ocupa el calendario; con fecha queda en el primer hueco desde ese día.
 // Lo que venía pegado detrás en el operario se adelanta (si está activado "adelantar las que vienen detrás").
 // desde: fecha y hora en que se frenó (puede ser anterior a ahora: lo hecho se cierra ahí y lo de después no cuenta)
-export function frenar(S, id, { motivo, nota, hasta, desde, horaHasta, fab } = {}) {
+export function frenar(S, id, { motivo, nota, hasta, desde, horaHasta, fab, inicioReal } = {}) {
   const t0 = S.tareas.find(x => x.id === id); if (!t0 || t0.estado === 'terminada' || !isLeaf(S, id)) return { S, id, n: 0 };
-  const now = nowDT(), corte = desde && desde < now ? desde : now; let S1 = partir(S, id, { corte, fab });
+  const now = nowDT(), corte = desde && desde < now ? desde : now; let S1 = partir(S, id, { corte, fab, inicioReal });
   const nueva = S1.tareas.find(x => !S.tareas.some(y => y.id === x.id) && x.estado !== 'terminada'), rid = nueva ? nueva.id : id;
   const r = S1.tareas.find(x => x.id === rid), ini0 = r.inicio, finPlan = ini0 && r.ops.length ? finOf(S1, r) : null;
   const fr = { motivo: motivo || 'Otro', nota: (nota || '').trim(), desde: corte, hasta: hasta || null, ...(hasta && horaHasta ? { hastaHora: horaHasta } : {}) };
