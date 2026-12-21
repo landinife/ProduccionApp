@@ -164,6 +164,9 @@ const AYUDA = [
   { k: ['Reanudar ·'], sirve: 'Vuelve a poner en curso una pieza en pausa, desde ahora o desde la hora en que en realidad se retomó.',
     pasos: ['Elegí el día y la hora en que se retomó («Ahora» si es en este momento).', 'Tocá «Reanudar».'],
     ojo: ['No puede ser antes de la pausa ni después de ahora.', 'Si el operario tiene otra tarea en curso, se pausa a la hora elegida y lo que le falta sigue en la cola.'] },
+  { k: ['Rearmar tramos ·'], sirve: 'Arma las partes de una tarea que se frenó antes del 21/12 y no quedó partida (se perdieron las horas hechas antes de cada frenada).',
+    pasos: ['Elegí el día y la hora en que empezó el primer tramo.', 'Revisá la tabla: cada tramo va de una retomada a la frenada siguiente, con sus horas.', 'Tocá «Rearmar tramos».'],
+    ojo: ['Las horas salen del horario laboral entre esas horas; si el operario hizo otra cosa en el medio, corregí las horas reales en el editor de cada parte.', 'Solo aparece en tareas frenadas sin partes. Se deshace con ↶.'] },
   { k: ['Retomar ·'], sirve: 'Vuelve a poner en marcha una pieza frenada o pausada.',
     pasos: ['Elegí quiénes la retoman.', 'Si ya tienen otra en curso, decidí: que siga con esa (esta va a la cola) o pausar esa y arrancar esta ahora.', 'Elegí desde cuándo: ya retomó a esa hora, solo programarla (desde ahora), en el primer hueco libre o un día puntual.'],
     ojo: ['Se puede retomar desde una hora anterior a la frenada actual.', '«Solo programarla» no cuenta horas trabajadas: la deja en la cola desde ahora.'] },
@@ -787,6 +790,33 @@ function ReanudarDlg({ id, onClose }) {
       {lim && <small className="hint">Se pausó el {fDT(lim)}.</small>}
       {!esAhora && cuando && cuando <= ahoraDT && <small className="hint">Queda en curso desde el {fDT(cuando)}: el tiempo desde esa hora cuenta como trabajado.</small>}</div>
     {otras.length > 0 && <p className="mut">{t.ops.map(o => opName(S, o)).join(' y ')} {otras.length === 1 ? 'tiene en curso' : 'tienen en curso'} {cuales}: se {otras.length === 1 ? 'pausa' : 'pausan'} a la hora elegida y lo que falta sigue en la cola.</p>}
+  </Modal>, document.body);
+}
+// Rearmar tramos desde las frenadas (21/12): para las tareas frenadas antes del arreglo, que quedaron sin partes ni horas hechas
+function RearmarDlg({ id, onClose, onListo }) {
+  const { S, up, ui } = useApp(); const t = S.tareas.find(x => x.id === id);
+  const p0 = t && [...(t.frenoHist || [])].filter(h => h.desde).sort((a, b) => a.desde < b.desde ? -1 : 1)[0];
+  const [dia, setDia] = useState(() => p0 ? p0.desde.slice(0, 10) : E.today()), [hora, setHora] = useState('');
+  if (!t || !p0) return null;
+  const ini = dia && hora ? dia + 'T' + hora : null, R = ini ? E.tramosFrenadas(S, t, ini) : null, mal = ini && ini >= p0.desde;
+  const fc = dt => dt ? `${fDia(dt.slice(0, 10))} ${dt.slice(11, 16)}` : '—';
+  const ok = () => {
+    if (!ini) { ui.toast('Elegí el día y la hora en que empezó el primer tramo'); return; }
+    if (mal) { ui.toast(`Tiene que ser antes de la primera frenada (${fDT(p0.desde)})`); return; }
+    if (!R || !R.ok) { ui.toast('Con esa hora algún tramo queda sin horas: revisá el inicio'); return; }
+    up(s => E.rearmarTramos(s, id, ini));
+    ui.toast(`Tramos rearmados: ${R.tramos.length} ${R.tramos.length === 1 ? 'tramo cerrado' : 'tramos cerrados'} con ${fHM(R.hecho)} reales. Podés deshacerlo arriba.`); onClose(); onListo && onListo(); };
+  return createPortal(<Modal title={'Rearmar tramos · ' + t.nombre} onClose={onClose} foot={<><span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" onClick={ok}>Rearmar tramos</button></>}>
+    <p className="mut">Esta tarea se frenó {t.frenoHist.length === 1 ? 'una vez' : t.frenoHist.length + ' veces'} pero no quedó partida: se perdió lo hecho antes de cada frenada. Con la hora en que empezó el primer tramo se arman las partes con sus horas, usando las fechas de cada frenada y retomada.</p>
+    <div className="fld"><span>¿Cuándo empezó el primer tramo?</span><div className="row">
+      <input type="date" value={dia} max={p0.desde.slice(0, 10)} onChange={e => setDia(e.target.value)} />
+      <input type="time" value={hora} aria-label="Hora en que empezó" onChange={e => setHora(e.target.value)} /></div>
+      <small className={'hint' + (mal ? ' bad' : '')}>{mal ? `Tiene que ser antes de la primera frenada (${fDT(p0.desde)}).` : `La primera frenada fue el ${fDT(p0.desde)}.`}</small></div>
+    {R && !mal && <div className="scroll"><table className="tt"><thead><tr><th>#</th><th>Desde → hasta</th><th className="num">HH reales</th><th>Después</th></tr></thead>
+      <tbody>{R.tramos.map((x, i) => <tr key={i} className="done"><td>{i + 1}</td><td>{fc(x.ini)} → {fc(x.fin)}</td><td className="num">{x.hh > 0 ? fHM(x.hh) : <span className="bad">sin horas</span>}</td><td>{x.pausa.motivo || 'Frenada'}{x.pausa.retomada ? ` · retomada ${fc(x.pausa.retomada)}` : ''}</td></tr>)}
+        <tr><td>{R.tramos.length + 1}</td><td>{R.desde ? fc(R.desde) : '—'} → {E.estaFrenada(t) ? 'frenada' : '…'}</td><td className="num"><span className="mut">faltan {fHM(R.falta)}</span></td><td>{E.estaFrenada(t) ? 'sigue frenada' : E.corriendo(t) ? 'sigue en curso' : 'sigue abierta'}</td></tr></tbody>
+      <tfoot><tr className="par"><td colSpan="2"><b>Total hecho</b></td><td className="num"><b>{fHM(R.hecho)}</b></td><td></td></tr></tfoot></table></div>}
+    <p className="mut">Las horas de cada tramo salen del horario laboral del operario entre esas horas. Después se pueden corregir en el editor de cada parte. Se deshace con ↶.</p>
   </Modal>, document.body);
 }
 function RetomarDlg({ id, onClose }) {
@@ -2275,6 +2305,7 @@ function Proyectos({ pv = false, tl = false }) {
 function TaskEditor({ id, draft, onClose }) {
   const { S, V, up, ui, pm } = useApp();
   const orig = id ? S.tareas.find(t => t.id === id) : draft;
+  const [rearmar, setRearmar] = useState(false);   // 21/12: ventana Rearmar tramos desde las frenadas
   const [hhTocado, setHhTocado] = useState(!!id); const [t, setT] = useState(orig); const [procs, setProcs] = useState([]); const [procsF, setProcsF] = useState(false); /* pieza nueva (29/11): otros procesos que se suman como partes al guardar */ const [predOpen, setPredOpen] = useState(false); const [pq, setPq] = useState(''); const [calOp, setCalOp] = useState(false); const [calOtro, setCalOtro] = useState(false); const [askFin, setAskFin] = useState(false);
   if (!orig || !t) return null;
   const isNew = !id, parent = !!id && !!V.D[id] && V.D[id].parent, root = !t.parentId;
@@ -2350,7 +2381,7 @@ function TaskEditor({ id, draft, onClose }) {
   return <Modal title={isNew ? (t.parentId ? 'Nueva tarea hija' : t.tipo === 'rep' ? 'Nuevo repuesto' : 'Nueva pieza') : 'Editar tarea'} onClose={onClose} foot={foot} footCls="foot1">
     {orig.tercerizada && <p className="note terc">{tercTxt(orig)}{orig.tercNota ? ` · ${orig.tercNota}` : ''}. Cuenta como finalizada; no ocupa operarios ni horas de planta.</p>}
     {E.estaFrenada(orig) && <p className="note fren">⏸ Frenada · {txtFreno(orig)}{orig.frenada.nota ? ` · ${orig.frenada.nota}` : ''}. {orig.inicio ? `Programada para ${fDT(orig.inicio)}.` : 'No ocupa el calendario hasta que la retomes.'}</p>}
-    {!isNew && (orig.frenoHist || []).length > 0 && <p className="mut">Estuvo frenada {orig.frenoHist.length === 1 ? 'una vez' : orig.frenoHist.length + ' veces'}: {orig.frenoHist.map(h => `${h.motivo} (${fD((h.desde || '').slice(0, 10))} → ${fD((h.retomada || '').slice(0, 10))}${h.nota ? ', ' + h.nota : ''})`).join(' · ')}</p>}
+    {!isNew && (orig.frenoHist || []).length > 0 && <p className="mut">Estuvo frenada {orig.frenoHist.length === 1 ? 'una vez' : orig.frenoHist.length + ' veces'}: {orig.frenoHist.map(h => `${h.motivo} (${fD((h.desde || '').slice(0, 10))} → ${fD((h.retomada || '').slice(0, 10))}${h.nota ? ', ' + h.nota : ''})`).join(' · ')}{E.puedeRearmar(S, orig) && <> <button type="button" className="btn sm pri-b" onClick={() => setRearmar(true)}>Rearmar tramos desde las frenadas</button></>}</p>}{rearmar && <RearmarDlg id={orig.id} onClose={() => setRearmar(false)} onListo={onClose} />}
     <div className="form">
       <label className="g2">Pieza<input id="te-nom" value={t.nombre} onChange={e => set('nombre', e.target.value)} onBlur={alSalirNombre} autoFocus /></label>
       {isNew && root && t.tipo === 'rep' && (() => { const rc = E.recetaDe(S, t.nombre); return rc && (rc.items || []).length ? <p className="note g2">Este código tiene receta: al guardar se desglosa solo en {E.recetaN(rc.items) + (rc.op ? 1 : 0)} piezas, multiplicadas por la cantidad. Las horas y el operario se cargan en cada pieza.</p> : null; })()}
