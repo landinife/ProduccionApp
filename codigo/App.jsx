@@ -137,8 +137,11 @@ const AYUDA = [
   { k: ['Nueva receta', 'Editar receta'], sirve: 'Arma el árbol de un producto final: sus piezas, sus subconjuntos y cuántas lleva cada uno.',
     pasos: ['Escribí el producto final con su código y descripción, como viene en la OV/OC (la lista sugiere las piezas que ya conoce la app).', 'Si el producto tiene trabajo propio (por ejemplo armado o soldadura final), elegí la operación; si solo agrupa piezas, dejalo «sin trabajo propio».', 'Agregá cada pieza con «+ Pieza»: código y descripción, cantidad por 1 unidad del producto y, si querés, la operación.', 'Para un subconjunto, tocá «＋ Hija» en esa pieza y cargá las de adentro (la cantidad es por 1 unidad del subconjunto). Elegí su operación solo si tiene trabajo propio.', 'Guardá. Si la receta ya se usó en OV/OC sin finalizar, te pregunta si les llevás el cambio.'],
     ojo: ['Si no elegís la operación de una pieza, al desglosar se toma la de su historial, igual que las horas sugeridas.', 'Las cantidades de la OV/OC se calculan solas: pieza × producto (o lo que Restan, si se cargó).', 'Las piezas sin nombre se descartan al guardar.'] },
+  { k: ['Tiempos por proceso'], sirve: 'Muestra cuánto suele llevar cada proceso con nombre dentro de su operación (por ejemplo, en Fresado: Rectificado y Agujereado) y en qué piezas se hizo, para ver dónde conviene mejorar.',
+    pasos: ['Filtrá por operación o buscá un proceso.', 'Mirá «Por unidad» (promedio de las veces que se hizo), «De … a …» (la vez más rápida y la más lenta) y «HH totales» (cuántas horas se llevó en total).', 'Tocá un proceso para ver sus piezas, de la que más tarda por unidad a la que menos.'],
+    ojo: ['Solo entran las piezas terminadas del todo, con horas reales: si a una pieza le falta un proceso, todavía no figura.', 'Lo que se cargó sin nombre queda en «Sin nombre»; podés abrir esas tareas y ponérselo.', 'El promedio junta piezas distintas: compará también dentro de cada pieza.', 'No cuentan las fabricaciones descartadas, de stock ni sin fecha.'] },
   { k: ['Tiempos y Costos'], sirve: 'Junta cada pieza con todas las veces que se fabricó (tareas de la app, planilla vieja y cotizaciones) para sacar el tiempo promedio por unidad y el costo por unidad. Ese promedio es el que se sugiere al cargar la pieza de nuevo.',
-    pasos: ['Elegí arriba la serie: TPFR (repuestos), TPFD (proyectos), Otros o Sin código. Las piezas van ordenadas por el número correlativo (la última parte del código: 0001, 0002…); con «Orden» se ordenan por costo.', 'Buscá por código o nombre (Ctrl + B) o filtrá por operación o por «Costo incompleto».', 'Tocá una fila para abrir la pieza: arriba la ficha (material de StockApp, peso), después el costo por unidad por proceso y abajo cada fabricación por fecha.', 'En la ficha elegí el ítem de StockApp: el material por unidad sale de consumo × precio del ítem (el último que cargó ComprasApp; si está en $, se pasa a USD con el dólar de StockApp).', 'Para que varias piezas compartan el tiempo estándar, tildalas y tocá «Agrupar en familia», o manejalas desde «Familias».', '«Completar fichas desde el historial» propone material y peso por unidad de lo ya fabricado; «+ Cotizar» carga una estimación que no cuenta como tiempo real.'],
+    pasos: ['Elegí arriba la serie: TPFR (repuestos), TPFD (proyectos), Otros o Sin código. Las piezas van ordenadas por el número correlativo (la última parte del código: 0001, 0002…); con «Orden» se ordenan por costo.', 'Buscá por código o nombre (Ctrl + B) o filtrá por operación o por «Costo incompleto».', 'Tocá una fila para abrir la pieza: arriba la ficha (material de StockApp, peso), después el costo por unidad por proceso y abajo cada fabricación por fecha.', 'En la ficha elegí el ítem de StockApp: el material por unidad sale de consumo × precio del ítem (el último que cargó ComprasApp; si está en $, se pasa a USD con el dólar de StockApp).', 'Para que varias piezas compartan el tiempo estándar, tildalas y tocá «Agrupar en familia», o manejalas desde «Familias».', 'Con «Procesos» ves cuánto suele llevar cada proceso con nombre (Rectificado, Agujereado…) en todas las piezas.', '«Completar fichas desde el historial» propone material y peso por unidad de lo ya fabricado; «+ Cotizar» carga una estimación que no cuenta como tiempo real.'],
     ojo: ['Los costos se calculan con las tarifas de Configuración y los precios de hoy: al cambiar, se actualizan solos.', 'Las piezas sin ítem con precio usan, por ahora, el material genérico de Configuración × peso («precio genérico»).', 'En las piezas con hijas (por ejemplo soldadas) el costo suma el trabajo propio más el de todas sus hijas, con el desglose.', 'Con 1 o 2 fabricaciones el promedio sale marcado «pocos datos». Una fabricación descartada, de stock o sin fecha puntual no entra al promedio.'] },
   { k: ['Tercerizar'], sirve: 'Marca una o varias piezas como tercerizadas: las hace un proveedor externo y no la planta.',
     pasos: ['Escribí el proveedor (opcional).', 'Si sabés cuándo vuelve, elegí la fecha en «Vuelve el» (opcional).', 'Agregá una nota si hace falta (opcional).', 'Confirmá con el botón de abajo.'],
@@ -171,8 +174,8 @@ const AYUDA = [
     pasos: ['Elegí quiénes la retoman.', 'Si ya tienen otra en curso, decidí: que siga con esa (esta va a la cola) o pausar esa y arrancar esta ahora.', 'Elegí desde cuándo: ya retomó a esa hora, solo programarla (desde ahora), en el primer hueco libre o un día puntual.'],
     ojo: ['Se puede retomar desde una hora anterior a la frenada actual.', '«Solo programarla» no cuenta horas trabajadas: la deja en la cola desde ahora.'] },
   { k: ['⚙ Nuevo proceso'], sirve: 'Agrega a una pieza otro proceso (por ejemplo soldadura o corte) con su propio operario y su propio tiempo.',
-    pasos: ['Elegí el proceso.', 'Elegí el operario (opcional). Con «📅 Ver calendario» ves sus horas libres.', 'Marcá si está «Por hacer» o «Ya se hizo».', 'Confirmá con «⚙ Agregar proceso».'],
-    ojo: ['Si ningún operario tiene ese proceso cargado, la lista muestra a todos.'] },
+    pasos: ['Elegí el proceso.', 'Ponele un nombre (opcional) para saber qué se hace con esa operación: por ejemplo «Chavetero» en un Fresado. Se ve en la tarea como «Chavetero · Fresado».', 'Elegí el operario (opcional). Con «📅 Ver calendario» ves sus horas libres.', 'Marcá si está «Por hacer» o «Ya se hizo».', 'Confirmá con «⚙ Agregar proceso».'],
+    ojo: ['Si ningún operario tiene ese proceso cargado, la lista muestra a todos.', 'El nombre se puede poner o cambiar después: abrí la tarea del proceso y completá «Nombre del proceso».'] },
   { k: ['Editar tarea', 'Nueva pieza', 'Nuevo repuesto', 'Nueva tarea hija'], sirve: 'Es la ficha de una pieza o repuesto: acá se cargan sus datos y desde acá también se la puede frenar, retomar, tercerizar, duplicar o borrar.',
     pasos: ['Completá el nombre (Pieza), la Cantidad y, en repuestos, cuántas Restan.', 'Si corresponde, cargá Cliente, Entrega comprometida y la fecha de carga de la orden.', 'Elegí la Prioridad (alta, media o baja), la Operación y el Turno.', 'Cargá las horas-hombre planificadas. Si la pieza ya se fabricó antes, el botón «Sugerir» propone el tiempo según el historial.', 'Tocá «Guardar».'],
     ojo: ['«Es solo un grupo» es para pasos sin trabajo propio: suman lo que tienen adentro.', '«Fecha fijada a mano 📌»: la tarea no se corre cuando cambian las etapas anteriores.', 'Las horas adicionales cuentan solo para el costo.'] },
@@ -214,7 +217,7 @@ const AYUDA = [
     pasos: ['Las piezas van agrupadas por proyecto, caso de Post Venta, Taller o Repuestos; tocá un grupo para abrirlo.', 'Tocá «✎ Cargar ficha» y elegí el ítem de StockApp, «Sale de chapa (nesting)» o «No consume material de stock». Al guardar, la pieza queda marcada «✓ Material cargado».', 'Cuando termines tocá «Listo», o «Más tarde» para seguir después.'],
     ojo: ['Una pieza aparece una sola vez por código, con la cantidad sumada.', 'Las que quedan sin material siguen en Material → «Piezas sin ficha de material».', 'Solo los administradores pueden cargar la ficha.'] },
   { k: ['Ficha de '], sirve: 'La ficha guarda, por código de pieza, cómo se fabrica: su familia de tiempo y el material que consume. Vale para todas las veces que se fabrica.',
-    pasos: ['Elegí la «Familia de tiempo» (piezas que se fabrican igual y llevan el mismo tiempo) o «Sin familia (tiempo propio)». Si es por unión, cargá las uniones soldadas.', 'En «Material de la pieza» elegí el ítem de StockApp, «Sale de chapa (nesting)», «No consume material de stock» o el de la familia.', 'Cargá el largo del plano (mm) y el corte de serrucho (mm) si es distinto del general.', 'Si es chapa, cargá el rectángulo de corte (lado 1 y lado 2, en mm).', 'En «Operaciones por defecto» cargá, en orden, las operaciones que lleva la pieza (por ejemplo Torneado y después Fresado) y, si querés, las horas por unidad de cada una.', 'Tocá «Guardar».'],
+    pasos: ['Elegí la «Familia de tiempo» (piezas que se fabrican igual y llevan el mismo tiempo) o «Sin familia (tiempo propio)». Si es por unión, cargá las uniones soldadas.', 'En «Material de la pieza» elegí el ítem de StockApp, «Sale de chapa (nesting)», «No consume material de stock» o el de la familia.', 'Cargá el largo del plano (mm) y el corte de serrucho (mm) si es distinto del general.', 'Si es chapa, cargá el rectángulo de corte (lado 1 y lado 2, en mm).', 'En «Operaciones por defecto» cargá, en orden, las operaciones que lleva la pieza (por ejemplo Torneado y después Fresado) y, si querés, el nombre de lo que se hace (por ejemplo «Chavetero») y las horas por unidad de cada una.', 'Tocá «Guardar».'],
     ojo: ['Mientras no tenga material elegido aparece un aviso amarillo.', 'Una chapa que se cuenta en kg se cuesta por el peso por unidad.', 'Con 2 o más operaciones, al volver a cargar la pieza (a mano, importada o por receta) la app le arma los procesos: la primera es la operación de la pieza y las demás quedan como partes que arrancan cuando termina la anterior.', 'Las horas por unidad de la ficha son una estimación: sirven para cotizar y para las recetas mientras no haya registros reales.'] },
   { k: ['Agrupar en familia de tiempo'], sirve: 'Junta varias piezas en una familia de tiempo para estimar y repartir sus horas.',
     pasos: ['Elegí una familia existente o «+ Nueva familia» (con nombre).', 'Si es por unión, cargá las uniones de cada pieza: la ventana muestra las medidas juntas y el valor por unión.', 'Tocá «Agrupar».'],
@@ -697,7 +700,7 @@ function FrenarDlg({ id, pausa, onClose }) {
 // Horas por proceso de una pieza hecha en partes (28/11): debajo del total, cada proceso con sus horas (solo si hay más de uno).
 function ProcHH({ S, t, grande }) {
   const pr = E.procesosEns(S, t); if (!pr || pr.procesos.length < 2) return null;
-  return <span className={'phs' + (grande ? ' phs-g' : '')}>{pr.procesos.map(x => <span key={x.k} className={'ph' + (x.abiertas ? '' : ' ok')} title={`${x.nombre}: ${fN(x.hh)} HH planificadas${x.hhReal > 0 ? ` · ${fN(x.hhReal)} HH reales` : ''}${x.abiertas ? '' : ' · terminado'}`}><i>{x.nombre}</i><b>{fN(x.hh)}</b></span>)}</span>;
+  return <span className={'phs' + (grande ? ' phs-g' : '')}>{pr.procesos.map(x => <span key={x.k} className={'ph' + (x.abiertas ? '' : ' ok')} title={`${x.nombre}: ${fN(x.hh)} HH planificadas${x.hhReal > 0 ? ` · ${fN(x.hhReal)} HH reales` : ''}${x.abiertas ? '' : ' · terminado'}`}><i>{x.corto || x.nombre}</i><b>{fN(x.hh)}</b></span>)}</span>;
 }
 // Tramos de una pieza partida (2/12): al abrir la pieza, cada tramo con su operario, fechas, horas reales, unidades fabricadas y promedio por pieza.
 function TramosPadre({ t }) {
@@ -720,10 +723,12 @@ function TramosPadre({ t }) {
 }
 // Nuevo proceso (27/11): suma una parte de otra operación a la misma pieza (E.agregarProceso). Si el proceso es un corte,
 // usa E.agregarCorte (con la opción de restar esas horas de lo planificado). Cada proceso tiene su operario, sus horas y su tarifa.
+// 22/12: nombres de proceso ya usados, para elegirlos al escribir (así Rectificado se carga siempre igual y los tiempos se juntan)
+function ProcNoms({ id, op }) { const { S } = useApp(); const l = useMemo(() => E.nombresProc(S, op), [S.tareas, S.fichas, op]); return <datalist id={id}>{l.map(n => <option key={n} value={n} />)}</datalist>; }
 function ProcesoDlg({ id, onClose }) {
   const { S, up, ui } = useApp();
   const t0 = S.tareas.find(x => x.id === id), t = t0 && t0.parte ? S.tareas.find(x => x.id === t0.parentId) : t0;
-  const [opId, setOpId] = useState(''); const [ops, setOps] = useState([]); const [hh, setHh] = useState(1);
+  const [opId, setOpId] = useState(''); const [ops, setOps] = useState([]); const [hh, setHh] = useState(1); const [nom, setNom] = useState('');   // 22/12: nombre del proceso (qué se hace con esa operación)
   const [hecho, setHecho] = useState(false); const [dia, setDia] = useState(E.today()); const [hora, setHora] = useState('');
   const [restar, setRestar] = useState(true);
   const [calOp, setCalOp] = useState(false);   // 02/12: calendario de los operarios para elegir quién y cuándo
@@ -748,14 +753,16 @@ function ProcesoDlg({ id, onClose }) {
       up(s => E.agregarCorte(s, t.id, { ops, hh, inicio, hecho, restar: restar && abierta }));
       ui.toast(hecho ? `Corte cargado: ${fHM(hh)} de ${ops.map(o => opName(S, o)).join(', ')}` : 'Corte agregado a la pieza');
     } else {
-      up(s => E.agregarProceso(s, t.id, { operacionId: opId, ops, hh, inicio, hecho }));
-      ui.toast(primeroEns ? `Proceso agregado al ensamblaje: ${opNom}. No espera a sus piezas: arranca cuando lo programes.` : `Proceso agregado: ${opNom}. Arranca después de la parte anterior.`);
+      up(s => E.agregarProceso(s, t.id, { operacionId: opId, ops, hh, inicio, hecho, nom }));
+      ui.toast(primeroEns ? `Proceso agregado al ensamblaje: ${E.limpiaProc(nom) ? E.limpiaProc(nom) + ' · ' : ''}${opNom}. No espera a sus piezas: arranca cuando lo programes.` : `Proceso agregado: ${E.limpiaProc(nom) ? E.limpiaProc(nom) + ' · ' : ''}${opNom}. Arranca después de la parte anterior.`);
     }
     onClose(); };
   return createPortal(<Modal title={'⚙ Nuevo proceso · ' + base} onClose={onClose} foot={<><span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" onClick={ok}>⚙ Agregar proceso</button></>}>
     {ens ? <p className="mut">Suma un proceso propio a este ensamblaje (por ejemplo soldadura o armado del conjunto), además de lo que tienen adentro sus piezas. Tiene su operario, sus horas y su tarifa; el ensamblaje suma sus piezas más este proceso. {primeroEns ? 'No espera a las piezas: elegís vos cuándo empieza.' : 'Arranca cuando termina el proceso anterior del ensamblaje.'}</p>
       : <p className="mut">Suma una parte de otro proceso a esta pieza, con el mismo código: por ejemplo, fresado después de tornería, o un corte de material. Cada proceso tiene su operario, sus horas y su tarifa, y arranca cuando termina el anterior.</p>}
     <label className="fld">Proceso<select value={opId} onChange={e => { setOpId(e.target.value); setOps([]); }} aria-label="Proceso"><option value="">Elegí el proceso…</option>{S.operaciones.map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select></label>
+    {!esCorte && <label className="fld">Nombre del proceso (opcional)<ProcNoms id="dl-pr" op={opId} /><input id="pr-nom" list="dl-pr" value={nom} maxLength={60} placeholder="Qué se hace: por ejemplo Chavetero" onChange={e => setNom(e.target.value)} />
+      {opId && <small className="hint">Se va a ver: {base} ({E.limpiaProc(nom) ? E.limpiaProc(nom) + ' · ' : ''}{opNom})</small>}</label>}
     {opId && !esCorte && <small className="hint">{vh ? `Tarifa: US$ ${fN(vh.valor)} por hora` : 'Este proceso no tiene tarifa cargada: el costo quedará incompleto.'}</small>}
     <div className="fld"><span>{hecho ? 'Quién lo hizo' : '¿Quién lo hace?'}{!hecho && <small className="mut"> (opcional)</small>}{opId && !opsDe.length && <small className="mut"> · ningún operario tiene este proceso cargado; se muestran todos</small>}</span>
       <div className="togs">{(opsDe.length ? opsDe : S.operarios.filter(o => o.activo)).map(o => <button key={o.id} type="button" className={'togb' + (ops.includes(o.id) ? ' on' : '')} onClick={() => tog(o.id)}>{o.nombre}</button>)}<button type="button" className="btn sm" title="Mirar el calendario de los operarios: días y horas libres. Al tocar un día, lo usa como inicio de este proceso" onClick={() => setCalOp(true)}>📅 Ver calendario</button></div></div>
@@ -1452,13 +1459,14 @@ function TaskTable({ roots, tipo, vis, collapsed, toggle, orden, universo, conFi
   const GJ = {}; { let gi = -1, cur = null; rows.forEach(({ t, depth, hasKids }, i) => { if (depth === 0) cur = hasKids ? ++gi : null; if (cur === null) return;
     const sig = rows[i + 1]; GJ[t.id] = { c: GJ_PAL[cur % GJ_PAL.length], ini: depth === 0, fin: !sig || sig.depth === 0 }; }); }
   const marcaJunta = t => { if (t.parte && t.parentId) { const ps = E.ordenarPartes(V.kids[t.parentId] || []).filter(x => x.parte); const i = ps.findIndex(x => x.id === t.id);
-      return ps.length > 1 && i >= 0 ? <span className="tjun" title={`Parte ${i + 1} de ${ps.length} de la misma pieza: se suman para las horas, el promedio y el costo`}>{t.corte ? '✂ ' : ''}parte {i + 1} de {ps.length}</span> : null; }
+      return ps.length > 1 && i >= 0 ? <span className={'tjun' + (t.procNom ? ' tjun-n' : '')} title={`${t.procNom ? t.procNom + ' · ' + operName(S, t.operacionId) + '. ' : ''}Parte ${i + 1} de ${ps.length} de la misma pieza: se suman para las horas, el promedio y el costo`}>{t.procNom ? <><b>{t.procNom}</b> {i + 1}/{ps.length}</> : <>{t.corte ? '✂ ' : ''}parte {i + 1} de {ps.length}</>}</span> : null; }
     if (t.partes) { const n = (V.kids[t.id] || []).filter(x => x.parte).length; if (!n) return null;
       // Si ya se hizo alguna parte y ninguna de las que faltan está corriendo, el padre está en pausa: dice cuál lo deja así (30/11)
-      const pa = E.partesAbiertas(S, t.id), ab = pa ? pa.abiertas : [], hecha = (V.kids[t.id] || []).some(x => x.parte && x.estado === 'terminada'), nomP = x => (x.nombre.match(/\(([^()]+)\)\s*$/) || [, x.nombre])[1];
+      const pa = E.partesAbiertas(S, t.id), ab = pa ? pa.abiertas : [], hecha = (V.kids[t.id] || []).some(x => x.parte && x.estado === 'terminada'), nomP = x => x.procNom || (x.nombre.match(/\(([^()]+)\)\s*$/) || [, x.nombre])[1];
       const pausa = hecha && ab.length > 0 && !ab.some(x => E.corriendo(x));
       if ((V.kids[t.id] || []).some(x => !x.parte)) return <span className="tjun tjun-p" title="Ensamblaje con procesos propios (por ejemplo soldadura o armado del conjunto): suma sus piezas más estos procesos">{n === 1 ? '1 proceso propio' : n + ' procesos propios'}</span>;   // 02/12
       return <span className={'tjun tjun-p' + (pausa ? ' warn' : '')} title={pausa ? `En pausa: falta finalizar ${ab.map(x => x.nombre).join(', ')}` : 'Pieza partida (por una pausa, un cambio de turno o el corte de material): suma sus partes'}>partida en {n}{pausa ? ` · en pausa: falta ${ab.map(nomP).join(', ')}` : ''}</span>; }
+    if (t.procNom) return <span className="tjun tjun-n" title={t.procNom + ' · ' + operName(S, t.operacionId)}><b>{t.procNom}</b></span>;
     return null; };
   // Flechas de la pieza original a sus partes (26/11): al partirse (pausa, frenada, cambio de turno o corte de material)
   // una línea baja desde la pieza original y una flecha llega a cada parte; la última cierra la línea.
@@ -1691,7 +1699,7 @@ function Gantt({ rows, entrega, color, collapsed, toggle, alto, todo, ts, pv }) 
     {rows.map(({ t, depth, hasKids }) => { const r = V.D[t.id]; const ok = r.estado === 'terminada'; const xr = esTerc(t) && t.tercFecha ? (E.diffDays(a, t.tercFecha) + 0.5) * W : null; return <div key={t.id} data-id={t.id} className={'g-row' + (hasKids ? ' par' : '') + (ok ? ' done' : '') + (esTerc(t) ? ' terc' : '') + (t.estado === 'en proceso' && !t.tercerizada ? ' enproc-row' : '') + (fila && fila.id === t.id ? ' g-mueve' : '') + (fila && fila.sobre === t.id ? (fila.zona === 'dentro' ? ' g-drop-in' : fila.zona === 'despues' ? ' g-drop-ab' : ' g-drop-ar') : '')}>
       <div className="g-left">{verPl && <PlanMarca t={t} />}<div className="tname" style={{ paddingLeft: `calc(var(--ind, 14px) * ${depth})` }}>
         <span className="g-grip" title="Arrastrá para subir o bajar la fila, o soltala en el medio de otra pieza para meterla adentro" aria-label="Mover fila" onPointerDown={e => moverFila(e, t)}>⠿</span>{hasKids ? <button className="tog" onClick={() => toggle(t.id)} aria-label="Desplegar">{collapsed.has(t.id) ? '▸' : '▾'}</button> : <span className="tog" />}
-        {ok && <span className={'g-ok' + (r.sin0 ? ' w0' : '') + (t.tercerizada ? ' terc' : '')} title={t.tercerizada ? tercTxt(t) : r.sin0 ? aviso0(r) : 'Finalizada'}>{t.tercerizada ? '↗' : '✓'}</span>}{sinF(t) && !esTerc(t) && <span className="g-ok w0" title={SINF_TXT}>!</span>}{E.estaFrenada(t) && <span className="g-fren" title={`Frenada · ${txtFreno(t)}`}>⏸</span>}<button className="tlink" title={t.nombre} onClick={() => ui.modal({ k: 'task', id: t.id })}>{t.nombre}</button><button className="g-add" title={'Agregar hijo a ' + t.nombre} aria-label="Agregar hijo" onClick={() => ui.modal({ k: 'task', draft: { ...E.blankTask(t.tipo, t.proyId), parentId: t.id, prioridad: t.prioridad } })}>＋</button></div><span className="num">{t.cant}</span></div>
+        {ok && <span className={'g-ok' + (r.sin0 ? ' w0' : '') + (t.tercerizada ? ' terc' : '')} title={t.tercerizada ? tercTxt(t) : r.sin0 ? aviso0(r) : 'Finalizada'}>{t.tercerizada ? '↗' : '✓'}</span>}{sinF(t) && !esTerc(t) && <span className="g-ok w0" title={SINF_TXT}>!</span>}{E.estaFrenada(t) && <span className="g-fren" title={`Frenada · ${txtFreno(t)}`}>⏸</span>}<button className="tlink" title={t.nombre} onClick={() => ui.modal({ k: 'task', id: t.id })}>{t.nombre}</button>{t.procNom && <span className="tjun tjun-n" title={t.nombre}><b>{t.procNom}</b></span>}<button className="g-add" title={'Agregar hijo a ' + t.nombre} aria-label="Agregar hijo" onClick={() => ui.modal({ k: 'task', draft: { ...E.blankTask(t.tipo, t.proyId), parentId: t.id, prioridad: t.prioridad } })}>＋</button></div><span className="num">{t.cant}</span></div>
       <div className="g-right" style={{ width: N * W, backgroundImage: semanas + ',' + bg }}>
         <i className="g-today" style={{ left: xHoy }} />{xEnt !== null && <i className="g-due" style={{ left: xEnt }} />}
         {r.inicio && r.fin && <div className={'g-bar' + (r.parent ? ' par' : '') + (t.empuje && !ok ? ' pushed' : '') + (ok ? ' ok' : '') + (t.estado === 'en proceso' && !t.tercerizada ? ' enproc' : '') + (r.sigueProc ? ' sigue' : '') + (t.tercerizada ? ' terc' : '') + (t.manual ? ' manual' : '') + (arr && arr.id === t.id ? ' drag' : '')} style={{ left: x(r.inicio) + (arr && arr.id === t.id ? arr.d * W : 0), width: Math.max(6, x(r.fin) - x(r.inicio)), '--c': color }}
@@ -2326,9 +2334,9 @@ function TaskEditor({ id, draft, onClose }) {
   const cod = E.codOp(S, t.nombre), hist = !parent && !t.corte ? E.historial(S, t.nombre) : null, recs = !parent ? E.recomendar(S, { ...t, hh }) : [];
   const alSalirNombre = () => { if (parent) return; const a = E.autoCompletar(S, t, !hhTocado);
     const fo = isNew && !t.corte && (!procs.length || procsF) ? E.fichaOps(S, E.claveCod(t.nombre)) : [], u = E.unidadesDe(t), hu = o => Number(o.hhU) > 0 ? Math.round(Number(o.hhU) * u * 100) / 100 : '';   // 17/12: operaciones por defecto de la ficha (se recalculan con la cantidad)
-    if (fo.length) { a.operacionId = fo[0].operacionId; a.opAuto = false;
+    if (fo.length) { a.operacionId = fo[0].operacionId; a.opAuto = false; if (fo[0].nom && !t.procNom) a.procNom = fo[0].nom;
       if (fo.length > 1) { if (hu(fo[0]) && !hhTocado) a.hh = hu(fo[0]); else if (!hhTocado) delete a.hh;   // el promedio de la pieza entera no vale para un solo proceso
-        setProcs(l => fo.slice(1).map((o, i) => ({ operacionId: o.operacionId, op: (l[i] || {}).op || '', hh: hu(o) || (l[i] || {}).hh || '' }))); if (!procsF) ui.toast(`La ficha tiene ${fo.length} operaciones: se cargaron como procesos de la pieza`); setProcsF(true); }
+        setProcs(l => fo.slice(1).map((o, i) => ({ operacionId: o.operacionId, nom: o.nom || (l[i] || {}).nom || '', op: (l[i] || {}).op || '', hh: hu(o) || (l[i] || {}).hh || '' }))); if (!procsF) ui.toast(`La ficha tiene ${fo.length} operaciones: se cargaron como procesos de la pieza`); setProcsF(true); }
       else if (hu(fo[0]) && !hhTocado && !(a.hh > 0)) a.hh = hu(fo[0]); }
     if (Object.keys(a).length) setT(p => ({ ...p, ...a })); };
   const save = (conf, meter, aus) => {   // aus: { sin: [operarios a sacar] } o { ok: true } (respuesta al aviso de operario ausente); meter: true = pausar lo que estaba en curso a la hora de inicio, false = guardar sin pausar (sin dato: pregunta)
@@ -2341,7 +2349,7 @@ function TaskEditor({ id, draft, onClose }) {
     const rOrig = orig.restan ?? null, rNuevo = t.restan === '' || t.restan == null ? null : Number(t.restan);
     const cambiaR = t.tipo === 'rep' && (rNuevo !== (rOrig == null ? null : Number(rOrig)) || (rNuevo != null && Number(t.cant) !== Number(orig.cant)));
     const viaR = cambiaR && !isNew && !parent && hh === (Number(orig.hh) || 0);
-    const x = { ...t, hh, cant: Number(t.cant) || 0, restan: rNuevo != null && rNuevo < (Number(t.cant) || 0) ? rNuevo : null, ...(viaR ? { cant: orig.cant, restan: orig.restan ?? null } : {}), avance: Math.min(100, Math.max(0, Number(t.avance) || 0)), hhReal: Number(t.hhReal) || 0, hhExtra: Number(t.hhExtra) || 0 };
+    const x = { ...t, ...(t.procNom != null ? { procNom: t.partes || t.corte ? '' : E.limpiaProc(t.procNom) } : {}), hh, cant: Number(t.cant) || 0, restan: rNuevo != null && rNuevo < (Number(t.cant) || 0) ? rNuevo : null, ...(viaR ? { cant: orig.cant, restan: orig.restan ?? null } : {}), avance: Math.min(100, Math.max(0, Number(t.avance) || 0)), hhReal: Number(t.hhReal) || 0, hhExtra: Number(t.hhExtra) || 0 };
     if (x.estado !== 'terminada') { x.tercerizada = false; x.sinFecha = false; }   // si deja de estar finalizada, deja de ser tercerizada
     if (!E.esPend(x)) x.proximo = null; else if (x.estado === 'proximo') x.proximo = x.proximo || E.nowDT(); else x.proximo = null;   // al iniciarla o finalizarla deja de estar en Próximo a realizar
     if (x.estado === 'terminada') { x.avance = 100; if (!x.finReal && !x.sinFecha) x.finReal = E.nowDT(); if (x.sinFecha) { x.finReal = null; x.realFin = false; } if (x.realFin && !(x.inicio && x.finReal > x.inicio)) x.realFin = false; } else { x.finReal = null; x.realFin = false; }
@@ -2367,8 +2375,8 @@ function TaskEditor({ id, draft, onClose }) {
     let r = null; const rcD = isNew && root && x.tipo === 'rep' ? E.recetaDe(S, x.nombre) : null, desg = !!(rcD && (rcD.items || []).length);
     let sIni = null, sFin = null; const upF = fn => up(s => { const n = fn(s); sIni = s; sFin = n; return n; });   // 18/12: para ver qué piezas nuevas quedaron sin ficha de material
     upF(s => { const s0 = pisa.length ? E.pausarEnCurso(s, x.ops, x.id) : corta.length && meter ? E.interrumpir(s, x, x.inicio, retoma) : s; let s2 = E.patchTask(isNew ? { ...s0, tareas: [...s0.tareas, x] } : s0, x.id, x, mover);
-      if (isNew) (pVal || []).forEach(p => { const o = { ops: p.op ? [p.op] : [], hh: Number(p.hh) || 0 }; s2 = /corte/i.test(operName(s2, p.operacionId)) ? E.agregarCorte(s2, x.id, { ...o, restar: false }) : E.agregarProceso(s2, x.id, { ...o, operacionId: p.operacionId }); });
-      if (desg) s2 = E.desglosar(s2, x.id).S;   // 17/12: el código tiene receta → se arma solo el árbol de piezas
+      if (isNew) (pVal || []).forEach(p => { const o = { ops: p.op ? [p.op] : [], hh: Number(p.hh) || 0 }; s2 = /corte/i.test(operName(s2, p.operacionId)) ? E.agregarCorte(s2, x.id, { ...o, restar: false }) : E.agregarProceso(s2, x.id, { ...o, operacionId: p.operacionId, nom: p.nom }); });
+      if (desg) s2 = E.desglosar({ ...s2, tareas: s2.tareas.map(y => y.id === x.id && y.procNom ? { ...y, procNom: '' } : y) }, x.id).S;   // 17/12: el código tiene receta → se arma solo el árbol de piezas
       if (!cierra) return s2; r = E.trasCerrar(s2, s, x.id, finPlan); return r.S; });
     // 02/12: si se finalizó una parte desde el editor y quedan otras sin finalizar, avisa que el padre sigue en pausa (igual que desde Taller y las tablas)
     const pa = !isNew && x.parte && x.estado === 'terminada' && orig.estado !== 'terminada' ? E.partesAbiertas({ ...S, tareas: S.tareas.map(y => y.id === x.id ? x : y) }, x.id) : null;
@@ -2404,8 +2412,9 @@ function TaskEditor({ id, draft, onClose }) {
         {!!id && (V.kids[id] || []).length > 0 && t.parentId && <label className="chk g2"><input type="checkbox" checked={!!t.agrupa} onChange={e => set('agrupa', e.target.checked)} /> Es solo un grupo (no lleva trabajo propio: suma lo que tiene adentro)</label>}
         {!!id && (V.kids[id] || []).length > 0 && <p className="note g2">Esta pieza tiene {(V.kids[id] || []).length} {(V.kids[id] || []).length === 1 ? 'hija' : 'hijas'} y lleva su propio trabajo (por ejemplo, soldarlas o armarlas): las horas, el operario y el avance son solo de este paso. Empieza cuando terminan sus hijas.{(() => { const hj = hijosDe(V, id); return <> Sus hijas suman <b>{fN(hj.hh)} HH planificadas</b> y <b>{hj.hhReal > 0 ? fN(hj.hhReal) : '0'} HH reales</b>.</>; })()}</p>}
         {t.tipo === 'proy' && !isNew && <label className="chk g2"><input id="te-man" type="checkbox" checked={!!t.manual} onChange={e => set('manual', e.target.checked)} /> Fecha fijada a mano 📌 (no se corre por las etapas anteriores)</label>}
-        <label>Operación<select id="te-op" value={t.operacionId} onChange={e => setT(p => ({ ...p, operacionId: e.target.value, opAuto: false }))}><option value="">—</option>{S.operaciones.map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select>
+        <label>Operación<select id="te-op" value={t.operacionId} onChange={e => { const v = e.target.value; setT(p => { const y = { ...p, operacionId: v, opAuto: false }; return y.parte && y.procNom ? { ...y, nombre: E.nomParte(S, y) } : y; }); }}><option value="">—</option>{S.operaciones.map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select>
           {cod && (cod.operacionId ? <small className={t.operacionId === cod.operacionId ? 'hint ok' : 'hint'}>Código {cod.num} → {operName(S, cod.operacionId)}{t.operacionId !== cod.operacionId && t.operacionId ? ' (la cambiaste a mano)' : ''}</small> : <small className="hint">El código {cod.num} no tiene operación asignada. Se carga en Configuración → Códigos de operación.</small>)}</label>
+        {!t.corte && <label title="Qué se hace en este proceso. Se ve en la tarea junto con la operación, y Tiempos y Costos lo mide aparte">Nombre del proceso<ProcNoms id="dl-te" op={t.operacionId} /><input id="te-proc" list="dl-te" value={t.procNom || ''} maxLength={60} placeholder="Ej. Chavetero" onChange={e => { const v = e.target.value; setT(p => { const y = { ...p, procNom: v }; return { ...y, nombre: E.nomParte(S, y) }; }); }} /></label>}
         <label>Turno<select id="te-tur" value={t.turno} onChange={e => set('turno', e.target.value)}><option value="normal">Normal</option><option value="extra">Horas extra</option><option value="ambos">Normal + extra</option></select></label>
         {t.estado !== 'terminada' && <div className="g2 fld recs"><span>Recomendado para {t.operacionId ? operName(S, t.operacionId) : 'esta tarea'}</span>
           {!t.operacionId ? <small className="mut">Elegí la operación para ver a quién conviene dársela.</small>
@@ -2431,14 +2440,15 @@ function TaskEditor({ id, draft, onClose }) {
         {w && !w.ok && <p className="note bad g2">Faltan {fN(w.falta)} h extra por habilitar en el calendario para poder calcular el fin.</p>}
         {isNew && !parent && !t.corte && <div className="g2 fld nprocs"><span>Otros procesos de la pieza</span>
           {procs.length === 0 ? <small className="mut">Si la pieza lleva más de un proceso (por ejemplo tornería y después fresado), sumalos acá. Cada uno queda como una parte con su operario y sus horas, y arranca cuando termina el anterior.</small>
-            : procs.map((p, i) => { const setP = (k, v) => setProcs(l => l.map((y, j) => j === i ? { ...y, [k]: v } : y));
+            : <><div className="nproc"><b className="mut">1.</b><span className="mut np1">Lo de arriba: {t.procNom && <b>{t.procNom} · </b>}{t.operacionId ? operName(S, t.operacionId) : 'Sin operación'} · {fN(hh)} HH</span></div>{procs.map((p, i) => { const setP = (k, v) => setProcs(l => l.map((y, j) => j === i ? { ...y, [k]: v } : y));
               const aptos = p.operacionId ? S.operarios.filter(o => o.activo && (o.op1 === p.operacionId || o.op2 === p.operacionId)) : [];
               return <div key={i} className="nproc"><b className="mut">{i + 2}.</b>
+                <ProcNoms id={'dl-p' + i} op={p.operacionId} /><input list={'dl-p' + i} value={p.nom || ''} maxLength={60} placeholder="Nombre (opcional)" aria-label={'Nombre del proceso ' + (i + 2)} onChange={e => setP('nom', e.target.value)} />
                 <select value={p.operacionId} aria-label="Operación" onChange={e => setP('operacionId', e.target.value)}><option value="">Operación…</option>{S.operaciones.map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select>
                 <select value={p.op} aria-label="Operario" onChange={e => setP('op', e.target.value)}><option value="">Sin asignar</option>{aptos.length > 0 && <optgroup label="Hacen esta operación">{aptos.map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</optgroup>}<optgroup label="Todos">{S.operarios.filter(o => o.activo && !aptos.includes(o)).map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</optgroup></select>
                 <input type="number" min="0" step="0.5" value={p.hh} placeholder="HH" aria-label="Horas-hombre" onChange={e => setP('hh', e.target.value)} />
-                <button type="button" className="btn sm" title="Quitar este proceso" onClick={() => setProcs(l => l.filter((y, j) => j !== i))}>✕</button></div>; })}
-          <div><button type="button" className="btn sm" onClick={() => setProcs(l => [...l, { operacionId: '', op: '', hh: '' }])}>+ Otro proceso</button> <button type="button" className="btn sm" title="Mirar el calendario de los operarios: días y horas libres" onClick={() => setCalOtro(true)}>📅 Ver calendario</button>{procs.length > 0 && <small className="mut"> · El proceso 1 es el de arriba ({t.operacionId ? operName(S, t.operacionId) : 'sin operación'}, {fN(hh)} HH).</small>}</div></div>}
+                <button type="button" className="btn sm" title="Quitar este proceso" onClick={() => setProcs(l => l.filter((y, j) => j !== i))}>✕</button></div>; })}</>}
+          <div><button type="button" className="btn sm" onClick={() => setProcs(l => [...l, { operacionId: '', nom: '', op: '', hh: '' }])}>+ Otro proceso</button> <button type="button" className="btn sm" title="Mirar el calendario de los operarios: días y horas libres" onClick={() => setCalOtro(true)}>📅 Ver calendario</button></div></div>}
         <label>Estado<select id="te-est" value={sinF(t) ? 'sinfecha' : estDe(t)} onChange={e => { const v = e.target.value; if (v === 'sinfecha' && !sinF(t)) { setAskFin(true); return; } setT(p => v === 'sinfecha' ? { ...p, estado: 'terminada', sinFecha: true, finReal: null, realFin: false } : { ...p, estado: v, sinFecha: false, proximo: v === 'proximo' ? (p.proximo || E.nowDT()) : null }); }}><option>pendiente</option><option value="proximo">próximo a realizar</option><option>en proceso</option><option value="terminada">finalizada</option><option value="sinfecha">finalizada, sin fecha puntual</option></select></label>
         {!isNew && <TranscurreEd t={orig} />}
         {sinF(t) && <div className="g2"><small className="hint">Finalizada sin día ni hora puntual: no tiene fecha de fin real y no corre lo que viene detrás. Las horas reales que cargues suman al proyecto, pero no entran al promedio de Tiempos.</small></div>}
@@ -2835,7 +2845,7 @@ function TallerTask({ t }) {
     <button type="button" className="tfila" aria-expanded={vis} title={vis ? 'Cerrar' : 'Ver datos y botones'} onClick={() => { if (fin) setFin(false); setAbierta(!vis); }}>
       <span className={estC}>{estT}</span>
       <b className="tf-n">{E.esProximo(t) && <span className="mk prox" title="Próximo a realizar">⏭</span>} {etiqueta(V, t)}</b>
-      <span className="mut tf-m">{operName(S, t.operacionId)} · x{cantTxt(t)} · {run || llev > 0 ? `${fHM(llev)} de ${fHM(t.hh)}` : fHM(t.hh)}</span>
+      <span className="mut tf-m">{t.procNom && <b className="tf-pn">{t.procNom} · </b>}{operName(S, t.operacionId)} · x{cantTxt(t)} · {run || llev > 0 ? `${fHM(llev)} de ${fHM(t.hh)}` : fHM(t.hh)}</span>
       <span className="mut tf-h">{fDT(t.inicio)}</span>
       <svg className="tf-ch" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6" /></svg>
       {run && <span className="tf-bar"><Bar v={t.hh ? llev / t.hh * 100 : 0} color={llev > t.hh + 0.01 ? 'var(--bad)' : undefined} /></span>}
@@ -4105,7 +4115,7 @@ function ImportFichas({ d, onClose }) {
 function FichaStockLinea({ k, nombre }) {
   const { S, ui, pm, stock } = useApp(); const f = E.fichaDe(S, k) || {}; const it = stock && stock.items ? stock.items.find(i => i.id === f.stockId) : null, c = E.consumoU(S, f, it);
   return <span className="mut fstk">{f.chapa ? <>Material: sale de chapa (nesting){it ? <> · <b>{nomIt(it)}</b>{f.rectA > 0 && f.rectB > 0 ? ` · rectángulo ${fN(f.rectA)} × ${fN(f.rectB)} mm` : f.pesoU ? ` · ${fN(f.pesoU)} kg por unidad` : ' · falta el rectángulo o el peso'}</> : ''}.</> : f.noMat ? 'No consume material de stock.' : f.stockId ? <>StockApp: <b>{it ? nomIt(it) : stock && stock.items ? 'ítem borrado en StockApp' : 'ítem vinculado'}</b>{c ? ` · consume ${fQ(c.q)} ${uIt(it)} por unidad (${consTxt(c)})` : f.largoU ? ` · largo ${fN(f.largoU)} mm` : ' · falta el largo'}</> : 'Sin ítem de StockApp (no entra al aviso de material).'}{f.deFam && <span className="tag fam">de la familia</span>}
-    {E.fichaOps(S, k).length > 0 && <span className="fops-res"> · Operaciones: {E.fichaOps(S, k).map(o => operName(S, o.operacionId) + (Number(o.hhU) > 0 ? ` (${fHM(o.hhU)})` : '')).join(' → ')}</span>}
+    {E.fichaOps(S, k).length > 0 && <span className="fops-res"> · Operaciones: {E.fichaOps(S, k).map(o => (o.nom ? o.nom + ' · ' : '') + operName(S, o.operacionId) + (Number(o.hhU) > 0 ? ` (${fHM(o.hhU)})` : '')).join(' → ')}</span>}
     <button type="button" className="btn sm" onClick={() => ui.ficha({ key: k, nombre })}>{pm.admin ? '✎ Editar ficha' : 'Ver ficha'}</button></span>;
 }
 // Ficha de la pieza completa: ítem de StockApp, largo del plano, corte, chapa, y material y peso para el costo
@@ -4113,7 +4123,7 @@ function FichaDlg({ k, nombre, nueva, onClose }) {
   const { S, up, ui, pm, stock, STK } = useApp(); const f0 = E.fichaPropia(S, k) || {};
   const [f, setF] = useState({ stockId: f0.stockId || '', largoU: f0.largoU ?? '', corteU: f0.corteU ?? '', chapa: !!f0.chapa, noMat: !!f0.noMat, consumoU: f0.consumoU ?? '', material: f0.material || '', pesoU: f0.pesoU ?? '', uniones: f0.uniones ?? '', rectA: f0.rectA ?? '', rectB: f0.rectB ?? '' });
   const [q, setQ] = useState(''); const set = p => setF(x => ({ ...x, ...p }));
-  const [fops, setFops] = useState(() => (Array.isArray(f0.ops) ? f0.ops : []).map(o => ({ operacionId: o.operacionId || '', hhU: o.hhU ?? '' })));   // 17/12: operaciones por defecto, en orden
+  const [fops, setFops] = useState(() => (Array.isArray(f0.ops) ? f0.ops : []).map(o => ({ operacionId: o.operacionId || '', nom: o.nom || '', hhU: o.hhU ?? '' })));   // 17/12: operaciones por defecto, en orden
   // familia de tiempo: la pieza comparte el tiempo y, si no elige otro, el material de la familia (el largo y el peso son de cada pieza)
   const FAMS = famOrden(S), sgF = useMemo(() => !f0.familia ? E.sugerirFamilia(S, k, nombre) : null, []);
   const [famId, setFamId] = useState(f0.familia || ''); const [famNueva, setFamNueva] = useState(''); const [tipoNueva, setTipoNueva] = useState('');
@@ -4151,7 +4161,7 @@ function FichaDlg({ k, nombre, nueva, onClose }) {
     up(s => { let a = s, id = famId;
       if (famId === '+') [a, id] = nuevaFam(a, famNueva, aFam ? fichaFam(propio) : null, tipoNueva);
       else if (aFam) a = { ...a, familias: (a.familias || []).map(x => x.id === id ? { ...x, ficha: fichaFam(propio) } : x) };
-      return conFicha(a, k, { ...propio, ...(aFam ? { stockId: '', chapa: false, noMat: false, material: '' } : {}), familia: id || '', ops: fops.filter(o => o.operacionId).map(o => ({ operacionId: o.operacionId, hhU: Number(String(o.hhU).replace(',', '.')) > 0 ? Math.round(Number(String(o.hhU).replace(',', '.')) * 1000) / 1000 : null })) }); });
+      return conFicha(a, k, { ...propio, ...(aFam ? { stockId: '', chapa: false, noMat: false, material: '' } : {}), familia: id || '', ops: fops.filter(o => o.operacionId).map(o => ({ operacionId: o.operacionId, ...(E.limpiaProc(o.nom) ? { nom: E.limpiaProc(o.nom) } : {}), hhU: Number(String(o.hhU).replace(',', '.')) > 0 ? Math.round(Number(String(o.hhU).replace(',', '.')) * 1000) / 1000 : null })) }); });
     ui.toast(famId === '+' ? `Ficha guardada · familia ${famNueva.trim()} creada` : 'Ficha guardada'); onClose(); };
   return <Modal arriba title={'Ficha de ' + nombre} onClose={onClose} foot={<><span className="mut">Vale para todas las veces que se fabrica.</span><span className="sp" /><button className="btn canc-b" onClick={onClose}>{nueva ? 'Más tarde' : 'Cancelar'}</button><button className="btn pri-b" disabled={!pm.admin} onClick={guardar}>Guardar</button></>}>
     {nueva && <p className="note fnueva">Pieza nueva sin material: elegí el ítem de StockApp, «Sale de chapa (nesting)» o «No consume material de stock», así entra al control de material. Si tocás «Más tarde», queda en Material → «Piezas sin ficha de material».</p>}
@@ -4168,9 +4178,10 @@ function FichaDlg({ k, nombre, nueva, onClose }) {
       <div className="fichad-ops"><span>Operaciones por defecto <small className="mut">en orden; al volver a cargar la pieza (a mano, importada o por receta) la app ya le arma estos procesos</small></span>
         {fops.map((o, i) => <div key={i} className="fops-f"><b className="mut">{i + 1}.</b>
           <select aria-label={'Operación ' + (i + 1)} disabled={!pm.admin} value={o.operacionId} onChange={e => setFops(l => l.map((y, j) => j === i ? { ...y, operacionId: e.target.value } : y))}><option value="">— Elegí —</option>{(S.operaciones || []).map(x => <option key={x.id} value={x.id}>{x.nombre}</option>)}</select>
+          <ProcNoms id={'dl-f' + i} op={o.operacionId} /><input className="fops-nom" list={'dl-f' + i} aria-label={'Nombre del proceso ' + (i + 1)} disabled={!pm.admin} value={o.nom} maxLength={60} placeholder="Nombre, ej. Chavetero" onChange={e => setFops(l => l.map((y, j) => j === i ? { ...y, nom: e.target.value } : y))} />
           <label>h por unidad <small className="mut">(opcional)</small><input type="number" min="0" step="0.05" disabled={!pm.admin} value={o.hhU} placeholder="estimado" onChange={e => setFops(l => l.map((y, j) => j === i ? { ...y, hhU: e.target.value } : y))} /></label>
           {pm.admin && <><button type="button" className="btn sm ghost" disabled={i === 0} title="Subir" aria-label="Subir" onClick={() => setFops(l => { const c = [...l]; [c[i - 1], c[i]] = [c[i], c[i - 1]]; return c; })}>▲</button><button type="button" className="btn sm ghost" title="Quitar" aria-label="Quitar operación" onClick={() => setFops(l => l.filter((y, j) => j !== i))}>✕</button></>}</div>)}
-        {pm.admin && <div><button type="button" className="btn sm" onClick={() => setFops(l => [...l, { operacionId: '', hhU: '' }])}>+ Operación</button>{fops.length === 0 && <small className="mut"> Por ejemplo, un eje: Torneado y después Fresado (chavetero).</small>}{fops.some(o => Number(o.hhU) > 0) && <small className="mut"> Suma: {fHM(fops.reduce((a, o) => a + (Number(o.hhU) || 0), 0))} por unidad (se usa para estimar mientras no haya registros reales).</small>}</div>}
+        {pm.admin && <div><button type="button" className="btn sm" onClick={() => setFops(l => [...l, { operacionId: '', nom: '', hhU: '' }])}>+ Operación</button>{fops.length === 0 && <small className="mut"> Por ejemplo, un eje: Torneado y después Fresado (chavetero).</small>}{fops.some(o => Number(o.hhU) > 0) && <small className="mut"> Suma: {fHM(fops.reduce((a, o) => a + (Number(o.hhU) || 0), 0))} por unidad (se usa para estimar mientras no haya registros reales).</small>}</div>}
       </div>
       <div className={'fichad-mat ' + (matTxt ? 'ok' : 'vacio')}>
         <label>Material de la pieza <small className="mut">lo que se descuenta de StockApp</small>
@@ -4242,6 +4253,7 @@ function CostoUnidad({ g, origen, cu }) {
             <td><b>{x.nombre}</b><small className="mut tdesg">{x.n}{x.nTot > x.n ? ' de ' + x.nTot : ''} {x.nTot === 1 ? 'vez' : 'veces'}{x.ops.length ? ' · ' + x.ops.map(o => opName(S, o)).join(', ') : x.regs[0].r.opsTxt ? ' · ' + x.regs[0].r.opsTxt : ''}{x.vh ? ` · ${fPlata(x.vh.valor)}/h` : ''}</small></td>
             <td>{x.hu != null ? <b>{pu(x.hu)}</b> : <span className="mut">sin promedio</span>}{multi ? <button type="button" className="lnk sm tdesg-b" aria-expanded={on} aria-label={`Ver los ${x.regs.length} registros de ${x.nombre}`} onClick={() => tog(x.k)}>{on ? '▾' : '▸'} {x.regs.length} registros</button> : <small className="mut"> · {x.regs[0].fecha ? fFecha(x.regs[0].fecha) : 'sin fecha'}</small>}</td>
             <td className="num">{x.usd != null ? fPlata(x.usd) : <span className="mut">—</span>}</td></tr>
+            {(x.det || []).map(d => <tr key={'d' + d.c} className="tnom"><td>└ {d.nom || 'Sin nombre'}<small className="mut"> · {d.n} {d.n === 1 ? 'vez' : 'veces'}</small></td><td>{pu(d.prom)}</td><td className="num">{x.vh ? fPlata(d.prom * x.vh.valor) : '—'}</td></tr>)}
             {multi && on && <tr className="desg"><td colSpan={3}><div className="desgbox"><table className="tt tprr"><thead><tr><th>Fecha</th><th>Origen</th><th className="num">Cant.</th><th>Operarios</th><th className="num">HH</th><th className="num">Por unidad</th></tr></thead>
               <tbody>{x.regs.map(y => <tr key={y.id} className={y.cuenta ? '' : 'fuera'}>
                 <td>{y.r.sinF ? <span className="tag">sin fecha</span> : fFecha(y.fecha)}</td><td>{origen(y.r)}</td><td className="num">{fN(y.cant)}</td>
@@ -4252,7 +4264,32 @@ function CostoUnidad({ g, origen, cu }) {
         <tr className="tsub"><td colSpan={2}>Total de mano de obra</td><td className="num">{fPlata(D.mo)}</td></tr>
         <tr className="ttot"><td><b>Total por unidad</b></td><td><b>{pu(D.tiempo)}</b> <small className="mut">tiempo total</small></td><td className="num"><b>{fPlata(D.total)}</b></td></tr>
       </tbody></table></div>
-    <small className="mut">Costo total = materiales + mano de obra (cada proceso con su tarifa).{D.falta.length > 0 && <span className="c-bad"> Falta: {D.falta.join(', ')}.</span>}{dif && <> El costo de arriba (≈ {fPlata(cu)}) usa la tarifa de la operación de la pieza para todas sus horas, por eso puede diferir.</>}</small></div>;
+    <small className="mut">Costo total = materiales + mano de obra (cada proceso con su tarifa).{D.procs.some(x => (x.det || []).length) && ' Las filas con └ abren cada operación por nombre de proceso: es el promedio de las veces que se hizo ese proceso y ya está incluido en la operación.'}{D.falta.length > 0 && <span className="c-bad"> Falta: {D.falta.join(', ')}.</span>}{dif && <> El costo de arriba (≈ {fPlata(cu)}) usa la tarifa de la operación de la pieza para todas sus horas, por eso puede diferir.</>}</small></div>;
+}
+// Tiempos por proceso (22/12): cuánto suele llevar cada proceso con nombre (Fresado → Rectificado, Agujereado…) y en qué piezas
+function ProcesosDlg({ onClose }) {
+  const { S } = useApp(); const L = useMemo(() => E.tiemposProceso(S), [S.tareas, S.historico, S.operaciones]);
+  const [fop, setFop] = useState(''), [q, setQ] = useState(''), [ab, setAb] = useState([]), [solo, setSolo] = useState(true);
+  const pu = h => h < 1 ? `${h * 60 >= 10 ? Math.round(h * 60) : fN(h * 60)} min` : fHM(h), qq = E.claveProc(q);
+  const rango = x => x.n > 1 && x.max - x.min > 0.005 ? `${pu(x.min)} a ${pu(x.max)}` : '—';
+  const tog = k => setAb(a => a.includes(k) ? a.filter(x => x !== k) : [...a, k]);
+  const con = L.filter(o => o.procesos.some(x => x.c)), base = solo ? con : L;
+  const vis = base.filter(o => !fop || o.op === fop).map(o => ({ ...o, ps: o.procesos.filter(x => !qq || E.claveProc(x.nom).includes(qq)) })).filter(o => o.ps.length);
+  return <Modal title="Tiempos por proceso" wide onClose={onClose} foot={<><span className="sp" /><button className="btn pri-b" data-enter onClick={onClose}>Listo</button></>}>
+    <div className="tpp-f"><input type="search" aria-label="Buscar proceso" placeholder="Buscar proceso (ej. Rectificado)" value={q} onChange={e => setQ(e.target.value)} />
+      <label className="chk"><input type="checkbox" checked={solo} onChange={e => { setSolo(e.target.checked); setFop(''); }} /> Solo operaciones con procesos con nombre</label></div>
+    {base.length > 1 && <div className="togs tops" aria-label="Filtrar por operación"><button className={'togb' + (!fop ? ' on' : '')} onClick={() => setFop('')}>Todas</button>{base.map(o => <button key={o.op} className={'togb' + (fop === o.op ? ' on' : '')} onClick={() => setFop(fop === o.op ? '' : o.op)}>{o.nombre}</button>)}</div>}
+    {!vis.length ? <Vacio ic="reloj" chico t={qq ? 'Ningún proceso coincide' : 'Todavía no hay procesos con nombre terminados'}>{qq ? 'Probá con otra búsqueda.' : 'Ponele nombre al proceso en la tarea (por ejemplo Rectificado): cuando la pieza se termina con sus horas reales, aparece acá.'}</Vacio>
+      : vis.map(o => <section key={o.op} className="tpp"><h3>{o.nombre} <small className="mut">{fHM(o.hh)} en total</small></h3>
+        <table className="tt tppt"><thead><tr><th>Proceso</th><th className="num">Veces</th><th className="num">Por unidad</th><th className="num tpp-r">De … a …</th><th className="num">HH totales</th></tr></thead>
+          <tbody>{o.ps.map(x => { const k = o.op + '|' + x.c, on = ab.includes(k), pct = o.hh > 0 ? x.hh / o.hh * 100 : 0;
+            return <React.Fragment key={k}><tr className={x.c ? '' : 'sinnom'}>
+              <td><button type="button" className="dgrp-t" aria-expanded={on} onClick={() => tog(k)}><span className="car">{on ? '▾' : '▸'}</span><b>{x.nom || 'Sin nombre'}</b></button><small className="mut tdesg">{x.piezas.length} {x.piezas.length === 1 ? 'pieza' : 'piezas'}{x.ops.length ? ' · ' + x.ops.map(z => opName(S, z)).join(', ') : ''}</small></td>
+              <td className="num">{x.n}{x.n < 3 && <small className="mut tdesg">pocos datos</small>}</td><td className="num"><b>{pu(x.prom)}</b></td><td className="num tpp-r">{rango(x)}</td>
+              <td className="num">{fHM(x.hh)}<small className="mut tdesg" title="Parte de las horas de esta operación">{Math.round(pct)}%<span className="tpp-r"> del total</span></small></td></tr>
+              {on && x.piezas.map(p => <tr key={p.k} className="tpp-p"><td>{p.nombre}<small className="mut tdesg">última {p.ult ? fFecha(p.ult) : 'sin fecha'}</small></td><td className="num">{p.n}</td><td className="num"><b>{pu(p.prom)}</b></td><td className="num tpp-r">{rango(p)}</td><td className="num">{fHM(p.hh)}</td></tr>)}
+            </React.Fragment>; })}</tbody></table></section>)}
+  </Modal>;
 }
 // Tiempos y costos de cada pieza
 function Tiempos() {
@@ -4260,7 +4297,7 @@ function Tiempos() {
   const [q, setQ] = useState(''); const [ab, setAb] = useState(() => prefG('tiempos-abiertas', [])); const [cot, setCot] = useState(null);
   useEffect(() => { guardaG('tiempos-abiertas', ab); }, [ab]);
   const G = useMemo(() => E.tiempos(S), [S.tareas, S.cotizaciones, S.codigos, S.historico, S.operaciones, S.fichas, S.familias]);
-  const [sel, setSel] = useState([]); const [agr, setAgr] = useState(false); const [vfam, setVfam] = useState(false); const [vrec, setVrec] = useState(false);   // familias de tiempo: piezas tildadas para agrupar
+  const [sel, setSel] = useState([]); const [agr, setAgr] = useState(false); const [vfam, setVfam] = useState(false); const [vrec, setVrec] = useState(false); const [vproc, setVproc] = useState(false);   // familias de tiempo: piezas tildadas para agrupar
   // sub-pestañas TPFR / TPFD (y "Otros" y "Sin código" solo si hay piezas de ese tipo) y filtro por operación
   const [serie, setSerie] = useState(() => prefG('tiempos-serie', 'TPFR')); const [fop, setFop] = useState(() => prefG('tiempos-op', ''));
   useEffect(() => { guardaG('tiempos-serie', serie); guardaG('tiempos-op', fop); }, [serie, fop]);
@@ -4301,6 +4338,7 @@ function Tiempos() {
         <button className="btn" onClick={() => setAb(ab.length ? [] : vis.map(g => g.k))}>{ab.length ? 'Cerrar todas' : 'Abrir todas'}</button>
         <select id="ti-ord" aria-label="Ordenar" value={orden} onChange={e => setOrden(e.target.value)}><option value="num">Orden: número correlativo</option><option value="costo-d">Orden: mayor costo</option><option value="costo-a">Orden: menor costo</option><option value="falta">Orden: costo incompleto primero</option></select>
         {pm.admin && sel.length > 0 && <button className="btn pri-b" onClick={() => setAgr(true)} title="Las piezas tildadas pasan a compartir el tiempo estándar">Agrupar en familia (Group) <small>{sel.length}</small></button>}
+        <button className="btn" onClick={() => setVproc(true)} title="Cuánto suele llevar cada proceso con nombre (por ejemplo Rectificado o Agujereado en Fresado) y en qué piezas">Procesos</button>
         <button className="btn" onClick={() => setVfam(true)}>Familias{(S.familias || []).length > 0 && <> <small>{(S.familias || []).length}</small></>}</button>
         <button className="btn" onClick={() => setVrec(true)} title="Qué piezas forman cada producto final: al cargar una OV/OC de ese producto se desglosa sola">Recetas{(S.recetas || []).length > 0 && <> <small>{(S.recetas || []).length}</small></>}</button>
         {pm.admin && <button className="btn" onClick={() => setFfich(true)} title="Toma material y peso por unidad de las fabricaciones ya cargadas (historial del Costeador y tareas de la app)">Completar fichas desde el historial</button>}
@@ -4378,6 +4416,7 @@ function Tiempos() {
     {cot && <CotEditor r={cot} onClose={() => setCot(null)} />}
     {ffich && <FichasHist onClose={() => setFfich(false)} />}
     {agr && <AgruparDlg ks={sel} G={G} onClose={ok => { setAgr(false); if (ok) setSel([]); }} />}
+    {vproc && <ProcesosDlg onClose={() => setVproc(false)} />}
     {vfam && <FamiliasDlg G={G} onClose={() => setVfam(false)} />}
     {vrec && <RecetasDlg onClose={() => setVrec(false)} />}
     {recEd && <RecetaEdit r={recEd} onClose={() => setRecEd(null)} />}

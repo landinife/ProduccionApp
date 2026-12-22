@@ -1630,7 +1630,7 @@ button.pproc-at:hover, button.pproc-at[aria-pressed="true"] { background: color-
 .phs.phs-g { padding: 6px 10px; font-size: 13px; border: 1px solid var(--line); border-radius: 8px; max-width: 320px; }
 
 /* Pieza nueva con varios procesos (29/11) */
-.nprocs .nproc { display: grid; grid-template-columns: 22px 1fr 1fr 80px auto; gap: 6px; align-items: center; margin: 4px 0; }
+.nprocs .nproc { display: grid; grid-template-columns: 22px 1fr 1fr 1fr 80px auto; gap: 6px; align-items: center; margin: 4px 0; }
 @media (max-width: 640px) { .nprocs .nproc { grid-template-columns: 22px 1fr 1fr; } .nprocs .nproc input, .nprocs .nproc .btn { grid-column: span 1; } }
 
 /* Programar operarios (29/11): nombre a la izquierda; horas, "sin horas" y Sugerir juntos a la derecha */
@@ -2029,3 +2029,20 @@ button.pproc-at:hover, button.pproc-at[aria-pressed="true"] { background: color-
 }
 .te-crono .pbar{width:100%;max-width:none}
 .te-cr-fix{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;color:var(--warn)}
+/* 22/12: nombre del proceso */
+.nprocs .nproc .np1 { grid-column: 2 / -1; }
+.tjun.tjun-n { max-width: 170px; overflow: hidden; text-overflow: ellipsis; } .tjun.tjun-n b { font-weight: 700; } .tf-pn { color: var(--ink); }
+.fops-f .fops-nom { flex: 1 1 160px; min-width: 0; }
+@media (max-width: 640px) { .nprocs .nproc input, .nprocs .nproc select { min-width: 0; width: 100%; } .nprocs .nproc > select[aria-label="Operario"] { grid-column: 2; } .nprocs .nproc > .btn { grid-column: 2; justify-self: start; } }
+@media (min-width: 1200px) {
+  .te-form:has(#te-proc)>label:has(#te-nom){grid-column:span 4}
+  .te-form:has(#te-proc)>label:has(#te-pri){grid-column:span 1}
+  .te-form>label:has(#te-proc){order:1;grid-column:span 2}
+}
+/* 22/12: tiempos por nombre de proceso */
+.tprt tr.tnom td { border-top: 0; color: var(--mut); padding-top: 2px; padding-bottom: 4px; } .tprt tr.tnom td:first-child { padding-left: 18px; }
+.tpp-f { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 8px; } .tpp-f input[type=search] { flex: 1 1 220px; max-width: 360px; }
+.tpp { margin-top: 14px; } .tpp h3 { margin: 0 0 4px; }
+.tppt { width: 100%; table-layout: fixed; } .tppt th:first-child { width: 42%; } .tppt td { white-space: normal; overflow-wrap: anywhere; vertical-align: middle; }
+.tppt tr.sinnom td { opacity: .7; } .tppt tr.tpp-p td { background: color-mix(in srgb, var(--accent) 6%, transparent); font-size: 13px; } .tppt tr.tpp-p td:first-child { padding-left: 28px; }
+@media (max-width: 640px) { .tppt .tpp-r { display: none; } .tppt th { font-size: 10px; letter-spacing: 0; } .tppt th { white-space: normal; } .tppt th:first-child { width: 40%; } .tppt th:nth-child(2) { width: 15%; } .tppt th, .tppt td { padding: 6px 4px; } .tppt tr.tpp-p td:first-child { padding-left: 12px; } }

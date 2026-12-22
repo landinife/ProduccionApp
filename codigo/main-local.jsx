@@ -105,5 +105,14 @@ const conFrenadasDemo = S => {
   return { ...S, operarios: [...S.operarios, { id: 'o97', nombre: 'Demo Fresa', activo: true, op1: 'k3' }], tareas: [...S.tareas,
     { ...E.blankTask('rep'), id: 'rf-1', orden: 'Ov 5300-1', cliente: 'Demo', nombre: 'TPFD-005-202-1882 Módulo demo frenado (ejemplo)', cant: 36, operacionId: 'k3', ops: ['o97'], hh: 36, turno: 'normal', estado: 'en proceso', inicio: d2 + 'T06:12', crono: { acum: 0, desde: d2 + 'T06:12' }, frenoHist: hist, creada: d1 }] };
 };
-const db = { inicial: () => conFrenadasDemo(conLoteDemo(conSigDemo(conRecetas(conMaterial(loadState()))))), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
+// Vista previa de Tiempos por proceso (22/12): dos piezas con Fresado hecho en Rectificado y Agujereado, varias veces
+const conProcDemo = S => {
+  if (S.tareas.some(t => t.id === 'pn-1') || !S.operaciones.some(o => o.id === 'k4')) return S;
+  const pieza = (id, nom, cant, f, tor, rec, agu) => { const b = { ...E.blankTask('rep'), estado: 'terminada', avance: 100, inicio: f + 'T07:00', finReal: f + 'T15:00', cant };
+    const p = (n, suf, pn, op, o, hh) => ({ ...b, id: id + '-' + n, parentId: id, parte: true, proceso: n > 1, nombre: `${nom} ${suf}`, procNom: pn, operacionId: op, ops: [o], hh, hhReal: hh });
+    return [{ ...b, id, orden: 'Ov 54' + id.slice(-1) + '0-1', cliente: 'Demo', nombre: nom, partes: true, operacionId: 'k3', hh: tor + rec + agu }, p(1, '(Desbaste · Torneado) (parte 1)', 'Desbaste', 'k3', 'o3', tor), p(2, '(Rectificado · Fresado)', 'Rectificado', 'k4', 'o9', rec), p(3, '(Agujereado · Fresado)', 'Agujereado', 'k4', 'o9', agu)]; };
+  const A = 'TPFR-200-110-020-0600 Placa base demo', B = 'TPFR-200-110-020-0601 Brida demo';
+  return { ...S, tareas: [...S.tareas, ...pieza('pn-1', A, 4, '2026-11-10', 4, 8, 2), ...pieza('pn-2', A, 2, '2026-12-01', 2, 3, 1.5), ...pieza('pn-3', B, 10, '2026-12-10', 5, 10, 5)] };
+};
+const db = { inicial: () => conProcDemo(conFrenadasDemo(conLoteDemo(conSigDemo(conRecetas(conMaterial(loadState())))))), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
 createRoot(document.getElementById('root')).render(<App db={db} />);

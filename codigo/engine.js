@@ -336,6 +336,7 @@ export function reflow(S, id) {
 // ---- Mutaciones puras ----
 export function patchTask(S, id, patch, mover = false) {
   let S2 = { ...S, tareas: S.tareas.map(t => t.id === id ? { ...t, ...patch } : t) };
+  if (patch.operacionId !== undefined && patch.nombre === undefined) S2 = { ...S2, tareas: S2.tareas.map(t => t.id === id && t.parte && t.procNom ? { ...t, nombre: nomParte(S2, t) } : t) };   // 22/12: el nombre de un proceso con nombre lleva su operación
   if (!mover) return S2;
   const t = S2.tareas.find(x => x.id === id);
   if (t && t.inicio && isLeaf(S2, id)) {
@@ -547,10 +548,10 @@ export function partir(S, id, { ops, correr, turno, desde, corte, fab, inicioRea
   const base = cont ? par.nombre : t.nombre, k = cont ? S.tareas.filter(x => x.parentId === par.id && x.parte).length : 1;
   const nOps = ops || t.ops, rid = uid();
   const hechaP = { hh: hecho, estado: 'terminada', avance: 100, hhReal: L, finReal: now, crono: { acum: L, desde: null }, pausada: false, empuje: null, parte: true, ...(Number(fab) > 0 ? { cantFab: Math.floor(Number(fab)) } : {}) };   // fab: unidades que se fabricaron en este tramo
-  const restoT = { ...t, id: rid, parentId: cont ? par.id : t.id, nombre: `${base} (parte ${k + 1})`, hh: resto, estado: correr ? 'en proceso' : 'pendiente', pausada: !correr, crono: correr ? { acum: 0, desde: ahora } : null, avance: 0, hhReal: 0, finReal: null, ops: nOps, turno: tu, inicio: nOps.length ? normStart(S, ini0, tu, nOps) : null, preds: [], empuje: null, parte: true, partes: false, frenada: null, frenoHist: null };
+  const restoT = { ...t, id: rid, parentId: cont ? par.id : t.id, nombre: `${base}${sufProc(S, t)} (parte ${k + 1})`, hh: resto, estado: correr ? 'en proceso' : 'pendiente', pausada: !correr, crono: correr ? { acum: 0, desde: ahora } : null, avance: 0, hhReal: 0, finReal: null, ops: nOps, turno: tu, inicio: nOps.length ? normStart(S, ini0, tu, nOps) : null, preds: [], empuje: null, parte: true, partes: false, frenada: null, frenoHist: null };
   let tareas;
   if (cont) tareas = S.tareas.map(x => x.id === id ? { ...x, ...hechaP } : x).concat(restoT);
-  else tareas = S.tareas.map(x => x.id === id ? { ...x, partes: true, crono: null, pausada: false } : x).concat({ ...t, id: uid(), parentId: t.id, nombre: `${t.nombre} (parte 1)`, preds: [], partes: false, ...hechaP }, restoT);
+  else tareas = S.tareas.map(x => x.id === id ? { ...x, partes: true, procNom: '', crono: null, pausada: false } : x).concat({ ...t, id: uid(), parentId: t.id, nombre: `${t.nombre}${sufProc(S, t)} (parte 1)`, preds: [], partes: false, ...hechaP }, restoT);
   const S2 = recalcRestan({ ...S, tareas }, cont ? par.id : t.id);
   return restoT.inicio ? reflow(S2, rid) : S2;
 }
@@ -778,12 +779,12 @@ export function rearmarTramos(S, id, lista, desde) {
   const nuevos = [], pid = cont ? par.id : t.id; let tareas = S.tareas;
   R.tramos.forEach((x, i) => {
     if (cont && i === 0) { tareas = tareas.map(y => y.id === id ? { ...y, ...cerrado(x, 0) } : y); return; }
-    nuevos.push({ ...t, id: uid(), parentId: pid, nombre: `${base} (parte ${++k})`, preds: [], ...cerrado(x, i) });
+    nuevos.push({ ...t, id: uid(), parentId: pid, nombre: `${base}${sufProc(S, t)} (parte ${++k})`, preds: [], ...cerrado(x, i) });
   });
   const ultP = pausaDe(R.tramos[R.tramos.length - 1]), corre = corriendo(t), d = R.desde;
-  const abierta = { ...t, id: uid(), parentId: pid, nombre: `${base} (parte ${++k})`, hh: R.falta, hhReal: 0, avance: 0, finReal: null, realFin: false, preds: [], parte: true, partes: false, empuje: null,
+  const abierta = { ...t, id: uid(), parentId: pid, nombre: `${base}${sufProc(S, t)} (parte ${++k})`, hh: R.falta, hhReal: 0, avance: 0, finReal: null, realFin: false, preds: [], parte: true, partes: false, empuje: null,
     frenoHist: ultP ? [ultP] : null, ...(d && !t.frenada ? { inicio: d } : {}), crono: corre ? { acum: 0, desde: d && d <= nowDT() ? d : t.crono.desde } : null };
-  if (!cont) tareas = tareas.map(y => y.id === id ? { ...y, partes: true, crono: null, pausada: false, frenada: null, frenoHist: null, empuje: null } : y);
+  if (!cont) tareas = tareas.map(y => y.id === id ? { ...y, partes: true, procNom: '', crono: null, pausada: false, frenada: null, frenoHist: null, empuje: null } : y);
   if (cont) tareas = tareas.map(y => (y.preds || []).includes(id) && !(y.preds || []).includes(abierta.id) ? { ...y, preds: [...y.preds, abierta.id] } : y);   // lo que esperaba a este proceso espera también lo que falta
   tareas = tareas.concat(nuevos, abierta);
   const S2 = recalcRestan({ ...S, tareas }, pid);
@@ -802,10 +803,10 @@ export function partirEnDia(S, id, d, turno) {
   if (antes >= H - 0.05) return S;
   const par = t.parentId && S.tareas.find(x => x.id === t.parentId), cont = par && par.partes;
   const base = cont ? par.nombre : t.nombre, k = cont ? S.tareas.filter(x => x.parentId === par.id && x.parte).length : 1;
-  const resto = { ...t, id: uid(), parentId: cont ? par.id : t.id, nombre: `${base} (parte ${k + 1})`, hh: r2(H - antes), turno, inicio: ini, estado: 'pendiente', pausada: false, crono: null, avance: 0, hhReal: 0, finReal: null, preds: [], empuje: null, parte: true, partes: false, frenada: null, frenoHist: null };
+  const resto = { ...t, id: uid(), parentId: cont ? par.id : t.id, nombre: `${base}${sufProc(S, t)} (parte ${k + 1})`, hh: r2(H - antes), turno, inicio: ini, estado: 'pendiente', pausada: false, crono: null, avance: 0, hhReal: 0, finReal: null, preds: [], empuje: null, parte: true, partes: false, frenada: null, frenoHist: null };
   const primera = { hh: antes, parte: true, avance: Math.min(100, Math.round((Number(t.avance) || 0) * H / antes)) };
   const tareas = cont ? S.tareas.map(x => x.id === id ? { ...x, ...primera } : x).concat(resto)
-    : S.tareas.map(x => x.id === id ? { ...x, partes: true, crono: null, pausada: false } : x).concat({ ...t, id: uid(), parentId: t.id, nombre: `${t.nombre} (parte 1)`, preds: [], partes: false, ...primera }, resto);
+    : S.tareas.map(x => x.id === id ? { ...x, partes: true, procNom: '', crono: null, pausada: false } : x).concat({ ...t, id: uid(), parentId: t.id, nombre: `${t.nombre}${sufProc(S, t)} (parte 1)`, preds: [], partes: false, ...primera }, resto);
   return reflow({ ...S, tareas }, resto.id);
 }
 // ---- Corte de material (24/11): una parte más de la misma pieza, sin código nuevo ----
@@ -815,6 +816,24 @@ export function partirEnDia(S, id, d, turno) {
 // Si la pieza ya está en partes, se suma una parte de corte más. Una parte elegida suma el corte a su pieza.
 // hecho: el corte ya se hizo (finalizado ese día con esas horas reales). restar: descuenta las horas del corte de lo planificado de la pieza.
 export const nomBase = n => (n || '').replace(/\s*\((?:parte \d+|corte)\)\s*$/i, '');
+// Nombre del proceso (22/12): qué se hizo con la operación (ej. "Chavetero · Fresado"). Se guarda en procNom de la parte y se ve en su nombre:
+// "Eje 0031 (Chavetero · Fresado)"; si esa parte se pausa, lo que falta es "Eje 0031 (Chavetero · Fresado) (parte 3)". Sin nombre queda como antes.
+export const limpiaProc = s => String(s || '').replace(/[()]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60).trim();
+export const claveProc = s => limpiaProc(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');   // "Rectificado" y "rectificado" son el mismo proceso
+// nombres de proceso ya usados (en tareas y fichas), primero para sugerirlos al escribir: de esa operación o, sin operación, todos
+export function nombresProc(S, opId) {
+  const m = new Map(), add = (n, o) => { const k = claveProc(n); if (k && (!opId || o === opId) && !m.has(k)) m.set(k, limpiaProc(n)); };
+  S.tareas.forEach(t => { if (t.procNom) add(t.procNom, t.operacionId); }); Object.values(S.fichas || {}).forEach(f => (Array.isArray(f.ops) ? f.ops : []).forEach(o => { if (o && o.nom) add(o.nom, o.operacionId); }));
+  return [...m.values()].sort((a, b) => a.localeCompare(b));
+}
+const opNomDe = (S, id) => ((S.operaciones || []).find(o => o.id === id) || {}).nombre || '';
+const sufProc = (S, p) => { const n = p.corte ? '' : limpiaProc(p.procNom), o = opNomDe(S, p.operacionId); return n ? ` (${n}${o ? ' · ' + o : ''})` : ''; };
+// nombre completo de una parte según su pieza, su proceso y su número (para cuando cambia el nombre del proceso o la operación)
+export function nomParte(S, p) {
+  const par = p.parentId && S.tareas.find(x => x.id === p.parentId); if (!par || !p.parte || p.corte) return p.nombre;
+  const n = nParte(p), suf = sufProc(S, p) || (p.proceso && !n ? ` (${opNomDe(S, p.operacionId) || 'Otro proceso'})` : '');
+  return nomBase(par.nombre) + suf + (n ? ` (parte ${n})` : '');
+}
 export function puedeCorte(S, t) {
   if (!t) return false; if (t.parte) t = S.tareas.find(x => x.id === t.parentId); if (!t || t.tercerizada) return false;
   // 02/12: un ensamblaje (pieza con hijas reales) también puede llevar procesos propios; sus partes conviven con sus hijas
@@ -856,7 +875,7 @@ export function agregarCorte(S, id, { ops = [], hh = 0, inicio = null, hecho = f
   let t = S.tareas.find(x => x.id === id); if (t && t.parte) t = S.tareas.find(x => x.id === t.parentId);
   if (!puedeCorte(S, t) || conHijasReales(S, t)) return S;   // el corte de material es de una pieza, no de un ensamblaje
   const H = r2(Math.max(0, Number(hh) || 0)), turno = t.turno === 'ambos' ? 'normal' : (t.turno || 'normal'), n = Math.max(1, ops.length), cid = uid(), base = nomBase(t.nombre);
-  const c = { ...t, id: cid, parentId: t.id, nombre: `${base} (corte)`, ops, turno, hh: H, parte: true, corte: true, partes: false, agrupa: false, preds: [], empuje: null, pausada: false, frenada: null, frenoHist: null,
+  const c = { ...t, id: cid, parentId: t.id, nombre: `${base} (corte)`, procNom: '', ops, turno, hh: H, parte: true, corte: true, partes: false, agrupa: false, preds: [], empuje: null, pausada: false, frenada: null, frenoHist: null,
     tercerizada: false, sinFecha: false, proximo: null, manual: false, realFin: false, opAuto: false, material: '', peso: null, avance: 0, hhReal: 0, finReal: null, crono: null, estado: 'pendiente', inicio: null };
   if (hecho) {
     const ini = ops.length && inicio ? normStart(S, inicio, turno, ops) : inicio || null;
@@ -873,29 +892,29 @@ export function agregarCorte(S, id, { ops = [], hh = 0, inicio = null, hecho = f
       if (ab) tareas = tareas.map(x => x.id === ab.id ? { ...x, hh: r2(Number(x.hh) - H) } : x);
     }
   } else {
-    const H0 = Number(t.hh) || 0, mec = { ...t, id: uid(), parentId: t.id, nombre: `${base} (parte 1)`, preds: [], partes: false, parte: true, ...(restar && t.estado !== 'terminada' && H0 > H ? { hh: r2(H0 - H) } : {}) };
-    tareas = S.tareas.map(x => x.id === t.id ? { ...x, partes: true, crono: null, pausada: false, frenada: null, empuje: null } : x).concat(mec, c);
+    const H0 = Number(t.hh) || 0, mec = { ...t, id: uid(), parentId: t.id, nombre: `${base}${sufProc(S, t)} (parte 1)`, preds: [], partes: false, parte: true, ...(restar && t.estado !== 'terminada' && H0 > H ? { hh: r2(H0 - H) } : {}) };
+    tareas = S.tareas.map(x => x.id === t.id ? { ...x, partes: true, procNom: '', crono: null, pausada: false, frenada: null, empuje: null } : x).concat(mec, c);
   }
   const S2 = { ...S, tareas };
   return c.inicio && c.estado !== 'terminada' ? reflow(S2, cid) : S2;
 }
 // Otro proceso (27/11): suma una parte de otra operación a la misma pieza (por ejemplo fresado después de tornería), igual que el corte,
 // pero con su operación, sus operarios, sus horas y su tarifa. Arranca después de la parte anterior (preds).
-export function agregarProceso(S, id, { operacionId = '', ops = [], hh = 0, inicio = null, hecho = false } = {}) {
+export function agregarProceso(S, id, { operacionId = '', ops = [], hh = 0, inicio = null, hecho = false, nom = '' } = {}) {
   let t = S.tareas.find(x => x.id === id); if (t && t.parte) t = S.tareas.find(x => x.id === t.parentId);
   if (!puedeCorte(S, t) || !operacionId) return S;
   const H = r2(Math.max(0, Number(hh) || 0)), turno = t.turno === 'ambos' ? 'normal' : (t.turno || 'normal'), n = Math.max(1, ops.length), cid = uid(), base = nomBase(t.nombre);
-  const opN = (S.operaciones.find(o => o.id === operacionId) || {}).nombre || 'Otro proceso';
+  const opN = (S.operaciones.find(o => o.id === operacionId) || {}).nombre || 'Otro proceso', pn = limpiaProc(nom);
   let S1 = S, prevId = null;
   if (t.partes) { const ps = S.tareas.filter(x => x.parentId === t.id && x.parte && !x.corte); prevId = ps.length ? ps[ps.length - 1].id : null; }
   else if (sinTrabajoPropio(S, t)) {   // 02/12: ensamblaje de primer nivel (o grupo): no tiene proceso propio que pasar a parte 1; el nuevo es el primero y arranca libre
-    S1 = { ...S, tareas: S.tareas.map(x => x.id === t.id ? { ...x, partes: true, crono: null, pausada: false, frenada: null, empuje: null } : x) };
+    S1 = { ...S, tareas: S.tareas.map(x => x.id === t.id ? { ...x, partes: true, procNom: '', crono: null, pausada: false, frenada: null, empuje: null } : x) };
   } else {   // pieza sin partes: su proceso actual pasa a ser la parte 1 y el nuevo proceso va detrás
-    const mec = { ...t, id: uid(), parentId: t.id, nombre: `${base} (parte 1)`, preds: [], partes: false, parte: true };
-    S1 = { ...S, tareas: S.tareas.map(x => x.id === t.id ? { ...x, partes: true, crono: null, pausada: false, frenada: null, empuje: null } : x).concat(mec) };
+    const mec = { ...t, id: uid(), parentId: t.id, nombre: `${base}${sufProc(S, t)} (parte 1)`, preds: [], partes: false, parte: true };
+    S1 = { ...S, tareas: S.tareas.map(x => x.id === t.id ? { ...x, partes: true, procNom: '', crono: null, pausada: false, frenada: null, empuje: null } : x).concat(mec) };
     prevId = mec.id;
   }
-  const c = { ...t, id: cid, parentId: t.id, nombre: `${base} (${opN})`, operacionId, ops, turno, hh: H, parte: true, proceso: true, corte: false, partes: false, agrupa: false, preds: prevId ? [prevId] : [], empuje: null,
+  const c = { ...t, id: cid, parentId: t.id, nombre: `${base} (${pn ? pn + ' · ' : ''}${opN})`, procNom: pn, operacionId, ops, turno, hh: H, parte: true, proceso: true, corte: false, partes: false, agrupa: false, preds: prevId ? [prevId] : [], empuje: null,
     pausada: false, frenada: null, frenoHist: null, tercerizada: false, sinFecha: false, proximo: null, manual: false, realFin: false, opAuto: false, hhCat: null, hhExtra: 0, material: '', peso: null, avance: 0, hhReal: 0, finReal: null, crono: null, estado: 'pendiente', inicio: null };
   if (hecho) {
     const ini = ops.length && inicio ? normStart(S1, inicio, turno, ops) : inicio || null;
@@ -917,8 +936,9 @@ export function procesosDe(S, t) {
   const ps = S.tareas.filter(x => x.parentId === t.id && x.parte); if (!ps.length) return null;
   const g = [];
   ps.forEach(p => {
-    const k = p.corte ? 'corte' : (p.operacionId || ''); let x = g.find(y => y.k === k);
-    if (!x) { x = { k, nombre: p.corte ? 'Corte' : ((S.operaciones.find(o => o.id === p.operacionId) || {}).nombre || 'Sin operación'), hh: 0, hhReal: 0, ops: [], abiertas: 0 }; g.push(x); }
+    const pn = p.corte ? '' : limpiaProc(p.procNom), k = p.corte ? 'corte' : (p.operacionId || '') + (pn ? '|' + claveProc(pn) : '');   // 22/12: dos fresados con distinto nombre van por separado
+    let x = g.find(y => y.k === k);
+    if (!x) { x = { k, corto: pn, nombre: p.corte ? 'Corte' : (pn ? pn + ' · ' : '') + ((S.operaciones.find(o => o.id === p.operacionId) || {}).nombre || 'Sin operación'), hh: 0, hhReal: 0, ops: [], abiertas: 0 }; g.push(x); }
     x.hh += Number(p.hh) || 0; x.hhReal += Number(p.hhReal) || 0; if (p.estado !== 'terminada') x.abiertas++;
     (p.ops || []).forEach(o => { if (!x.ops.includes(o)) x.ops.push(o); });
   });
@@ -1234,8 +1254,10 @@ const hhEst = t => !!t && t.sinFecha && t.estado === 'terminada' && !t.terceriza
 // Horas reales por proceso de una pieza hecha en partes (11/12): las partes de la misma operación se suman (por ejemplo las que salen de una pausa); el corte va aparte.
 const procsPartes = ps => { const g = [];
   ps.forEach(p => { const h = Number(p.hhReal) || 0; if (!(h > 0)) return; const k = p.corte ? 'corte' : 'op:' + (p.operacionId || ''); let x = g.find(y => y.k === k); if (!x) { x = { k, hh: 0, ops: [], opId: p.operacionId || '' }; g.push(x); }
-    x.hh += h; (p.ops || []).forEach(o => { if (!x.ops.includes(o)) x.ops.push(o); }); });
-  g.forEach(x => { x.hh = r2(x.hh); }); return g; };
+    x.hh += h; (p.ops || []).forEach(o => { if (!x.ops.includes(o)) x.ops.push(o); });
+    if (!p.corte) { const c = claveProc(p.procNom); x.det = x.det || []; let d = x.det.find(y => y.c === c); if (!d) { d = { c, nom: limpiaProc(p.procNom), hh: 0, ops: [] }; x.det.push(d); }   // 22/12: horas de cada proceso con nombre dentro de la operación
+      d.hh += h; (p.ops || []).forEach(o => { if (!d.ops.includes(o)) d.ops.push(o); }); } });
+  g.forEach(x => { x.hh = r2(x.hh); (x.det || []).forEach(d => { d.hh = r2(d.hh); }); }); return g; };
 const _fab = new WeakMap();
 export function fabricaciones(S) {
   let c0 = _fab.get(S.tareas); if (c0 && c0.h === S.historico) return c0.l;
@@ -1269,7 +1291,7 @@ export function fabricaciones(S) {
     const ens = !!t.parentId && !t.agrupa && !t.partes && (hijos[t.id] || []).some(x => !x.parte);
     const stk = !!t.stock && !t.parentId;   // pieza de stock (26/11): costea sus horas manuales, sin horas reales ni fecha puntual, y no entra al promedio de Tiempos
     if (t.estado !== 'terminada' || t.tercerizada || !(Number(t.hhReal) > 0 || (stk && Number(t.hhExtra) > 0) || hhEst(t)) || (hijos[t.id] && !ens)) return;   // las tercerizadas no se fabricaron en planta: no entran al promedio ni al costo
-    const r = regFab(t, Number(t.hhReal) || (hhEst(t) ? Number(t.hh) : 0), t.finReal || t.inicio || t.creada, t.ops || []); if (stk) r.stock = true; if (t.sinFecha && !stk) r.sinF = true; if (hhEst(t)) r.est = true; if (r.hh > 0) r.procs = [{ k: 'op:' + (t.operacionId || ''), hh: r.hh, ops: t.ops || [] }];   // 03/12: finalizada sin fecha (horas estimadas, ej. corte láser): se ve y se costea, pero no entra a ningún promedio
+    const r = regFab(t, Number(t.hhReal) || (hhEst(t) ? Number(t.hh) : 0), t.finReal || t.inicio || t.creada, t.ops || []); if (stk) r.stock = true; if (t.sinFecha && !stk) r.sinF = true; if (hhEst(t)) r.est = true; if (r.hh > 0) r.procs = [{ k: 'op:' + (t.operacionId || ''), hh: r.hh, ops: t.ops || [], ...(t.procNom ? { opId: t.operacionId || '', det: [{ c: claveProc(t.procNom), nom: limpiaProc(t.procNom), hh: r.hh, ops: t.ops || [] }] } : {}) }];   // 03/12: finalizada sin fecha (horas estimadas, ej. corte láser): se ve y se costea, pero no entra a ningún promedio
     if (ens) { const out = []; desglose(t, 1, out); r.ens = true; r.desg = out; }
     c.push(r);
   });
@@ -1616,12 +1638,30 @@ export function procesosGrupo(S, g) {
   [...g.regs].filter(r => !r.cot && r.procs && r.procs.length).reverse().forEach(r => {   // del más viejo al más nuevo: el orden de los procesos es el de aparición (tornería, fresado…)
     const cuenta = !r.fuera && !r.stock && !r.sinF;
     r.procs.forEach(p => { let x = P.get(p.k); if (!x) { x = { k: p.k, nombre: nom(p.k), opId: p.opId || '', regs: [] }; P.set(p.k, x); }
-      x.regs.push({ r, id: r.id, fecha: r.fecha || '', cant: r.cant, hh: p.hh, hu: p.hh / Math.max(1, Number(r.cant) || 1), ops: p.ops || [], cuenta }); }); });
+      x.regs.push({ r, id: r.id, fecha: r.fecha || '', cant: r.cant, hh: p.hh, hu: p.hh / Math.max(1, Number(r.cant) || 1), ops: p.ops || [], det: p.det || null, cuenta }); }); });
   // El promedio de cada proceso se reparte entre TODAS las veces que cuentan (si en una vez no hubo ese proceso, aporta 0): así los procesos suman el promedio de la pieza.
   const nTot = new Set([...P.values()].flatMap(x => x.regs.filter(y => y.cuenta).map(y => y.id))).size;
   return [...P.values()].map(x => { const c = x.regs.filter(y => y.cuenta);
     x.regs.sort((a, b) => b.fecha.localeCompare(a.fecha));
-    return { ...x, n: c.length, nTot, prom: c.length ? c.reduce((a, y) => a + y.hu, 0) / nTot : null, ops: [...new Set(c.flatMap(y => y.ops))] }; });
+    // 22/12: por nombre de proceso (Rectificado, Agujereado…): promedio de las veces que se hizo ese proceso. Solo si alguno tiene nombre.
+    const N = new Map(); c.forEach(y => (y.det || [{ c: '', nom: '', hh: y.hh }]).forEach(d => { const z = N.get(d.c) || { c: d.c, nom: d.nom, hus: [] }; z.hus.push(d.hh / Math.max(1, Number(y.cant) || 1)); N.set(d.c, z); }));
+    const det = [...N.values()].some(z => z.c) ? [...N.values()].sort((a, b) => !a.c - !b.c).map(z => ({ c: z.c, nom: z.nom, n: z.hus.length, prom: z.hus.reduce((a, h) => a + h, 0) / z.hus.length })) : [];
+    return { ...x, det, n: c.length, nTot, prom: c.length ? c.reduce((a, y) => a + y.hu, 0) / nTot : null, ops: [...new Set(c.flatMap(y => y.ops))] }; });
+}
+// Tiempos por proceso de todas las piezas (22/12): por operación y, adentro, por nombre (Fresado → Rectificado, Agujereado…), con las piezas en que se hizo.
+// Usa las mismas fabricaciones que los promedios (terminadas, sin descartadas, de stock ni "sin fecha"). Lo de la planilla sin operación (por tarifa) no entra.
+export function tiemposProceso(S) {
+  const O = new Map(), prom = l => l.reduce((a, h) => a + h, 0) / l.length;
+  fabricaciones(S).forEach(f => { if (f.fuera || f.stock || f.sinF) return;
+    (f.procs || []).forEach(p => { if (p.k.startsWith('cat:')) return; const op = p.k === 'corte' ? 'corte' : p.k.slice(3); if (!op) return;
+      const o = O.get(op) || { op, nombre: op === 'corte' ? 'Corte de material' : opNomDe(S, op) || 'Sin operación', hh: 0, N: new Map() }; O.set(op, o);
+      (p.det || [{ c: '', nom: '', hh: p.hh, ops: p.ops || [] }]).forEach(d => { const x = o.N.get(d.c) || { c: d.c, nom: d.nom, hh: 0, regs: [] }; o.N.set(d.c, x);
+        o.hh += d.hh; x.hh += d.hh; x.regs.push({ k: f.k, nombre: nomBase(f.nombre), fecha: f.fecha || '', cant: f.cant, hh: d.hh, hu: d.hh / Math.max(1, Number(f.cant) || 1), ops: d.ops || [] }); }); }); });
+  const res = l => { const h = l.map(r => r.hu); return { n: l.length, prom: prom(h), min: Math.min(...h), max: Math.max(...h), hh: r2(l.reduce((a, r) => a + r.hh, 0)), ult: l.reduce((a, r) => r.fecha > a ? r.fecha : a, '') }; };
+  const orden = (S.operaciones || []).map(o => o.id), pos = o => { const i = orden.indexOf(o.op); return i < 0 ? 999 : i; };
+  return [...O.values()].sort((a, b) => pos(a) - pos(b)).map(o => ({ op: o.op, nombre: o.nombre, hh: r2(o.hh), procesos: [...o.N.values()].sort((a, b) => (!a.c - !b.c) || b.hh - a.hh).map(x => {
+    const P = new Map(); x.regs.forEach(r => { const y = P.get(r.k) || { k: r.k, nombre: r.nombre, regs: [] }; y.regs.push(r); P.set(r.k, y); });
+    return { c: x.c, nom: x.nom, ops: [...new Set(x.regs.flatMap(r => r.ops))], ...res(x.regs), piezas: [...P.values()].map(y => ({ k: y.k, nombre: y.nombre, ...res(y.regs) })).sort((a, b) => b.prom - a.prom) }; }) }));
 }
 // Tabla de costo por unidad de una pieza (11/12): materiales (ítem, cantidad y costo), cada proceso (tiempo promedio por unidad × tarifa) y el total.
 // Materiales y tarifas con los precios de hoy; los tiempos son el promedio de las veces que se fabricó; el material sale de la última fabricación que cuenta.
@@ -1637,7 +1677,7 @@ export function costoDesglose(S, g, stk) {
   const vhDeProc = x => x.k.startsWith('cat:') ? vhDe(tarifaDe(S, x.k.slice(4))) : valorHora(S, g.nombre, x.opId || r0.operacionId);
   const procs = procesosGrupo(S, g).map(x => { const vh = x.prom != null ? vhDeProc(x) : null;
     if (x.prom != null && !vh) falta.push('tarifa de ' + x.nombre);
-    return { k: x.k, nombre: x.nombre, regs: x.regs, n: x.n, nTot: x.nTot, ops: x.ops, hu: x.prom, vh, usd: x.prom != null && vh ? x.prom * vh.valor : null }; });
+    return { k: x.k, nombre: x.nombre, det: x.det, regs: x.regs, n: x.n, nTot: x.nTot, ops: x.ops, hu: x.prom, vh, usd: x.prom != null && vh ? x.prom * vh.valor : null }; });
   const hijas = (c.hijas || []).map(h => { addMat(h.c, (Number(h.cant) || 1) / cant, h.nombre);
     return { nombre: h.nombre, hu: ((Number(h.hh) || 0) + (Number(h.hhExtra) || 0)) / cant, usd: h.c.mo / cant, terc: !!h.terc }; });
   const tiempo = procs.reduce((a, x) => a + (x.hu || 0), 0) + hijas.reduce((a, h) => a + h.hu, 0);
@@ -2226,9 +2266,9 @@ export function conOpsFicha(S, ids) {
     const t = W.tareas.find(x => x.id === id); if (!t || t.parte || t.partes || t.corte || !esPend(t) || W.tareas.some(x => x.parentId === id)) return;
     const fo = fichaOps(W, claveCod(t.nombre)); if (!fo.length) return;
     const u = unidadesDe(t), hu = o => Number(o.hhU) > 0 ? Math.round(Number(o.hhU) * u * 100) / 100 : 0;
-    const p = { operacionId: fo[0].operacionId, opAuto: false }; if (hu(fo[0]) > 0 && fo.length > 1) p.hh = hu(fo[0]); else if (hu(fo[0]) > 0 && !(Number(t.hh) > 0)) p.hh = hu(fo[0]);
+    const p = { operacionId: fo[0].operacionId, opAuto: false, ...(fo[0].nom ? { procNom: fo[0].nom } : {}) }; if (hu(fo[0]) > 0 && fo.length > 1) p.hh = hu(fo[0]); else if (hu(fo[0]) > 0 && !(Number(t.hh) > 0)) p.hh = hu(fo[0]);
     W = { ...W, tareas: W.tareas.map(x => x.id === id ? { ...x, ...p } : x) };
-    fo.slice(1).forEach(o => { W = agregarProceso(W, id, { operacionId: o.operacionId, hh: hu(o) }); });
+    fo.slice(1).forEach(o => { W = agregarProceso(W, id, { operacionId: o.operacionId, hh: hu(o), nom: o.nom }); });
   });
   return W;
 }
@@ -2344,11 +2384,11 @@ export function prepararCierreParcial(S, sel) {
     const H = Number(t.hh) || 0, hhH = r2(H * fab / u), hhR = r2(Math.max(0.25, H - hhH));
     const par = t.parte && t.parentId && tareas.find(x => x.id === t.parentId && x.partes);
     const rid = uid(), base = par ? par.nombre : t.nombre, k = par ? tareas.filter(x => x.parentId === par.id && x.parte).length : 1;
-    const resto = libre({ ...t, id: rid, parentId: par ? par.id : t.id, nombre: `${base} (parte ${k + 1})`, hh: hhR, hhReal: 0, avance: 0, finReal: null, realFin: false, cantFab: null, parte: true, partes: false, restan: t.tipo === 'rep' ? u - fab : t.restan });
+    const resto = libre({ ...t, id: rid, parentId: par ? par.id : t.id, nombre: `${base}${sufProc(S, t)} (parte ${k + 1})`, hh: hhR, hhReal: 0, avance: 0, finReal: null, realFin: false, cantFab: null, parte: true, partes: false, restan: t.tipo === 'rep' ? u - fab : t.restan });
     if (par) { tareas = tareas.map(x => x.id === id ? { ...x, hh: hhH, cantFab: fab } : x).concat(resto); ids.push(id); mapa[id] = id; padres.push(par.id); }
     else { const did = uid();
-      tareas = tareas.map(x => x.id === id ? { ...x, partes: true, crono: null, pausada: false, lote: null, loteNom: null } : x)
-        .concat({ ...t, id: did, parentId: t.id, nombre: `${t.nombre} (parte 1)`, preds: [], partes: false, parte: true, hh: hhH, cantFab: fab }, resto);
+      tareas = tareas.map(x => x.id === id ? { ...x, partes: true, procNom: '', crono: null, pausada: false, lote: null, loteNom: null } : x)
+        .concat({ ...t, id: did, parentId: t.id, nombre: `${t.nombre}${sufProc(S, t)} (parte 1)`, preds: [], partes: false, parte: true, hh: hhH, cantFab: fab }, resto);
       ids.push(did); mapa[id] = did; padres.push(t.id); }
     partidas++;
   }
