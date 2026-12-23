@@ -96,6 +96,22 @@ const conLoteDemo = S => {
     { ...E.blankTask('rep'), id: 'ld-ov', orden: 'Ov 5200-1', cliente: 'Granja Norte', nombre: 'TPFD-114-900-1801 Pata chica', cant: 6, operacionId: 'k5', ops: [], hh: 3, estado: 'pendiente', creada: d },   // la misma pata del proyecto: «Editar en lote» sugiere sumarla
     T('ld-1', 'TPFR-200-110-020-0041 Buje demo A', '07:00'), T('ld-2', 'TPFR-200-110-020-0042 Buje demo B', '09:00'), T('ld-3', 'TPFR-200-110-020-0043 Buje demo C', '11:00')] };
 };
+// Vista previa de Cerrar en lote con horario real (23/12): «Demo Lote 7», 7 piezas hoy desde las 9 (3,5 h planificadas), con una tarea hecha antes y otra en curso después
+const conLote7Demo = S => {
+  if (S.tareas.some(t => t.id === 'l7-1') || !S.operaciones.some(o => o.id === 'k3')) return S;
+  const d = E.today(), T = (id, nom, x) => ({ ...E.blankTask('rep'), id, orden: 'Ov 5600-1', cliente: 'Demo', nombre: nom, cant: 1, operacionId: 'k3', ops: ['o96'], turno: 'normal', creada: d, ...x });
+  let c = d + 'T09:00'; const S1 = { ...S, operarios: [...S.operarios, { id: 'o96', nombre: 'Demo Lote 7', activo: true, op1: 'k3' }] }, l = [];
+  for (let i = 1; i <= 7; i++) { const t = T('l7-' + i, `TPFR-200-110-020-007${i} Buje lote ${i}`, { hh: 0.5, estado: 'pendiente', inicio: c, lote: 'l7', loteNom: 'Lote de 7 piezas (9 a 11)' }); l.push(t); c = E.finOf({ ...S1, tareas: [t] }, t); }
+  return { ...S1, tareas: [...S1.tareas, T('l7-a', 'TPFR-200-110-020-0070 Eje hecho antes del lote', { hh: 2, hhReal: 2, estado: 'terminada', avance: 100, inicio: d + 'T07:00', finReal: d + 'T09:00', realFin: true, crono: { acum: 2, desde: null } }), ...l,
+    T('l7-z', 'TPFR-200-110-020-0079 Eje después del lote', { hh: 3, estado: 'en proceso', inicio: d + 'T11:00', crono: { acum: 0, desde: d + 'T11:00' } })] };
+};
+// Vista previa de tareas superpuestas (23/12): «Demo Superpuesto» con dos piezas que se pisan hoy de 10 a 11 y otra que no
+const conSupDemo = S => {
+  if (S.tareas.some(t => t.id === 'sp-1') || !S.operaciones.some(o => o.id === 'k3')) return S;
+  const d = E.today(), T = (id, nom, ini, hh) => ({ ...E.blankTask('rep'), id, orden: 'Ov 5700-1', cliente: 'Demo', nombre: nom, cant: 1, operacionId: 'k3', ops: ['o95'], turno: 'normal', creada: d, hh, hhReal: hh, estado: 'terminada', avance: 100, inicio: d + 'T' + ini, finReal: d + 'T' + E.pad(Number(ini.slice(0, 2)) + hh) + ':00', realFin: true, crono: { acum: hh, desde: null } });
+  return { ...S, operarios: [...S.operarios, { id: 'o95', nombre: 'Demo Superpuesto', activo: true, op1: 'k3' }], tareas: [...S.tareas,
+    T('sp-0', 'TPFR-200-110-020-0080 Eje sin problema', '07:00', 1), T('sp-1', 'TPFR-200-110-020-0081 Eje superpuesto A', '08:00', 3), T('sp-2', 'TPFR-200-110-020-0082 Eje superpuesto B', '10:00', 2)] };
+};
 // Vista previa de Rearmar tramos (21/12): operario «Demo Fresa» con una pieza frenada 3 veces que no quedó partida (como antes del arreglo)
 const conFrenadasDemo = S => {
   if (S.tareas.some(t => t.id === 'rf-1') || !S.operaciones.some(o => o.id === 'k3')) return S;
@@ -114,5 +130,5 @@ const conProcDemo = S => {
   const A = 'TPFR-200-110-020-0600 Placa base demo', B = 'TPFR-200-110-020-0601 Brida demo';
   return { ...S, tareas: [...S.tareas, ...pieza('pn-1', A, 4, '2026-11-10', 4, 8, 2), ...pieza('pn-2', A, 2, '2026-12-01', 2, 3, 1.5), ...pieza('pn-3', B, 10, '2026-12-10', 5, 10, 5)] };
 };
-const db = { inicial: () => conProcDemo(conFrenadasDemo(conLoteDemo(conSigDemo(conRecetas(conMaterial(loadState())))))), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
+const db = { inicial: () => conProcDemo(conFrenadasDemo(conSupDemo(conLote7Demo(conLoteDemo(conSigDemo(conRecetas(conMaterial(loadState())))))))), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
 createRoot(document.getElementById('root')).render(<App db={db} />);

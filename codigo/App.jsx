@@ -147,8 +147,8 @@ const AYUDA = [
     pasos: ['Escribí el proveedor (opcional).', 'Si sabés cuándo vuelve, elegí la fecha en «Vuelve el» (opcional).', 'Agregá una nota si hace falta (opcional).', 'Confirmá con el botón de abajo.'],
     ojo: ['Para traerla de vuelta, abrí la pieza y tocá «↩ Volver a planta».'] },
   { k: ['Cerrar en lote'], sirve: 'Finaliza juntas varias piezas iguales o de la misma familia y reparte entre ellas las horas reales del lote.',
-    pasos: ['Escribí las «Horas reales totales del lote». Si lo dejás vacío, cada pieza conserva lo que ya lleva.', 'Elegí «Repartir según»: estimación de la familia (por unión o por pieza), cantidad de unidades, horas planificadas o partes iguales.', 'Elegí cuándo se finalizaron: hoy (ahora), otra fecha o sin fecha puntual.', 'Revisá la tabla (HH plan, HH real hoy, HH real final y «Queda de → a») y confirmá.'],
-    ojo: ['La última pieza absorbe el redondeo para que la suma dé exacta.', 'Las piezas quedan una detrás de la otra: cada operario por su lado, en el orden del inicio planificado, desde el inicio de la primera y con las horas de cada una. Si no entran hasta el momento del cierre, la cadena se corre hacia atrás para que la última termine en ese momento.', 'Si no se terminó todo (por ejemplo, por falta de material), en «¿Se hizo?» elegí Parcial con las unidades hechas, o No se hizo: lo que falta sale del lote y pasa a Próximas a realizar, sin operario ni fecha. Una parcial se parte como al pausar (lo hecho queda como una parte cerrada con sus unidades). Las horas se reparten solo entre lo hecho.', 'Un lote de «Lotes planificados» se cierra solo cuando se finaliza su última pieza: reparte el total de horas reales (según la familia o, si no todas tienen, la cantidad) y las encadena.', 'Avisa si las piezas no son de la misma familia o si alguna quedó partida en pausa.', 'Se deshace con ↶ (Deshacer).'] },
+    pasos: ['Escribí las «Horas reales totales del lote», o dejalo vacío: la app reparte las horas trabajadas entre el inicio y el fin, sin contar los descansos (si todas las piezas ya llevan horas y entran en ese horario, conserva esas).', 'Elegí «Repartir según»: estimación de la familia (por unión o por pieza), cantidad de unidades, horas planificadas o partes iguales.', 'Elegí cuándo terminó: ahora, antes (otra hora o día) o sin fecha puntual, y revisá «Empezó».', 'Revisá la tabla (HH plan, HH real hoy, HH real final y «Queda de → a») y confirmá.'],
+    ojo: ['La última pieza absorbe el redondeo para que la suma dé exacta.', 'Las piezas quedan una detrás de la otra: cada operario por su lado, en el orden del inicio planificado, siempre entre «Empezó» y «Terminó». Si las horas no entran, se acomodan dentro de ese horario; el inicio no se mueve.', 'Si el horario se pisa con algo ya hecho o en curso del mismo operario, aparece un aviso en rojo.', 'Si no se terminó todo (por ejemplo, por falta de material), en «¿Se hizo?» elegí Parcial con las unidades hechas, o No se hizo: lo que falta sale del lote y pasa a Próximas a realizar, sin operario ni fecha. Una parcial se parte como al pausar (lo hecho queda como una parte cerrada con sus unidades). Las horas se reparten solo entre lo hecho.', 'Un lote de «Lotes planificados» se cierra solo cuando se finaliza su última pieza: reparte el total de horas reales (según la familia o, si no todas tienen, la cantidad) y las encadena.', 'Avisa si las piezas no son de la misma familia o si alguna quedó partida en pausa.', 'Se deshace con ↶ (Deshacer).'] },
   { k: ['Lotes planificados'], sirve: 'Muestra los lotes armados en «Editar en lote» que todavía tienen piezas sin cerrar, con cada pieza: código, cantidad, inicio, fin, de dónde viene (proyecto, OV/OC, caso de Post Venta o taller), operario y estado.',
     pasos: ['Tocá el nombre de un lote para abrir o cerrar su lista de piezas.', 'Tocá el código de una pieza para abrir su editor.', '«✔ Cerrar lote» abre la ventana para finalizarlas juntas; «Deshacer lote» solo saca la marca de lote.'],
     ojo: ['Un lote se arma al aplicar «Editar en lote» con fecha de inicio y 2 o más piezas.', 'Al finalizar la última pieza el lote se cierra solo y desaparece de esta lista.', 'Las piezas finalizadas del lote figuran atenuadas.'] },
@@ -448,7 +448,7 @@ function CierreLoteDlg({ ids, onClose }) {
   const kF0 = t => E.claveCod((t.nombre || '').replace(/\s*\(parte \d+\)\s*$/i, ''));
   const [tot, setTot] = useState(''); const [base, setBase] = useState(() => lista.length && lista.every(t => E.familiaDe(S, kF0(t))) ? 'fam' : 'cant'); const [modo, setModo] = useState('hoy'); const [fecha, setFecha] = useState(() => E.nowDT().slice(0, 16));
   // 18/12: cada pieza Hecha, Parcial (unidades hechas) o No se hizo (sale del lote y pasa a Próxima a realizar, sin operario ni fecha)
-  const [sel, setSel] = useState({}), [fabU, setFabU] = useState({});
+  const [sel, setSel] = useState({}), [fabU, setFabU] = useState({}), [iniR, setIniR] = useState('');
   if (!lista.length) return null;
   const est = t => sel[t.id] || 'hecha', uDe = t => E.unidadesDe(t), fabDe = t => Math.floor(Number(fabU[t.id]) || 0);
   const parcOk = t => fabDe(t) > 0 && fabDe(t) < uDe(t);
@@ -458,39 +458,51 @@ function CierreLoteDlg({ ids, onClose }) {
   // 'fam': estimación de la familia de cada pieza (por unión: sus uniones × horas por unión; por pieza: horas por unidad × cantidad); sin estimación, sus horas planificadas
   const T = tot === '' ? null : Math.max(0, Number(tot) || 0);
   const llev = t => { const l = E.llevado(S, t); return l > 0 ? l : Number(t.hhReal) || 0; };
-  const nuevoA = E.repartoLote(S, ajust, T, base), nuevo = lista.map(t => { const k = activos.indexOf(t); return k < 0 ? 0 : nuevoA[k]; });
+  const cierre = modo === 'hoy' ? E.nowDT() : modo === 'otra' ? fecha : null;
+  // 23/12: inicio real del lote (por defecto, el de la primera pieza); el lote queda siempre entre ese inicio y el cierre
+  const iniPlan = activos.map(t => t.inicio).filter(Boolean).sort()[0] || '', iniMal = modo !== 'sin' && !!cierre && activos.length > 0 && E.ventanasLote(S, activos, cierre, iniR || undefined).some(v => !v.ini);
+  const auto = T === null && modo !== 'sin' && cierre && !iniMal ? E.horasLote(S, ajust, cierre, iniR || undefined, base) : null;
+  const nuevoA = auto ? auto.hs : E.repartoLote(S, ajust, T, base), nuevo = lista.map(t => { const k = activos.indexOf(t); return k < 0 ? 0 : nuevoA[k]; });
   // 18/12: se ubican una detrás de la otra (por operario, en el orden planificado, desde el inicio de la primera)
-  const items = activos.map((t, i) => ({ id: t.id, h: nuevoA[i] })), cierre = modo === 'hoy' ? E.nowDT() : modo === 'otra' ? fecha : null;
-  const cad = modo === 'sin' || (modo === 'otra' && !fecha) ? [] : E.cadenaLote(S, items, cierre), cadDe = {}; cad.forEach((c, k) => { cadDe[c.id] = { ...c, k }; });
-  const orden = cad.length ? [...lista].sort((a, b) => (cadDe[a.id] ? cadDe[a.id].k : 1e9) - (cadDe[b.id] ? cadDe[b.id].k : 1e9)) : lista, corrida = cad.some(c => c.corrida);
+  const items = activos.map((t, i) => ({ id: t.id, h: nuevoA[i] }));
+  const cad = modo === 'sin' || !cierre || iniMal ? [] : E.cadenaLote(S, items, cierre, { inicio: iniR || undefined, hastaCierre: modo === 'otra' }), cadDe = {}; cad.forEach((c, k) => { cadDe[c.id] = { ...c, k }; });
+  const orden = cad.length ? [...lista].sort((a, b) => (cadDe[a.id] ? cadDe[a.id].k : 1e9) - (cadDe[b.id] ? cadDe[b.id].k : 1e9)) : lista, apretada = cad.some(c => c.apretada), pisa = E.pisadasLote(S, cad);
+  const hVent = iniMal || !cierre ? 0 : E.ventanasLote(S, activos, cierre, iniR || undefined).reduce((a, v) => a + v.cap * v.nOp, 0);
   const hhAct = lista.reduce((a, t) => a + llev(t), 0), hhPlan = lista.reduce((a, t) => a + (Number(t.hh) || 0), 0), cantT = lista.reduce((a, t) => a + Math.max(1, Number(t.cant) || 1), 0);
   const fams = lista.map(t => E.familiaDe(S, kF(t))), nCod = new Set(lista.map(claveP)).size;
   const mezcla = nCod > 1 && (fams.some(f => !f) || new Set(fams.map(f => f && f.id)).size > 1);
   const finalizar = () => {
     if (modo === 'otra' && (!fecha || fecha > E.nowDT().slice(0, 16))) { ui.toast(!fecha ? 'Elegí el día y la hora' : 'La fecha no puede ser posterior a ahora'); return; }
+    if (iniMal) { ui.toast('Cargá a qué hora empezó el lote: tiene que ser antes de la hora en que terminó'); return; }
     if (!activos.length) { ui.toast('No hay ninguna pieza hecha: marcá al menos una como Hecha o Parcial'); return; }
     const mal = lista.find(t => est(t) === 'parcial' && fabDe(t) >= uDe(t)); if (mal) { ui.toast(`«${mal.nombre}»: las unidades hechas tienen que ser menos de ${uDe(mal)} (si se hicieron todas, marcala Hecha)`); return; }
     let ns = null, pr = null;
     up(s0 => { const sm = {}; lista.forEach(t => { if (!s0.tareas.some(x => x.id === t.id)) return; sm[t.id] = est(t) === 'hecha' ? 'hecha' : est(t) === 'no' ? 'no' : fabDe(t) > 0 ? fabDe(t) : 'no'; });
       pr = E.prepararCierreParcial(s0, sm);
-      ns = E.cerrarLote(pr.S, items.map(it => ({ id: pr.mapa[it.id], h: it.h })).filter(it => it.id), modo, fecha);
+      ns = E.cerrarLote(pr.S, items.map(it => ({ id: pr.mapa[it.id], h: it.h })).filter(it => it.id), modo, fecha, iniR || undefined);
       ns = pr.padres.reduce((a, p) => E.recalcRestan(a, p), ns); return ns; });
     const falta = ns ? avisoPausa(ns, activos.map(t => (pr && pr.mapa[t.id]) || t.id).filter(id => { const x = ns.tareas.find(y => y.id === id); return !(x && pr && pr.padres.includes(x.parentId)); })) : '';   // lo partido acá ya se avisa en el mensaje
-    ui.toast(`${activos.length} ${activos.length === 1 ? 'pieza finalizada' : 'piezas finalizadas'}${T !== null ? ` · ${fN(T)} h repartidas` : ''}${pr && pr.partidas ? ` · ${pr.partidas} ${pr.partidas === 1 ? 'partida' : 'partidas'} (lo que falta, en una parte nueva)` : ''}${pr && pr.sacadas ? ` · ${pr.sacadas} sin hacer` : ''}${pr && (pr.partidas || pr.sacadas) ? ': pasan a Próximas a realizar, sin operario ni fecha' : ''}. Podés deshacerlo arriba.${falta ? ' ' + falta : ''}`); onClose(); };
+    ui.toast(`${activos.length} ${activos.length === 1 ? 'pieza finalizada' : 'piezas finalizadas'}${T !== null ? ` · ${n2(T).toLocaleString('es-AR')} h repartidas` : auto && auto.ventana ? ` · ${n2(hVent).toLocaleString('es-AR')} h repartidas` : ''}${pr && pr.partidas ? ` · ${pr.partidas} ${pr.partidas === 1 ? 'partida' : 'partidas'} (lo que falta, en una parte nueva)` : ''}${pr && pr.sacadas ? ` · ${pr.sacadas} sin hacer` : ''}${pr && (pr.partidas || pr.sacadas) ? ': pasan a Próximas a realizar, sin operario ni fecha' : ''}. Podés deshacerlo arriba.${falta ? ' ' + falta : ''}`); onClose(); };
   return createPortal(<Modal title={`Cerrar en lote · ${lista.length} ${lista.length === 1 ? 'pieza' : 'piezas'}`} onClose={onClose} wide foot={<><span className="mut">{fN(cantT)} unidades en total</span><span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" data-enter onClick={finalizar}>{activos.length === lista.length && !nPar ? `Finalizar las ${lista.length}` : `Finalizar ${activos.length} de ${lista.length}`}</button></>}>
-    <p className="mut">Se finalizan todas juntas, una detrás de la otra: cada operario, en el orden planificado, desde el inicio de la primera y con las horas de cada una. Las horas reales que pongas son el total del lote: la app las reparte entre las piezas y cada una queda con su parte (para Tiempos y Costos y los promedios). Si dejás el total vacío, cada pieza queda con las horas que ya lleva.</p>
+    <p className="mut">Poné a qué hora empezó y terminó el lote: las piezas quedan una detrás de la otra dentro de ese horario, sin tocar lo de antes. Si dejás vacío el total, la app reparte las horas trabajadas entre el inicio y el fin (sin contar los descansos).</p>
     <p className="mut">¿Faltó algo, por ejemplo material? En cada pieza elegí <b>Parcial</b> (y cuántas unidades se hicieron) o <b>No se hizo</b>: lo que falta sale del lote y pasa a Próximas a realizar, sin operario ni fecha, para planificarlo después.</p>
     {(nNo > 0 || nPar > 0) && <p className="note">{activos.length} {activos.length === 1 ? 'pieza se finaliza' : 'piezas se finalizan'}{nPar ? ` (${nPar} parcial${nPar === 1 ? '' : 'es'}: lo hecho se cierra y lo que falta queda en una parte nueva)` : ''}{nNo ? ` · ${nNo} ${nNo === 1 ? 'no se hizo' : 'no se hicieron'}` : ''}. Las horas se reparten solo entre lo hecho.</p>}
     {mezcla && <p className="note">Ojo: no todas son de la misma familia de tiempo. Revisá que de verdad se hayan fabricado juntas.</p>}
     <div className="form lote">
-      <label>Horas reales totales del lote<span className="incalc"><input type="number" min="0" step="0.25" placeholder={'hoy suman ' + fN(hhAct) + (hhPlan ? ' · plan ' + fN(hhPlan) : '')} value={tot} onChange={e => setTot(e.target.value)} /><CalcBtn cant={cantT} titulo="Horas reales totales del lote" onUse={v => setTot(String(n2(v)))} /></span></label>
+      <label>Horas reales totales del lote<span className="incalc"><input type="number" min="0" step="0.25" placeholder={(auto ? 'automático: ' + n2(nuevoA.reduce((a, h) => a + h, 0)).toLocaleString('es-AR') : 'hoy suman ' + fN(hhAct)) + (hhPlan ? ' · plan ' + fN(hhPlan) : '')} value={tot} onChange={e => setTot(e.target.value)} /><CalcBtn cant={cantT} titulo="Horas reales totales del lote" onUse={v => setTot(String(n2(v)))} /></span></label>
       <label>Repartir según<select value={base} onChange={e => setBase(e.target.value)}><option value="fam">Estimación de la familia (por unión o por pieza)</option><option value="cant">Cantidad de unidades de cada pieza</option><option value="plan">Horas planificadas de cada pieza</option><option value="igual">Partes iguales</option></select></label>
     </div>
-    <div className="row wrap"><label className="chk"><input type="radio" name="cl-modo" checked={modo === 'hoy'} onChange={() => setModo('hoy')} /> Se finalizaron hoy (ahora)</label>
-      <label className="chk"><input type="radio" name="cl-modo" checked={modo === 'otra'} onChange={() => setModo('otra')} /> Otra fecha</label>
+    <div className="row wrap"><label className="chk"><input type="radio" name="cl-modo" checked={modo === 'hoy'} onChange={() => setModo('hoy')} /> Terminó ahora</label>
+      <label className="chk"><input type="radio" name="cl-modo" checked={modo === 'otra'} onChange={() => setModo('otra')} /> Terminó antes (otra hora o día)</label>
       <label className="chk"><input type="radio" name="cl-modo" checked={modo === 'sin'} onChange={() => setModo('sin')} /> Sin fecha puntual</label></div>
-    {corrida && <p className="note">Las horas no entran entre el inicio planificado y {modo === 'hoy' ? 'ahora' : 'la fecha elegida'}: la cadena se corre hacia atrás para que la última termine {modo === 'hoy' ? 'ahora' : 'en esa fecha'}.</p>}
-    {modo === 'otra' && <label className="fld">Día y hora en que se finalizaron<input type="datetime-local" value={fecha} max={E.nowDT().slice(0, 16)} onChange={e => setFecha(e.target.value)} /></label>}
+    {modo !== 'sin' && <div className="form lote">
+      <label>Empezó<input type="datetime-local" id="cl-ini" value={iniR || iniPlan.slice(0, 16)} max={(cierre || E.nowDT()).slice(0, 16)} onChange={e => setIniR(e.target.value)} /></label>
+      <label>Terminó{modo === 'otra' ? <input type="datetime-local" id="cl-fin" value={fecha} max={E.nowDT().slice(0, 16)} onChange={e => setFecha(e.target.value)} /> : <input type="datetime-local" value={cierre.slice(0, 16)} disabled />}</label>
+    </div>}
+    {iniMal && <p className="note bad">{iniR || iniPlan ? 'El inicio no es anterior a la hora en que terminó' : 'El lote no tiene hora de inicio'}: cargá en «Empezó» a qué hora arrancó de verdad.</p>}
+    {apretada && T !== null && <p className="note">Entre el inicio y el fin hay {n2(hVent).toLocaleString('es-AR')} h de trabajo (sin descansos) y cargaste {n2(T).toLocaleString('es-AR')} h. Las horas quedan como las cargaste y las piezas se acomodan dentro de ese horario; si no es así, corregí el inicio, el fin o el total.</p>}
+    {auto && auto.ventana && hhPlan > 0 && hVent > hhPlan * 1.5 && <p className="note">Entre el inicio y el fin hay {n2(hVent).toLocaleString('es-AR')} h de trabajo y lo planificado eran {fN(hhPlan)} h. Revisá la hora de inicio y de fin, o escribí el total.</p>}
+    {pisa.length > 0 && <p className="note bad">Ojo, se pisa con otra tarea del mismo operario: {pisa.slice(0, 3).map(x => `«${x.tarea.nombre}» (${opName(S, x.op)}, ${fDT(x.ini)} → ${x.fin ? fDT(x.fin) : 'en curso'})`).join('; ')}{pisa.length > 3 ? ` y ${pisa.length - 3} más` : ''}. Revisá «Empezó» y «Terminó».</p>}
     <div className="scroll"><table className="tt lote-t"><thead><tr><th>¿Se hizo?</th><th>Pieza</th>{cad.length > 0 && <th>Queda de → a</th>}<th>Equipo / padre</th><th className="num">Cant.</th><th>Familia</th><th className="num">HH plan</th><th className="num">HH real hoy</th><th className="num">HH real final</th></tr></thead>
       <tbody>{[...orden.filter(t => activos.includes(t)), ...lista.filter(t => !activos.includes(t))].map(t => { const i = lista.indexOf(t), c = cadDe[t.id], rt = V.rootOf(t), pa = t.parentId && V.byId[t.parentId], h0 = llev(t), h1 = nuevo[i];
         const e = est(t);
@@ -941,6 +953,11 @@ function Capacidad({ w0, irA }) {
 }
 // Calendario general de cargas: mes por mes o tira de días por operario (pasado = lo que se hizo, futuro = lo planificado)
 const tonoCarga = (l, c) => { const p = c ? l / c : (l > 0 ? 2 : 0); return p > 1.001 ? 'r' : p >= 0.85 ? 'y' : p > 0.01 ? 'g' : 'n'; };
+// Tareas superpuestas (23/12): si la pieza se pisa ese día con otra del mismo operario, y el texto que dice con cuál y a qué hora
+const supDia = (V, op, d) => V.sup.dia[op + '|' + d], esSup = (V, op, d, id) => !!(supDia(V, op, d) && supDia(V, op, d).has(id));
+const supTxt = (V, op, d, id) => { const l = (V.sup.de[id] || []).filter(x => x.op === op && x.ini.slice(0, 10) <= d && x.fin.slice(0, 10) >= d);
+  return l.length ? `Se superpone con ${l.slice(0, 2).map(x => `«${V.byId[x.id] ? etiqueta(V, V.byId[x.id]) : '?'}» (${fDT(x.ini)} → ${x.ini.slice(0, 10) === x.fin.slice(0, 10) ? x.fin.slice(11, 16) : fDT(x.fin)})`).join(' y ')}${l.length > 2 ? ` y ${l.length - 2} más` : ''}` : ''; };
+const LG_SUP = <><i className="lg supk" />⚠ tareas superpuestas (mismo operario a la misma hora)</>;
 function CalGeneral() {
   const { S, V, ui } = useApp(); const hoy = E.today(); const ops = S.operarios.filter(o => o.activo);
   const [modo, setModo] = useState(() => prefG('calgen-modo', 'mes')); const [mes, setMes] = useState(hoy.slice(0, 7)); const [dsel, setDsel] = useState(null);
@@ -954,28 +971,28 @@ function CalGeneral() {
   const detalle = dsel && (() => { const data = ops.map(o => ({ o, aus: E.ausenciaDe(S, o.id, dsel), it: [...((V.load[`${o.id}|${dsel}|normal`] || {}).items || []).map(i => ({ ...i, x: 0 })), ...((V.load[`${o.id}|${dsel}|extra`] || {}).items || []).map(i => ({ ...i, x: 1 }))], ...lc(o, dsel) })); const tot = dia(dsel);
     return <div className="calg-det"><div className="sec-h"><h3>{fDia(dsel)}{dsel < hoy ? ' · lo que se hizo' : dsel === hoy ? ' · hoy' : ' · lo planificado'}</h3><span className="mut">{fN(tot.l)} de {fN(tot.c)} h en todo el taller</span><button className="btn sm" onClick={() => setDsel(null)}>Cerrar</button></div>
       <div className="hoygrid">{data.map(x => <div key={x.o.id} className={'hoyc cap-' + tonoCarga(x.l, x.c)}><b>{x.o.nombre} <small className="mut">{fN(x.l)}/{fN(x.c)} h</small></b>
-        {x.aus ? <span className="mut">Ausente: {x.aus.motivo}</span> : x.it.length === 0 ? <span className="mut">Sin tareas</span> : x.it.map(i => V.byId[i.id] && <button key={i.id + i.x} className="hl al-t" onClick={() => ui.modal({ k: 'task', id: i.id })}><Chip t={V.byId[i.id]} small /> {etiqueta(V, V.byId[i.id])} <em>{i.x ? 'extra · ' : ''}{fN(i.h)} h</em></button>)}</div>)}</div></div>; })();
+        {x.aus ? <span className="mut">Ausente: {x.aus.motivo}</span> : x.it.length === 0 ? <span className="mut">Sin tareas</span> : x.it.map(i => V.byId[i.id] && <button key={i.id + i.x} className={'hl al-t' + (esSup(V, x.o.id, dsel, i.id) ? ' sup' : '')} onClick={() => ui.modal({ k: 'task', id: i.id })}><Chip t={V.byId[i.id]} small /> {etiqueta(V, V.byId[i.id])} <em>{i.x ? 'extra · ' : ''}{fN(i.h)} h</em>{esSup(V, x.o.id, dsel, i.id) && <small className="sup-t">⚠ {supTxt(V, x.o.id, dsel, i.id)}</small>}</button>)}</div>)}</div></div>; })();
   let cuerpo;
   if (modo === 'mes') {
     const blancos = (E.dow(d1) + 6) % 7; const celdas = [...Array(blancos).fill(null), ...Array.from({ length: dias }, (_, i) => `${mes}-${E.pad(i + 1)}`)];
     let tl = 0, tc = 0; celdas.forEach(d => { if (d) { const x = dia(d); tl += x.l; tc += x.c; } });
     cuerpo = <><p className="mut">{mesTxt}: {fN(tl)} h cargadas de {fN(tc)} h disponibles ({tc ? Math.round(tl / tc * 100) : 0}%) · tocá un día para ver el detalle</p>
       <div className="calg-mes">{['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'].map(n => <span key={n} className="calg-dn">{n}</span>)}
-        {celdas.map((d, i) => { if (!d) return <span key={'b' + i} />; const x = dia(d), f = E.feriadoDe(S, d);
-          return <button key={d} className={'calg-d cap-' + tonoCarga(x.l, x.c) + (d === hoy ? ' hoy' : '') + (d < hoy ? ' pas' : '') + (E.isWork(S, d) ? '' : ' off') + (dsel === d ? ' sel' : '')} onClick={() => setDsel(dsel === d ? null : d)} title={`${fDia(d)}: ${fN(x.l)} de ${fN(x.c)} h${f ? ' · ' + f.nombre : ''}`}>
-            <b>{Number(d.slice(8))}</b>{f && <small className="calg-fer">{f.nombre}</small>}{(x.l > 0 || x.c > 0) && <><span className="calg-p">{pct(x)}</span><small className="mut">{fN(x.l)}/{fN(x.c)} h</small><span className="pbar"><i style={{ width: Math.min(100, x.c ? x.l / x.c * 100 : 0) + '%' }} /></span></>}</button>; })}</div></>;
+        {celdas.map((d, i) => { if (!d) return <span key={'b' + i} />; const x = dia(d), f = E.feriadoDe(S, d), so = ops.filter(o => supDia(V, o.id, d));
+          return <button key={d} className={'calg-d cap-' + tonoCarga(x.l, x.c) + (d === hoy ? ' hoy' : '') + (d < hoy ? ' pas' : '') + (E.isWork(S, d) ? '' : ' off') + (dsel === d ? ' sel' : '') + (so.length ? ' sup' : '')} onClick={() => setDsel(dsel === d ? null : d)} title={`${fDia(d)}: ${fN(x.l)} de ${fN(x.c)} h${f ? ' · ' + f.nombre : ''}${so.length ? ' · tareas superpuestas: ' + so.map(o => o.nombre).join(', ') : ''}`}>
+            <b>{Number(d.slice(8))}{so.length > 0 && <span className="sup-m">⚠ {so.length}</span>}</b>{f && <small className="calg-fer">{f.nombre}</small>}{(x.l > 0 || x.c > 0) && <><span className="calg-p">{pct(x)}</span><small className="mut">{fN(x.l)}/{fN(x.c)} h</small><span className="pbar"><i style={{ width: Math.min(100, x.c ? x.l / x.c * 100 : 0) + '%' }} /></span></>}</button>; })}</div></>;
   } else {
     const N = 92; const ds0 = Array.from({ length: N }, (_, i) => E.addDays(d1, i));
     cuerpo = <><p className="mut">Tres meses desde el 1 de {mesTxt} · cada cuadro es la carga del operario ese día · tocá uno para ver el detalle</p>
       <CalPagina cl="calg-tira" cab={<thead><tr><th className="stk">Operario</th>{ds0.map(d => <th key={d} className={(d === hoy ? 'hoy ' : '') + (E.isWork(S, d) ? '' : 'off')} title={fDia(d)}>{d.slice(8) === '01' || d === ds0[0] ? <em>{E.MESES[Number(d.slice(5, 7)) - 1]}</em> : null}{LETRA[E.dow(d)]}<br />{Number(d.slice(8))}</th>)}</tr></thead>}>
-        <tbody>{ops.map(o => <tr key={o.id}><th className="stk">{o.nombre}</th>{ds0.map(d => { const x = lc(o, d); return <td key={d} className={'cap-' + tonoCarga(x.l, x.c) + (d === hoy ? ' hoy' : '') + (dsel === d ? ' sel' : '')} title={`${o.nombre} · ${fDia(d)}: ${fN(x.l)} de ${fN(x.c)} h`} onClick={() => setDsel(dsel === d ? null : d)}>{x.l > 0 ? Math.round(x.l) : ''}</td>; })}</tr>)}
+        <tbody>{ops.map(o => <tr key={o.id}><th className="stk">{o.nombre}</th>{ds0.map(d => { const x = lc(o, d); return <td key={d} className={'cap-' + tonoCarga(x.l, x.c) + (d === hoy ? ' hoy' : '') + (dsel === d ? ' sel' : '') + (supDia(V, o.id, d) ? ' sup' : '')} title={`${o.nombre} · ${fDia(d)}: ${fN(x.l)} de ${fN(x.c)} h${supDia(V, o.id, d) ? ` · ⚠ ${supDia(V, o.id, d).size} tareas superpuestas` : ''}`} onClick={() => setDsel(dsel === d ? null : d)}>{x.l > 0 ? Math.round(x.l) : ''}</td>; })}</tr>)}
           <tr className="tot"><th className="stk">Todo el taller</th>{ds0.map(d => { const x = dia(d); return <td key={d} className={'cap-' + tonoCarga(x.l, x.c) + (d === hoy ? ' hoy' : '')} title={`${fDia(d)}: ${fN(x.l)} de ${fN(x.c)} h`} onClick={() => setDsel(dsel === d ? null : d)}>{x.c ? Math.round(x.l / x.c * 100) : ''}</td>; })}</tr></tbody></CalPagina></>;
   }
   return <div className="calg">
     <div className="row"><div className="seg">{[['mes', 'Mes por mes'], ['tira', 'Por operario']].map(([k, l]) => <button key={k} className={modo === k ? 'on' : ''} onClick={() => cambiaModo(k)}>{l}</button>)}</div>
       <span className="sp" /><button className="btn" onClick={() => movMes(-1)} aria-label="Mes anterior">←</button><b className="calg-t">{mesTxt}</b><button className="btn" onClick={() => movMes(1)} aria-label="Mes siguiente">→</button><button className="btn" onClick={() => setMes(hoy.slice(0, 7))}>Este mes</button></div>
     {cuerpo}{detalle}
-    <p className="legend"><i className="lg g" />con lugar <i className="lg y" />85% o más <i className="lg r" />sobrecargado · cuenta turno normal y horas extra habilitadas · los días pasados muestran lo hecho y los futuros lo planificado{modo === 'tira' ? ' · en las filas: horas cargadas; en "Todo el taller": % de ocupación' : ''}</p>
+    <p className="legend"><i className="lg g" />con lugar <i className="lg y" />85% o más <i className="lg r" />sobrecargado {LG_SUP} · cuenta turno normal y horas extra habilitadas · los días pasados muestran lo hecho y los futuros lo planificado{modo === 'tira' ? ' · en las filas: horas cargadas; en "Todo el taller": % de ocupación' : ''}</p>
   </div>;
 }
 // Alertas de Producción: cada indicador se abre con su lista y la forma de corregirlo
@@ -1099,12 +1116,12 @@ function Resumen() {
   const rs = riesgos(S, V); const [al, setAl] = useState(null); const nowR = E.nowDT();
   const atr = S.tareas.filter(t => t.ops.length && t.inicio && t.estado !== 'terminada' && !E.deTerminado(S, t) && !V.D[t.id].parent && ((t.estado === 'en proceso' && V.D[t.id].sigueProc && !E.corriendo(t)) || (E.esPend(t) && t.inicio < nowR))).length;
   const chips = (op, d, turno) => ((V.load[`${op}|${d}|${turno}`] || {}).items || []).map(it => {
-    const t = V.byId[it.id]; const c = E.chipOf(S, V, t);
-    if (it.sigue) return <div key={it.id + 's'} className="cchip sig" style={{ '--c': c.color }} onClick={() => ui.modal({ k: 'task', id: t.id })} title={`Sigue en la extra lo del turno normal · ${c.txt} · ${etiqueta(V, t)}`}><b>{c.txt}</b><span>↪ {t.nombre}</span><i>{fN(it.h)} h</i></div>;
-    return <div key={it.id} className={'cchip' + (t.empuje ? ' pushed' : '') + (t.estado === 'terminada' ? ' done' : '')} style={{ '--c': c.color }} draggable
+    const t = V.byId[it.id]; const c = E.chipOf(S, V, t), sp = esSup(V, op, d, t.id) ? supTxt(V, op, d, t.id) : '';
+    if (it.sigue) return <div key={it.id + 's'} className={'cchip sig' + (sp ? ' sup' : '')} style={{ '--c': c.color }} onClick={() => ui.modal({ k: 'task', id: t.id })} title={`Sigue en la extra lo del turno normal · ${c.txt} · ${etiqueta(V, t)}`}><b>{c.txt}</b><span>↪ {t.nombre}</span><i>{fN(it.h)} h</i></div>;
+    return <div key={it.id} className={'cchip' + (t.empuje ? ' pushed' : '') + (t.estado === 'terminada' ? ' done' : '') + (sp ? ' sup' : '')} style={{ '--c': c.color }} draggable
       onDragStart={e => e.dataTransfer.setData('text/plain', JSON.stringify({ id: t.id, from: op, tu: turno, d }))} onClick={() => ui.modal({ k: 'task', id: t.id })}
-      title={`${c.txt} · ${etiqueta(V, t)} · ${fDT(t.inicio)} → ${fDT(V.D[t.id].fin)}`}>
-      <b>{c.txt}</b><span>{t.empuje ? (t.inicio < t.empuje ? '↤ ' : '↦ ') : ''}{t.nombre}</span><i>{fN(it.h)} h</i>
+      title={`${c.txt} · ${etiqueta(V, t)} · ${fDT(t.inicio)} → ${fDT(V.D[t.id].fin)}${sp ? '\n⚠ ' + sp : ''}`}>
+      <b>{c.txt}</b><span>{sp ? '⚠ ' : ''}{t.empuje ? (t.inicio < t.empuje ? '↤ ' : '↦ ') : ''}{t.nombre}</span><i>{fN(it.h)} h</i>
       <button aria-label="Quitar del operario" onClick={e => { e.stopPropagation(); up(s => E.unassign(s, t.id, op)); }}>×</button>
     </div>;
   });
@@ -2996,9 +3013,9 @@ function CalOperarios({ cab, S: S0, V: V0, opFija, mesIni, compacto, opIni, onEl
   const asigs = (S.asignaciones || []).filter(a => a.opId === o.id && a.desde <= dUlt && (a.hasta || a.desde) >= d1).sort((a, b) => a.desde < b.desde ? -1 : 1);
   const xs = sel && dias.find(x => x.d === sel);
   const nuevaAsig = () => ui.modal({ k: 'asig', opId: o.id, desde: sel || (d1 <= hoy ? d1 : hoy), hasta: sel || (dUlt < hoy ? dUlt : hoy) });
-  const celda = x => { const ancho = Math.max(x.dp, x.c.total + x.p.total, 0.0001), vac = x.dp <= 0 && x.c.total <= 0 && x.p.total <= 0; const par = !x.aus && !x.finde ? ausParcial(S, o.id, x.d) : null;
-    return <button key={x.d} className={'oc-d' + (x.alerta ? ' ' + x.alerta : '') + (x.fut ? ' fut' : '') + (vac ? ' vac' : '') + (x.d === hoy ? ' hoy' : '') + (x.d === sel ? ' sel' : '') + (x.c.glob > 0 ? ' glob' : '') + (x.aus && E.colorAus(S, x.aus.motivo) ? ' aus-c' : '')} style={E.ausStyle(S, x.aus)} onClick={() => setSel(x.d === sel ? null : x.d)}
-      aria-label={`${E.fDia(x.d)}: ${fN(x.c.total)} h cargadas${x.p.total > 0.05 ? ` y ${fN(x.p.total)} h planificadas` : ''} de ${fN(x.dp)} disponibles`}>
+  const celda = x => { const ancho = Math.max(x.dp, x.c.total + x.p.total, 0.0001), vac = x.dp <= 0 && x.c.total <= 0 && x.p.total <= 0; const par = !x.aus && !x.finde ? ausParcial(S, o.id, x.d) : null, sp = supDia(V, o.id, x.d);
+    return <button key={x.d} className={'oc-d' + (x.alerta ? ' ' + x.alerta : '') + (x.fut ? ' fut' : '') + (vac ? ' vac' : '') + (x.d === hoy ? ' hoy' : '') + (x.d === sel ? ' sel' : '') + (x.c.glob > 0 ? ' glob' : '') + (x.aus && E.colorAus(S, x.aus.motivo) ? ' aus-c' : '') + (sp ? ' sup' : '')} style={E.ausStyle(S, x.aus)} onClick={() => setSel(x.d === sel ? null : x.d)}
+      aria-label={`${E.fDia(x.d)}: ${fN(x.c.total)} h cargadas${x.p.total > 0.05 ? ` y ${fN(x.p.total)} h planificadas` : ''} de ${fN(x.dp)} disponibles${sp ? `, ${sp.size} tareas superpuestas` : ''}`}>
       <span className="oc-h"><b>{Number(x.d.slice(8))}</b><span className="oc-dn">{E.fDia(x.d).slice(0, 3)}</span>{x.dp > 0 && <small>{fN(x.dp)} h</small>}</span>
       {((x.aus && x.aus.auto) || (!x.aus && x.fer)) && <small className="oc-mot">{x.aus ? x.aus.motivo : x.fer.nombre}</small>}
       {((x.aus && !x.aus.auto) || par) && <span className="oc-l"><span style={AUS_BOX} title={par ? `${par.txt} (${fN(par.h)} h fuera)` : `Ausente todo el día: ${x.aus.motivo}`}><i style={{ background: 'var(--bad)' }} />{par ? par.txt : x.aus.motivo}<b style={{ color: 'var(--bad)' }}>{par ? fN(par.h) : 'día'}</b></span></span>}
@@ -3007,6 +3024,7 @@ function CalOperarios({ cab, S: S0, V: V0, opFija, mesIni, compacto, opIni, onEl
         {TIPOS.map(k => x.p[k] > 0.05 && <span key={'p' + k} className="pl"><i className="oc-pl" style={{ '--c': COL_EST[k] }} />{ABR_EST[k]} plan. <b>{fN(x.p[k])}</b></span>)}
         {x.sin > 0.05 && <span className="sin"><i />Sin asig. <b>{fN(x.sin)}</b></span>}</span>}
       {onElegir && !vac && !x.aus && x.dp > 0 && x.d >= hoy && (() => { const lib = Math.max(0, x.dp - x.c.total - x.p.total); return <span className="oc-l"><span style={{ color: lib > 0.05 ? 'var(--ok)' : 'var(--bad)' }}>{lib > 0.05 ? 'Libre' : 'Completo'} {lib > 0.05 && <b>{fN(lib)} h</b>}</span></span>; })()}
+      {sp && <small className="sup-m">⚠ {sp.size}<span className="sup-l"> superpuestas</span></small>}
       {x.exc > 0.05 && <small className="oc-exc">+{fN(x.exc)} h de más</small>}
     </button>; };
   return <div className="view oc-view">{cab}{!compacto && tira}
@@ -3021,7 +3039,7 @@ function CalOperarios({ cab, S: S0, V: V0, opFija, mesIni, compacto, opIni, onEl
         <div className={'kpi' + (tot.sin > 0.05 ? ' warn' : '')}><span><i className="est-dot oc-sin" />Sin asignar</span><b>{fN(tot.sin)} h</b><em>hasta hoy{tot.exc > 0.05 ? ` · ${fN(tot.exc)} h cargadas de más` : ''}</em></div>
       </div>
       </>}
-      <p className="mut oc-ley"><span className="oc-k over" /> cargó más de lo disponible · <span className="oc-k falta" /> quedó un cuarto o más sin asignar · <span className="oc-k glob" /> incluye carga global · <i className="oc-k oc-pl" style={{ '--c': 'var(--accent)' }} /> planificado (sin finalizar) · {tot.rev ? <b className="c-bad">{tot.rev} {tot.rev === 1 ? 'día para revisar' : 'días para revisar'}</b> : <b className="c-ok">ningún día para revisar</b>}</p>
+      <p className="mut oc-ley"><span className="oc-k over" /> cargó más de lo disponible · <span className="oc-k falta" /> quedó un cuarto o más sin asignar · <span className="oc-k glob" /> incluye carga global · <i className="oc-k oc-pl" style={{ '--c': 'var(--accent)' }} /> planificado (sin finalizar) · <span className="oc-k supk" /> ⚠ tareas superpuestas · {tot.rev ? <b className="c-bad">{tot.rev} {tot.rev === 1 ? 'día para revisar' : 'días para revisar'}</b> : <b className="c-ok">ningún día para revisar</b>}</p>
       <div className="oc-cal">{['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'].map(n => <span key={n} className="oc-dh">{n}</span>)}
         {Array.from({ length: lun }, (_, i) => <span key={'v' + i} className="oc-pad" />)}{dias.map(celda)}</div>
       {xs && onElegir && <div ref={btnRef}>{xs.dp > 0 && !xs.aus
@@ -3029,7 +3047,7 @@ function CalOperarios({ cab, S: S0, V: V0, opFija, mesIni, compacto, opIni, onEl
           ? <button className="btn pri-b" onClick={() => onElegir(xs.d, o.id, false)}>{o.nombre} empieza el {E.fDia(xs.d)}</button>
           : <><button className="btn pri-b" onClick={() => onElegir(xs.d, o.id, true)}>Dársela solo a {o.nombre} · empieza el {E.fDia(xs.d)}</button><button className="btn" onClick={() => onElegir(xs.d, o.id, false)}>Sumar a {o.nombre} · empieza el {E.fDia(xs.d)}</button></>}<small className="mut">Se carga como Inicio de la tarea; después lo podés ajustar.</small></div>
         : <p className="mut">{o.nombre} no trabaja ese día{xs.aus ? ` (${xs.aus.motivo})` : ''}.</p>}</div>}
-      {xs && <DiaOpDet x={xs} o={o} cerrar={() => setSel(null)} />}
+      {xs && <DiaOpDet x={xs} o={o} VS={V} cerrar={() => setSel(null)} />}
       {!soloCal && <p className="mut">Las horas de una pieza se reparten en partes iguales entre los días hábiles que duró y entre sus operarios: en piezas de varios días el reparto diario es aproximado (el total de la pieza es exacto). Una pieza sin finalizar cuenta con sus horas planificadas en los días que ocupa en la Semana de Producción (rayado, «plan.»); al finalizarla pasa a contar con sus HH reales. No entran las tercerizadas ni las finalizadas sin día puntual.</p>}
     </section>
     {!soloCal && <section><div className="sec-h"><h3>Cargas globales de {o.nombre} en el mes <span className="cnt">{asigs.length}</span></h3></div>
@@ -3048,7 +3066,8 @@ function CalOpDlg({ opIni, asignados, onElegir, onClose }) {
   </Modal>;
 }
 // Detalle de un día: qué suma esas horas
-function DiaOpDet({ x, o, cerrar }) {
+function DiaOpDet({ x, o, cerrar, VS }) {
+  const supL = id => VS && esSup(VS, o.id, x.d, id) ? supTxt(VS, o.id, x.d, id) : '';
   const { S, V, ui, pm } = useApp(); const porIni = (a, b) => String(V.byId[a.t]?.inicio || '9').localeCompare(String(V.byId[b.t]?.inicio || '9')); const s0 = E.schedAt(S, x.d), jor = E.capN(S, o.id, x.d), ext = x.aus ? 0 : E.extraDe(S, o.id, x.d);
   return <div className="calg-det oc-det"><div className="sec-h"><h3>{E.fDia(x.d)} · {o.nombre}</h3><button className="btn sm" onClick={cerrar}>Cerrar</button></div>
     <p className="mut">{x.aus ? `Ausente: ${x.aus.motivo}. ` : ausParcial(S, o.id, x.d) ? `${ausParcial(S, o.id, x.d).txt} (${fN(ausParcial(S, o.id, x.d).h)} h fuera). ` : x.fer ? `Feriado: ${x.fer.nombre}. ` : x.finde && !ext ? 'Fin de semana. ' : ''}Disponible {fN(x.dp)} h{x.dp > 0 ? ` (jornada ${fN(jor)} h${ext ? ` + ${fN(ext)} h extra` : ''})` : ''} · cargadas {fN(x.c.total)} h{x.p.total > 0.05 ? ` · planificadas ${fN(x.p.total)} h` : ''}{x.fut ? '' : ` · sin asignar ${fN(x.sin)} h`}{x.exc > 0.05 ? ` · ${fN(x.exc)} h de más` : ''}</p>
@@ -3056,11 +3075,11 @@ function DiaOpDet({ x, o, cerrar }) {
     {x.c.solapado > 0.05 && <p className="note">Este día el operario llevó a la vez piezas de dos operaciones que se pueden solapar: se le cuentan {fN(x.c.solapado)} h menos (la operación que más horas llevó cuenta completa). Cada pieza conserva sus horas reales completas.</p>}
     {x.alerta === 'falta' && <p className="note">Quedaron {fN(x.sin)} h sin asignar. Puede faltar cargar una tarea o sus horas reales, o una ausencia.</p>}
     {x.p.items.length > 0 && <><h4 className="oc-st">Planificado <span className="cnt">{x.p.items.length}</span></h4><div className="al-l">{x.p.items.slice().sort(porIni).map(it => { const t = V.byId[it.t]; if (!t) return null;
-      return <div key={'p' + it.t} className="al-r"><div className="al-b"><span className="row"><Chip t={t} small /><b>{etiqueta(V, t)}</b></span><span className="mut"><i className="est-dot oc-pl" style={{ '--c': COL_EST[it.tipo] }} />{NOM_EST[it.tipo]} · {fN(it.h)} h planificadas este día · {({ 'en proceso': 'En proceso', proximo: 'Próximo a realizar', pendiente: 'Pendiente' })[t.estado] || t.estado} · {fDT(t.inicio)} → {fDT(V.D[t.id].fin)}</span></div>
+      return <div key={'p' + it.t} className={'al-r' + (supL(t.id) ? ' sup' : '')}><div className="al-b"><span className="row"><Chip t={t} small /><b>{etiqueta(V, t)}</b></span>{supL(t.id) && <small className="sup-t">⚠ {supL(t.id)}</small>}<span className="mut"><i className="est-dot oc-pl" style={{ '--c': COL_EST[it.tipo] }} />{NOM_EST[it.tipo]} · {fN(it.h)} h planificadas este día · {({ 'en proceso': 'En proceso', proximo: 'Próximo a realizar', pendiente: 'Pendiente' })[t.estado] || t.estado} · {fDT(t.inicio)} → {fDT(V.D[t.id].fin)}</span></div>
         <div className="al-a"><button className="btn sm" onClick={() => ui.modal({ k: 'task', id: t.id })}>Abrir</button></div></div>; })}</div>
       {x.c.items.length > 0 && <h4 className="oc-st">Finalizadas y cargas globales (horas reales)</h4>}</>}
     {x.c.items.length === 0 ? (x.p.items.length ? null : <p className="mut">No hay horas cargadas este día.</p>) : <div className="al-l">{x.c.items.slice().sort(porIni).map((it, i) => { const t = it.t && V.byId[it.t], a = it.a && !it.sal && (S.asignaciones || []).find(z => z.id === it.a), sa = it.sal && (S.ausencias || []).find(z => z.id === it.sal);
-      return <div key={i} className="al-r"><div className="al-b">{t ? <><span className="row"><Chip t={t} small /><b>{etiqueta(V, t)}</b></span><span className="mut"><i className="est-dot" style={{ background: COL_EST[it.tipo] }} />{NOM_EST[it.tipo]} · {fN(it.h)} h este día{it.hCompleta ? ` (de ${fN(it.hCompleta)} h: corrió a la vez con otra operación)` : ''} · la pieza tiene {fN(it.real)} h reales{it.ventana ? (it.sinFin ? ` seguidas desde su inicio (sin fin real cargado)${it.dias > 1 ? `, en ${it.dias} días` : ''}` : (it.dias > 1 ? `, ocupó ${it.dias} días de su inicio a su fin real` : '')) : (it.dias > 1 ? ` repartidas en ${it.dias} días` : '')}{t.ops.length > 1 ? ` entre ${t.ops.length} operarios` : ''} · {fDT(t.inicio)} → {fDT(t.finReal || V.D[t.id].fin)}</span></>
+      return <div key={i} className={'al-r' + (t && supL(t.id) ? ' sup' : '')}><div className="al-b">{t ? <><span className="row"><Chip t={t} small /><b>{etiqueta(V, t)}</b></span>{supL(t.id) && <small className="sup-t">⚠ {supL(t.id)}</small>}<span className="mut"><i className="est-dot" style={{ background: COL_EST[it.tipo] }} />{NOM_EST[it.tipo]} · {fN(it.h)} h este día{it.hCompleta ? ` (de ${fN(it.hCompleta)} h: corrió a la vez con otra operación)` : ''} · la pieza tiene {fN(it.real)} h reales{it.ventana ? (it.sinFin ? ` seguidas desde su inicio (sin fin real cargado)${it.dias > 1 ? `, en ${it.dias} días` : ''}` : (it.dias > 1 ? `, ocupó ${it.dias} días de su inicio a su fin real` : '')) : (it.dias > 1 ? ` repartidas en ${it.dias} días` : '')}{t.ops.length > 1 ? ` entre ${t.ops.length} operarios` : ''} · {fDT(t.inicio)} → {fDT(t.finReal || V.D[t.id].fin)}</span></>
         : a ? <><b><i className="est-dot" style={{ background: COL_EST[it.tipo] }} />Carga global: {E.destinoNom(S, a.destino)}</b><span className="mut">{fN(it.h)} h este día · {fN(Number(a.horas) || 0)} h del {fD(a.desde)} al {fD(a.hasta || a.desde)}{a.nota ? ' · ' + a.nota : ''}</span></> : sa ? <><b><i className="est-dot" style={{ background: COL_EST[it.tipo] }} />Salida a Post Venta: {E.destinoNom(S, sa.destino)}</b><span className="mut">{fN(it.h)} h este día · sale {fD(sa.desde)}{sa.desdeHora ? ' ' + sa.desdeHora : ''} → vuelve {fD(sa.hasta)}{sa.hastaHora ? ' ' + sa.hastaHora : ''}{sa.nota ? ' · ' + sa.nota : ''}</span></> : null}</div>
         <div className="al-a">{t && <button className="btn sm" onClick={() => ui.modal({ k: 'task', id: t.id })}>Abrir</button>}{sa && pm.admin && <button className="btn sm" onClick={() => ui.modal({ k: 'salida', id: sa.id })}>Editar</button>}{a && pm.admin && <button className="btn sm" onClick={() => ui.modal({ k: 'asig', id: a.id })}>Editar</button>}</div></div>; })}</div>}
   </div>;
@@ -5088,7 +5107,7 @@ export function App({ db, ses, S0 }) {
   useEffect(() => { const tp = prevLote.current; prevLote.current = S.tareas; if (!tp || tp === S.tareas || !local.current || !pmRef.current.admin) return;
     const antes = new Map(tp.map(t => [t.id, t])), lotes = [...new Set(S.tareas.filter(t => { const o = antes.get(t.id); return t.lote && !t.loteCerrado && t.estado === 'terminada' && o && o.estado !== 'terminada'; }).map(t => t.lote))];
     for (const l of lotes) { let r = null; up(s => { r = E.cerrarLoteAuto(s, l); return r ? r.S : s; });
-      if (r) { setToast(`Lote «${r.nom}» cerrado: ${r.n} piezas, ${fN(r.T)} h repartidas según ${r.base === 'fam' ? 'la familia' : 'la cantidad'} y ubicadas una detrás de la otra. Podés deshacerlo arriba.`); break; } } }, [S.tareas]);
+      if (r) { setToast(`Lote «${r.nom}» cerrado: ${r.n} piezas, ${fN(r.T)} h repartidas según ${r.base === 'fam' ? 'la familia' : 'la cantidad'} y ubicadas una detrás de la otra.${r.apretada ? ' Ojo: las horas no entran entre el inicio y el fin del lote; revisalas.' : ''} Podés deshacerlo arriba.`); break; } } }, [S.tareas]);
   useEffect(() => { if (!sugSeg) return; const t = setTimeout(() => setSugSeg(null), 45000); return () => clearTimeout(t); }, [sugSeg]);
   // si un cambio propio deja una tarea en horas extra sin extras habilitadas, se ofrece habilitarlas
   useEffect(() => { const ahora = new Set(S.tareas.filter(t => t.turno === 'extra' && t.ops.length && t.inicio && t.estado !== 'terminada' && V.D[t.id] && !V.D[t.id].parent && !V.D[t.id].ok).map(t => t.id));

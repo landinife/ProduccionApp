@@ -230,6 +230,31 @@ export function segsCarga(S, t, r) {
   return real > 0 ? addWork(S, t.inicio, real / n, t.turno, t.ops).segs : [];   // finalizada sin HH reales ni fin real: no ocupó nada real
 }
 
+// ---- Tareas superpuestas de un operario (23/12) ----
+// Dos tareas del mismo operario y turno que ocupan las mismas horas de trabajo (hechas, en curso o planificadas), para resaltarlas en los calendarios.
+// No cuentan: las operaciones que se pueden solapar entre sí, las frenadas, tercerizadas, sin fecha puntual y las de proyectos terminados.
+// Devuelve { de: { idTarea: [{ op, id, ini, fin }] }, dia: { 'op|día': Set de ids } }.
+export function superpuestas(S) {
+  const de = {}, dia = {}, porOp = {};
+  S.tareas.forEach(t => { if (!t.inicio || !(t.ops || []).length || t.tercerizada || t.sinFecha || estaFrenada(t) || deTerminado(S, t) || !isLeafI(S, t)) return;
+    const real = conFinReal(t); let fin;
+    if (real) fin = t.finReal;
+    else { const h = t.estado === 'terminada' ? (Number(t.hhReal) || 0) / t.ops.length : durDe(S, t); if (!(h > 0)) return; fin = addWork(S, t.inicio, h, t.turno, t.ops).end; }   // finalizada sin fin real: sus horas reales desde el inicio, como en la carga
+    if (fin > t.inicio) t.ops.forEach(op => (porOp[op] = porOp[op] || []).push({ t, ini: t.inicio, fin, real })); });
+  const horas = (x, a, b) => workBetween(S, a, b, x.t.turno, x.t.ops);
+  Object.entries(porOp).forEach(([op, l]) => { l.sort((a, b) => a.ini < b.ini ? -1 : a.ini > b.ini ? 1 : 0); let act = [];
+    l.forEach(y => { act = act.filter(x => x.fin > y.ini);
+      act.forEach(x => { if (!choque(x.t.turno, y.t.turno) || solapan(S, x.t, y.t)) return;
+        const a = y.ini, b = x.fin < y.fin ? x.fin : y.fin, w = Math.min(horas(x, a, b), horas(y, a, b)), reloj = !(w > 0) && x.real && y.real;   // las dos hechas fuera del horario: cuenta el reloj
+        if ((reloj ? Date.parse(b) - Date.parse(a) : w * 36e5) < 119000) return;   // menos de 2 minutos es redondeo
+        (de[x.t.id] = de[x.t.id] || []).push({ op, id: y.t.id, ini: a, fin: b }); (de[y.t.id] = de[y.t.id] || []).push({ op, id: x.t.id, ini: a, fin: b });
+        for (let d = a.slice(0, 10), g = 0; d <= b.slice(0, 10) && g++ < 400; d = addDays(d, 1)) { const i = d + 'T00:00' > a ? d + 'T00:00' : a, f = d + 'T23:59' < b ? d + 'T23:59' : b;
+          if (reloj ? f > i : Math.min(horas(x, i, f), horas(y, i, f)) > 0) { const k = op + '|' + d, z = dia[k] = dia[k] || new Set(); z.add(x.t.id); z.add(y.t.id); } } });
+      act.push(y); }); });
+  return { de, dia };
+}
+const isLeafI = (S, t) => !grupoI(idx(S), t);
+
 // ---- Datos derivados de todas las tareas ----
 // Estado de un padre: las piezas de 0 h sin nada cargado no frenan el "terminado" (no tienen trabajo que hacer)
 // (si quedan piezas de 0 h sin finalizar, el padre igual se finaliza pero con aviso: sin0 = cuántas son)
@@ -293,7 +318,8 @@ export function derive(S) {
   Object.values(load).forEach(c => { const g = {}; c.items.forEach(i => { if (i.sol) g[i.sol] = (g[i.sol] || 0) + i.h; });
     const v = Object.values(g); if (v.length < 2) return; const tot = v.reduce((a, b) => a + b, 0), ahorro = tot - Math.max(...v); if (ahorro > 0.001) { c.h -= ahorro; c.solapado = ahorro; } });
   const rootOf = t => { let x = t, g = 0; while (x && x.parentId && byId[x.parentId] && g++ < 50) x = byId[x.parentId]; return x; };
-  return { D, SUB, kids, byId, load, rootOf };
+  let _sup = null;   // se calcula recién cuando un calendario lo pide
+  return { D, SUB, kids, byId, load, rootOf, get sup() { return _sup || (_sup = superpuestas(S)); } };
 }
 
 const PALETA = ['#5cc8c0', '#e59a57', '#b08cf0', '#e37fa7', '#8fbf5a', '#6f9df5', '#d9c15a', '#d98a8a'];
@@ -2300,47 +2326,90 @@ function inicioParaTerminar(S, fin, horas, turno, ops) {
   for (let i = 0; i < 40 && hi - lo > 1; i++) { const m = Math.floor((lo + hi) / 2); if (workBetween(S, _dm(m), fin, turno, ops) >= horas - 1 / 120) lo = m; else hi = m; }
   return normStart(S, _dm(lo), turno, ops);
 }
-// Ubica las piezas una detrás de la otra: por operario (y turno), en el orden del inicio planificado, desde el inicio de la primera,
-// cada una con sus horas reales (sin horas reales, sus horas planificadas). Si la cadena terminaría después de "cierre" (ahora o la
-// fecha elegida), se corre entera hacia atrás para que la última termine justo en el cierre; igual si la primera no tiene inicio.
-// items: [{ id, h }]. Devuelve [{ id, ini, fin, h, corrida }] en el orden de la cadena.
-export function cadenaLote(S, items, cierre) {
-  const ts = items.map((it, k) => ({ it, k, t: S.tareas.find(x => x.id === it.id) })).filter(z => z.t);
+// Grupos de la cadena: un operario (o los mismos operarios) y turno
+const claveGrupoLote = t => (t.turno === 'extra' ? 'x' : 'n') + '|' + [...(t.ops || [])].sort().join(',');
+// Cuándo arrancó cada grupo del lote y cuántas horas de trabajo hay desde ahí hasta el cierre (23/12). inicio (opcional): el inicio real
+// que puso el usuario, vale para todos; si no, el primer inicio de cada grupo. cap = horas de calendario según el horario laboral
+// (sin descansos); si todo cayó fuera del horario, las del reloj (reloj: true). ini = null si no hay inicio o es posterior al cierre.
+export function ventanasLote(S, lista, cierre, inicio) {
   const grupos = new Map();
-  ts.forEach(z => { const key = (z.t.turno === 'extra' ? 'x' : 'n') + '|' + [...(z.t.ops || [])].sort().join(','); if (!grupos.has(key)) grupos.set(key, []); grupos.get(key).push(z); });
+  lista.forEach(t => { const k = claveGrupoLote(t); if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(t); });
+  return [...grupos].map(([k, ts]) => { const ops = ts[0].ops || [], turno = ts[0].turno, p = inicio || ts.map(t => t.inicio).filter(Boolean).sort()[0] || null;
+    if (!p || !cierre || p >= cierre) return { k, ts, ini: null, cap: 0, nOp: Math.max(1, ops.length) };
+    const w = workBetween(S, p, cierre, turno, ops), reloj = !(w > 0);
+    return { k, ts, ini: p, cap: reloj ? (_mi(cierre) - _mi(p)) / 60 : w, reloj, nOp: Math.max(1, ops.length) }; });
+}
+// Horas reales de cada pieza cuando no se escribe el total (23/12): si todas ya llevan horas y entran entre el inicio y el cierre, quedan esas;
+// si no, se reparte lo que hay entre el inicio y el cierre. Devuelve { hs, ventana: true si salen del inicio y el cierre }.
+export function horasLote(S, lista, cierre, inicio, base) {
+  const ll = repartoLote(S, lista, null, base), vs = ventanasLote(S, lista, cierre, inicio);
+  if (vs.some(v => !v.ini)) return { hs: ll, ventana: false };
+  const entra = lista.every((t, i) => ll[i] > 0) && vs.every(v => v.ts.reduce((a, t) => a + ll[lista.indexOf(t)], 0) <= v.cap * v.nOp + 0.02);
+  if (entra) return { hs: ll, ventana: false };
+  const hs = lista.map(() => 0);
+  vs.forEach(v => repartoLote(S, v.ts, r2(v.cap * v.nOp), base).forEach((h, i) => { hs[lista.indexOf(v.ts[i])] = h; }));
+  return { hs, ventana: true };
+}
+// Ubica las piezas una detrás de la otra: por operario (y turno), en el orden del inicio planificado, desde el inicio de la primera
+// (o desde "inicio", el inicio real que puso el usuario), cada una con sus horas reales (sin horas reales, sus horas planificadas).
+// 23/12: el lote nunca sale de entre el inicio y el cierre. Si las horas no entran, se achica lo que ocupa cada una en proporción
+// (apretada: true); antes la cadena se corría entera hacia atrás, cambiaba el inicio y pisaba lo anterior del operario.
+// hastaCierre: la última termina justo en el cierre (el usuario puso la hora de fin). Solo si no hay un inicio anterior al cierre
+// se ubica hacia atrás desde el cierre (corrida: true).
+// items: [{ id, h }]. Devuelve [{ id, ini, fin, h, corrida, apretada }] en el orden de la cadena.
+export function cadenaLote(S, items, cierre, { inicio, hastaCierre } = {}) {
+  const ts = items.map((it, k) => ({ it, k, t: S.tareas.find(x => x.id === it.id) })).filter(z => z.t);
   const out = [];
-  for (const g of grupos.values()) {
+  for (const v of ventanasLote(S, ts.map(z => z.t), cierre, inicio)) {
+    const g = v.ts.map(t => ts.find(z => z.t === t));
     g.sort((a, b) => (a.t.inicio || '9999') < (b.t.inicio || '9999') ? -1 : (a.t.inicio || '9999') > (b.t.inicio || '9999') ? 1 : a.k - b.k);
-    const t0 = g[0].t, ops = t0.ops || [], turno = t0.turno, nOp = Math.max(1, ops.length);
-    const dur = z => { const h = Number(z.it.h) || 0; return (h > 0 ? h : Number(z.t.hh) || 0) / nOp; };
-    const tot = g.reduce((a, z) => a + dur(z), 0);
-    let ini = g.find(z => z.t.inicio) ? normStart(S, g.find(z => z.t.inicio).t.inicio, turno, ops) : null, corrida = false;
-    if (ini && cierre && addWork(S, ini, tot, turno, ops).end > cierre) { ini = null; corrida = true; }
-    if (!ini) ini = cierre ? inicioParaTerminar(S, cierre, tot, turno, ops) : null;
-    if (!ini) { g.forEach(z => out.push({ id: z.t.id, ini: z.t.inicio, fin: cierre, h: z.it.h, corrida })); continue; }
-    let cur = ini;
-    g.forEach((z, i) => { const a = normStart(S, cur, turno, ops); let f = addWork(S, a, dur(z), turno, ops).end;
-      if (cierre && (f > cierre || i === g.length - 1 && corrida)) f = cierre;
-      out.push({ id: z.t.id, ini: a < f ? a : f, fin: f, h: z.it.h, corrida }); cur = f; });
+    const t0 = g[0].t, ops = t0.ops || [], turno = t0.turno;
+    const dur = z => { const h = Number(z.it.h) || 0; return (h > 0 ? h : Number(z.t.hh) || 0) / v.nOp; };
+    let ds_ = g.map(dur), tot = ds_.reduce((a, x) => a + x, 0), ini = v.ini, corrida = false, apretada = false, fijo = false;
+    if (ini) {
+      apretada = tot > v.cap + 0.02; fijo = apretada || !!hastaCierre || tot > v.cap - 0.02;
+      if (!(tot > 0)) { ds_ = g.map(() => 1); tot = g.length; fijo = true; }
+      if (fijo) { ds_ = ds_.map(x => x * v.cap / tot); tot = v.cap; }
+    } else { ini = cierre ? inicioParaTerminar(S, cierre, tot, turno, ops) : null; corrida = true; fijo = true; }
+    if (!ini) { g.forEach(z => out.push({ id: z.t.id, ini: z.t.inicio, fin: cierre, h: z.it.h, corrida: false, apretada: false })); continue; }
+    // cada corte se calcula desde el inicio (no sumando redondeos de a un minuto)
+    const en = h => v.reloj ? _dm(_mi(ini) + Math.round(h * 60)) : h > 0 ? addWork(S, ini, h, turno, ops).end : ini;
+    let acum = 0, cur = ini;
+    g.forEach((z, i) => { acum += ds_[i]; let f = i === g.length - 1 && fijo ? cierre : en(acum); if (f > cierre) f = cierre;
+      let a = i === 0 || v.reloj ? cur : normStart(S, cur, turno, ops); if (a > f) a = f;
+      out.push({ id: z.t.id, ini: a, fin: f, h: z.it.h, corrida, apretada }); cur = f; });
   }
   return out;
 }
+// Lo que ya se hizo o está en curso con los mismos operarios y se pisa con el lote (23/12): para avisar antes de cerrarlo.
+// Lo pendiente no cuenta: se corre solo. Devuelve [{ op, tarea, ini, fin }].
+export function pisadasLote(S, cad) {
+  const ids = new Set(cad.map(c => c.id)), ahora = nowDT(), out = new Map();
+  cad.forEach(c => { const t = S.tareas.find(x => x.id === c.id); if (!t || !c.ini || !c.fin) return;
+    S.tareas.forEach(x => { if (ids.has(x.id) || out.has(x.id) || !x.inicio || x.tercerizada || !isLeaf(S, x.id) || !choque(x.turno, t.turno) || solapan(S, x, t)) return;
+      const hecha = conFinReal(x); if (!hecha && !corriendo(x)) return;
+      const op = (t.ops || []).find(o => (x.ops || []).includes(o)); if (!op) return;
+      const fin = hecha ? x.finReal : ahora; if (x.inicio < c.fin && fin > c.ini) out.set(x.id, { op, tarea: x, ini: x.inicio, fin: hecha ? fin : null }); }); });
+  return [...out.values()].sort((a, b) => a.ini < b.ini ? -1 : 1);
+}
 // Cierra las piezas del lote. modo: 'hoy' (cierre = ahora), 'otra' (cierre = fecha) o 'sin' (sin fecha puntual, no se encadenan).
-export function cerrarLote(S, items, modo, fecha) {
+// inicio (opcional): inicio real del lote.
+export function cerrarLote(S, items, modo, fecha, inicio) {
   const marcar = s => ({ ...s, tareas: s.tareas.map(x => items.some(it => it.id === x.id) && x.lote ? { ...x, loteCerrado: true } : x) });
   if (modo === 'sin') return marcar(items.reduce((a, it) => finalizarSinFecha(a, it.id, it.h), S));
   const cierre = modo === 'hoy' ? nowDT() : fecha, S0 = S;
   const plan = {}; items.forEach(it => { const t = S.tareas.find(x => x.id === it.id); plan[it.id] = t && t.inicio && t.estado !== 'terminada' && isLeaf(S, t.id) ? finOf(S, t) : null; });
-  const cad = cadenaLote(S, items, cierre); let S1 = S;
+  const cad = cadenaLote(S, items, cierre, { inicio, hastaCierre: modo === 'otra' }); let S1 = S;
   cad.forEach(c => { S1 = finalizar(S1, c.id, c.h); S1 = { ...S1, tareas: S1.tareas.map(x => x.id === c.id ? { ...x, inicio: c.ini || x.inicio, finReal: c.fin, realFin: !!(c.ini && c.fin && c.ini < c.fin), empuje: null } : x) }; });
-  if (modo === 'hoy') {   // lo que venía detrás de cada operario se corre o se adelanta según el fin de su última pieza del lote
-    const ult = new Map(); cad.forEach(c => { const t = S1.tareas.find(x => x.id === c.id); const key = (t.turno === 'extra' ? 'x' : 'n') + '|' + [...(t.ops || [])].sort().join(','); const g = ult.get(key) || { fp: null }; ult.set(key, { c, fp: plan[c.id] && (!g.fp || plan[c.id] > g.fp) ? plan[c.id] : g.fp }); });
-    for (const { c, fp } of ult.values()) if (fp) S1 = trasCerrar(S1, S0, c.id, fp).S;
-  }
+  // lo que venía detrás de cada operario se corre o se adelanta según el fin de su última pieza del lote (con otra fecha, solo se corre lo que quedaría pisado)
+  const ult = new Map(); cad.forEach(c => { const t = S1.tareas.find(x => x.id === c.id), key = claveGrupoLote(t), g = ult.get(key) || { fp: null }; ult.set(key, { c, fp: plan[c.id] && (!g.fp || plan[c.id] > g.fp) ? plan[c.id] : g.fp }); });
+  for (const { c, fp } of ult.values()) if (fp && (modo === 'hoy' || c.fin > fp)) S1 = trasCerrar(S1, S0, c.id, fp).S;
+  { const enCurso = new Map(S0.tareas.filter(corriendo).map(t => [t.id, t]));   // lo que está corriendo ya empezó: su hora de inicio no se toca (23/12)
+    S1 = { ...S1, tareas: S1.tareas.map(x => { const o = enCurso.get(x.id); return o && corriendo(x) && x.inicio !== o.inicio ? { ...x, inicio: o.inicio, empuje: o.empuje } : x; }) }; }
   return marcar(S1);
 }
 // Cierre automático: si ya no queda ninguna pieza abierta del lote, reparte el total de horas reales (según la familia o, si no todas
-// tienen, según la cantidad) y las encadena terminando en el fin real de la última. Devuelve null si no corresponde.
+// tienen, según la cantidad) y las encadena entre el inicio de la primera y el fin real de la última, sin salirse de ahí. Devuelve null si no corresponde.
 export function cerrarLoteAuto(S, loteId) {
   const ts = S.tareas.filter(t => t.lote === loteId && !t.tercerizada && hojaReal(S, t.id));
   if (ts.length < 2 || ts.some(t => t.estado !== 'terminada') || ts.some(t => t.loteCerrado)) return null;
@@ -2351,7 +2420,7 @@ export function cerrarLoteAuto(S, loteId) {
   const hs = repartoLote(S, lista, T, base), cierre = lista.map(t => t.finReal).sort().pop();
   const cad = cadenaLote(S, lista.map((t, i) => ({ id: t.id, h: hs[i] })), cierre);
   const S1 = { ...S, tareas: S.tareas.map(x => { const c = cad.find(y => y.id === x.id); return c ? { ...x, hhReal: c.h, crono: { acum: c.h, desde: null }, inicio: c.ini || x.inicio, finReal: c.fin, realFin: !!(c.ini && c.fin && c.ini < c.fin), empuje: null, loteCerrado: true } : x.lote === loteId ? { ...x, loteCerrado: true } : x; }) };
-  return { S: S1, n: lista.length, T, base, nom: (ts[0].loteNom || 'Lote') };
+  return { S: S1, n: lista.length, T, base, apretada: cad.some(c => c.apretada), nom: (ts[0].loteNom || 'Lote') };
 }
 // De dónde viene una tarea (18/12): tipo (Proyecto / Post Venta / Taller / Repuesto) y origen (nombre del proyecto o caso, u OV/OC · cliente)
 export function origenDe(S, t) {
