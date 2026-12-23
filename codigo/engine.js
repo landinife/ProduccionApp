@@ -450,7 +450,8 @@ export function nextFree(S, op, turno, ops, tarea) {   // tarea (opcional): si e
 // (aunque ya haya pasado: se carga después), pero nunca más de 2 días hábiles atrás; si no hay nada en ese plazo, ahora. Nunca antes de que terminen sus predecesoras.
 // Devuelve { ini, tras: la tarea que queda justo antes, chico: { ini, h } = el hueco más grande salteado porque no entraba entera (o null),
 // sig: la tarea planificada que queda después (o null: va al final), viejo: fin de la última finalizada si quedó fuera de los 2 días (o null) }.
-export function pegadoA(S, ops, turno, sinId, tarea) {
+// desdeAhora (23/12): para recomendar o asignar algo que todavía no se hizo; no busca hacia atrás.
+export function pegadoA(S, ops, turno, sinId, tarea, desdeAhora = false) {
   const los = (ops || []).filter(Boolean); if (!los.length) return null;
   const tar = tarea || S.tareas.find(x => x.id === sinId), now = nowDT();
   const S2 = sinId ? { ...S, tareas: S.tareas.filter(x => x.id !== sinId) } : S;
@@ -461,6 +462,7 @@ export function pegadoA(S, ops, turno, sinId, tarea) {
   let base = now, viejo = null;
   if (marcha.size) base = nextFree({ ...S2, tareas: S2.tareas.filter(t => marcha.has(t.id) || !t.ops.some(o => los.includes(o))) }, los[0], turno, los, tar);
   else if (hechas.length) { const f = hechas.reduce((a, x) => x.fin > a ? x.fin : a, ''); if (f < lim + 'T00:00') viejo = f; else base = abiertas.length && f > now ? now : f; }
+  if (desdeAhora && base < now) base = now;
   const fp = tar ? finPreds(S2, predHojas(S2, tar)) : null; if (fp && fp > base) base = fp;
   const dur = (Number(tar && tar.hh) || 0) / los.length; let cur = normStart(S2, base, turno, los), chico = null;
   for (let g = 0; g <= abiertas.length; g++) {
@@ -470,6 +472,12 @@ export function pegadoA(S, ops, turno, sinId, tarea) {
   }
   const antes = mias.filter(x => x.fin <= cur), desp = abiertas.filter(x => x.ini >= cur);
   return { ini: cur, tras: antes.length ? antes.reduce((a, x) => x.fin > a.fin ? x : a).t : null, chico, viejo, sig: desp.length ? desp.reduce((a, x) => x.ini < a.ini ? x : a).t : null };
+}
+// Primer hueco libre desde ahora en que la tarea entra entera (23/12): lo usan los recomendados, «Dar a operario…» y la columna Operarios.
+// Sin horas cargadas no se sabe si entra: va al final de la cola, como antes.
+export function primerLibre(S, ops, turno, tarea) {
+  const pg = tarea && Number(tarea.hh) > 0 ? pegadoA(S, ops, turno, tarea.id, tarea, true) : null;
+  return pg ? pg.ini : nextFree(tarea ? { ...S, tareas: S.tareas.filter(x => x.id !== tarea.id) } : S, ops[0], turno, ops, tarea);
 }
 // Asignar una tarea a un operario; con día = celda del calendario, sin día = primer hueco libre
 export function assignTo(S, id, op, d, turno, fromOp) {
@@ -481,7 +489,7 @@ export function assignTo(S, id, op, d, turno, fromOp) {
     S.tareas.forEach(x => { if (x.id !== id && x.ops.includes(op) && choque(x.turno, tu) && x.inicio && x.estado !== 'terminada' && isLeaf(S, x.id) && !solapan(S, x, t)) { const f = finOf(S, x); if (f.slice(0, 10) === d && f > c) c = f; } });
     inicio = normStart(S, c, tu, ops);
     if (inicio.slice(0, 10) !== d) inicio = normStart(S, `${d}T00:00`, tu, ops);
-  } else inicio = t.inicio && t.ops.length ? t.inicio : nextFree(S, op, tu, ops, t);
+  } else inicio = t.inicio && t.ops.length ? t.inicio : primerLibre(S, ops, tu, t);
   return patchTask(S, id, { ops, turno: tu, inicio }, true);
 }
 export function unassign(S, id, op) {
@@ -1312,7 +1320,7 @@ export function fabricaciones(S) {
       operacionId: x.operacionId, material: x.material || '', peso: x.peso, terc: !!x.tercerizada, estado: x.estado });
     desglose(x, nivel + 1, out); });
   S.tareas.forEach(t => {
-    if (t.parte) return;
+    if (t.parte || t.sva) return;   // sva (23/12): tareas sin valor agregado (orden y limpieza…): no son piezas, no entran a Tiempos y Costos
     const ps = t.partes ? (hijos[t.id] || []).filter(x => x.parte) : null;
     if (ps && ps.length) {   // pieza hecha en partes
       const ensP = (hijos[t.id] || []).some(x => !x.parte);   // 02/12: ensamblaje con procesos propios (sus partes) además de sus hijas
@@ -1347,7 +1355,7 @@ export function noEntran(S) {
   const hijos = {}; S.tareas.forEach(t => { if (t.parentId) (hijos[t.parentId] = hijos[t.parentId] || []).push(t); });
   const entran = new Set(fabricaciones(S).map(f => f.id)), out = [];
   S.tareas.forEach(t => {
-    if (t.parte || t.estado !== 'terminada' || entran.has(t.id)) return;
+    if (t.parte || t.sva || t.estado !== 'terminada' || entran.has(t.id)) return;
     const hs = hijos[t.id] || [], ps = t.partes ? hs.filter(x => x.parte) : [], hijasReales = hs.some(x => !x.parte);
     if (!ps.length && hijasReales && (!t.parentId || t.agrupa)) return;   // grupo o ensamblaje de primer nivel: no tiene trabajo propio
     const M = [];
@@ -1589,7 +1597,7 @@ export function necesidades(S, items) {
   const term = new Set((S.proyectos || []).filter(p => p.terminado).map(p => p.id));
   const R = new Map(), sinFicha = [], sinConsumo = [], chapa = [], noIt = []; let enCurso = 0, noMat = 0;
   S.tareas.forEach(t => {
-    if (t.parte || t.tercerizada || (t.tipo !== 'rep' && term.has(t.proyId))) return;
+    if (t.parte || t.sva || t.tercerizada || (t.tipo !== 'rep' && term.has(t.proyId))) return;
     const hs = hijos[t.id] || [], ps = t.partes ? hs.filter(x => x.parte) : [];
     let pend;
     if (ps.length && sinTrabajoPropio(S, t)) return;   // ensamblaje de primer nivel con procesos propios: no consume material, solo resume
@@ -1740,7 +1748,7 @@ export function recomendar(S, t) {
   const sin = { ...S, tareas: S.tareas.filter(x => x.id !== t.id) }, tu = t.turno || 'normal', out = [];
   S.operarios.filter(o => o.activo).forEach(o => {
     const nivel = o.op1 === t.operacionId ? 1 : o.op2 === t.operacionId ? 2 : 0; if (!nivel) return;
-    const ini = nextFree(sin, o.id, tu, [o.id], t); const w = addWork(S, ini, Number(t.hh) || 0, tu, [o.id]);
+    const ini = primerLibre(sin, [o.id], tu, t); const w = addWork(S, ini, Number(t.hh) || 0, tu, [o.id]);
     out.push({ op: o.id, nombre: o.nombre, nivel, ini, fin: w.ok ? w.end : null });
   });
   return out.sort((a, b) => a.nivel - b.nivel || (a.ini < b.ini ? -1 : a.ini > b.ini ? 1 : 0));
@@ -2475,4 +2483,82 @@ export function prepararCierreParcial(S, sel) {
     partidas++;
   }
   return { S: { ...S, tareas }, ids, mapa, sacadas, partidas, padres };
+}
+
+// ===== Taller como lista única, tareas prearmadas y huecos (23/12) =====
+// Las tareas de Taller nuevas van todas a un mismo «proyecto» de Taller (general), que se crea solo la primera vez. Los casos viejos se conservan:
+// sus tareas se ven en la misma lista con el nombre del caso como dato. Así Estadísticas, calendarios y Material siguen contando igual.
+export const TALLER_GRAL = 'tl-general';
+export const conTaller = S => (S.proyectos || []).some(p => p.id === TALLER_GRAL) ? S : { ...S, proyectos: [...(S.proyectos || []), { id: TALLER_GRAL, nombre: 'Taller', ini: 'TL', color: '#8fbf5a', entrega: '', tl: true, general: true }] };
+// Prearmadas: tareas que se repiten y no agregan valor. S.prearmadas = [{ id, nombre, hh: horas habituales por persona }]; si nunca se editó, la lista base.
+export const PREARM_BASE = [{ id: 'pa-orden', nombre: 'Orden y limpieza', hh: 1 }, { id: 'pa-basural', nombre: 'Basural', hh: 1 }];
+export const prearmadas = S => Array.isArray(S.prearmadas) ? S.prearmadas : PREARM_BASE;
+// Crea una tarea a partir de una prearmada, una sola para todos los operarios (horas-hombre = horas × operarios).
+// modo: 'ahora' = queda en proceso desde ini (pausa lo que tengan corriendo); 'hecha' = finalizada de ini a fin; 'plan' = pendiente de ini a fin.
+export function cargarPrearmada(S, pre, { ops, modo, ini, fin }) {
+  const n = Math.max(1, ops.length), S1 = conTaller(S), id = uid();
+  const t = { ...blankTask('proy', TALLER_GRAL), id, nombre: pre.nombre, prearm: pre.id, sva: true, ops, inicio: ini, hh: r2((Number(pre.hh) || 1) * n) };
+  const con = x => ({ ...S1, tareas: [...S1.tareas, x] });
+  if (modo === 'ahora') return iniciar(con({ ...t, inicio: null }), id, { desde: ini });
+  const hh = r2(workBetween(S1, ini, fin, 'ambos', ops) * n);
+  if (modo === 'hecha') return con({ ...t, hh, hhReal: hh, estado: 'terminada', avance: 100, finReal: fin, realFin: true, crono: { acum: hh, desde: null } });
+  return patchTask(con({ ...t, hh }), id, {}, true);
+}
+// Todo lo que ocupa a un operario, con hora de inicio y de fin (hecho, en curso o planificado)
+function ocupacion(S, op, desde) {
+  const c = idx(S), out = [];
+  S.tareas.forEach(t => { if (!t.inicio || !(t.ops || []).includes(op) || t.tercerizada || t.sinFecha || deTerminado(S, t) || grupoI(c, t)) return;
+    const real = conFinReal(t); if (real && desde && t.finReal < desde) return;
+    let fin; if (real) fin = t.finReal; else if (t.estado === 'terminada') { const h = (Number(t.hhReal) || 0) / t.ops.length; if (!(h > 0)) return; fin = addWork(S, t.inicio, h, t.turno, t.ops).end; } else fin = finOf(S, t);
+    if (fin && fin > t.inicio && !(desde && fin < desde)) out.push({ t, ini: t.inicio, fin, real }); });
+  return out;
+}
+// Minutos del día d que ocupa una de esas tareas: la de un solo día con fin real, por reloj; las demás, dentro de su horario de trabajo
+function ocupaDia(S, x, d) {
+  const a = x.ini.slice(0, 10), b = x.fin.slice(0, 10); if (d < a || d > b) return [];
+  const m0 = d === a ? split(x.ini)[1] : 0, m1 = d === b ? split(x.fin)[1] : 1440;
+  if (x.real && a === b) return [[m0, m1]];
+  return dayIv(S, d, x.t.turno, x.t.ops).map(([i, f]) => [Math.max(i, m0), Math.min(f, m1)]).filter(([i, f]) => f > i);
+}
+// Con qué se pisa un horario de un operario (hecho o planificado): la primera tarea que lo ocupa 2 minutos o más, o null
+export function ocupadoEn(S, op, ini, fin, sinId) {
+  if (!ini || !fin || fin <= ini) return null; const d0 = ini.slice(0, 10), d1 = fin.slice(0, 10);
+  for (const x of ocupacion(S, op, ini)) { if (x.t.id === sinId || x.ini >= fin) continue; let m = 0;
+    for (let d = d0, g = 0; d <= d1 && g++ < 60; d = addDays(d, 1)) m += solape(ocupaDia(S, x, d), [d === d0 ? split(ini)[1] : 0, d === d1 ? split(fin)[1] : 1440]);
+    if (m >= 2) return x.t; }
+  return null;
+}
+// Huecos de los operarios: tramos de su horario (jornada y extras habilitadas, sin descansos, ausencias ni feriados) sin ninguna tarea.
+// Devuelve [{ op, d, ini, fin, h, fut, entero, glob, antes, despues }]. fut = todavía no pasó. El día de hoy se corta en este momento.
+// Las cargas globales no tienen hora: si cubren lo que falta, ese día no sale; si cubren una parte, glob dice cuántas horas hay ya cargadas así.
+export function huecos(S, { ops, desde, hasta, min = 0.5 }) {
+  const now = nowDT(), hoy = now.slice(0, 10), out = [];
+  ops.forEach(op => { const oc = ocupacion(S, op, desde + 'T00:00'), gl = {};
+    (S.asignaciones || []).filter(a => a.opId === op && a.desde <= hasta && (a.hasta || a.desde) >= desde).forEach(a => { const l = diasAsig(S, { ...a, hasta: a.hasta || a.desde }); l.forEach(d => { gl[d] = (gl[d] || 0) + (Number(a.horas) || 0) / l.length; }); });
+    for (let d = desde, g = 0; d <= hasta && g++ < 120; d = addDays(d, 1)) {
+      const iv = dayIv(S, d, 'ambos', [op]).map(([a, b]) => [a, b]); if (!iv.length) continue;
+      const del = oc.filter(x => x.ini.slice(0, 10) <= d && x.fin.slice(0, 10) >= d);
+      let libres = restar(iv, del.flatMap(x => ocupaDia(S, x, d)));
+      libres = libres.reduce((l, [a, b]) => { const u = l[l.length - 1];   // mismo hueco con el descanso en el medio
+        if (u && iv.some((v, i) => v[1] === u[1] && iv[i + 1] && iv[i + 1][0] === a)) u[1] = b; else l.push([a, b]); return l; }, []);
+      if (d === hoy) { const m = split(now)[1]; libres = libres.flatMap(([a, b]) => a < m && m < b ? [[a, m], [m, b]] : [[a, b]]); }
+      const conH = libres.map(([a, b]) => ({ a, b, h: solape(iv, [a, b]) / 60 })).filter(x => x.h > 0.01), pasado = x => join(d, x.a) < now;
+      const G = gl[d] || 0, falta = conH.filter(pasado).reduce((s, x) => s + x.h, 0) - G;
+      conH.forEach(x => { if (x.h < min - 0.005) return; const fut = !pasado(x); if (!fut && G > 0 && falta < min) return;
+        const ini = join(d, x.a), fin = join(d, x.b), ant = del.filter(y => y.fin <= ini), des = del.filter(y => y.ini >= fin);
+        out.push({ op, d, ini, fin, h: x.h, fut, entero: !del.length && libres.length === 1, glob: fut ? 0 : G,
+          antes: ant.length ? ant.reduce((p, y) => y.fin > p.fin ? y : p).t : null, despues: des.length ? des.reduce((p, y) => y.ini < p.ini ? y : p).t : null }); }); } });
+  return out;
+}
+// Llenar un hueco con una tarea que ya estaba cargada y sin empezar.
+// 'plan' = se planifica ahí; 'hecha' = la hizo y la terminó en ese horario; 'parte' = hizo una parte: lo hecho se cierra y lo que falta va al primer hueco libre.
+export function llenarHueco(S, id, op, modo, ini, fin) {
+  const t = S.tareas.find(x => x.id === id); if (!t) return S;
+  if (modo === 'plan') return patchTask(S, id, { ops: [op], inicio: ini }, true);
+  const h = r2(workBetween(S, ini, fin, 'ambos', [op])), base = { ops: [op], turno: 'ambos', inicio: ini, proximo: null, empuje: null, sinFecha: false, pausada: false };
+  const con = x => ({ ...S, tareas: S.tareas.map(y => y.id === id ? { ...y, ...base, ...x } : y) });
+  if (modo === 'hecha') { const hr = r2((Number(t.hhReal) || 0) + h), S2 = con({ estado: 'terminada', avance: 100, hhReal: hr, finReal: fin, realFin: true, crono: { acum: hr, desde: null } }); return t.parte ? recalcRestan(S2, t.parentId) : S2; }
+  const falta = Math.max(0.25, r2((Number(t.hh) || 0) - h));
+  const S1 = con({ estado: 'en proceso', avance: 0, crono: { acum: 0, desde: ini } });
+  return partir(S1, id, { corte: fin, desde: primerLibre(S1, [op], 'ambos', { ...t, hh: falta }) });
 }

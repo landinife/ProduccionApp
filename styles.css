@@ -2060,3 +2060,17 @@ button.pproc-at:hover, button.pproc-at[aria-pressed="true"] { background: color-
 .al-r.sup, .hl.al-t.sup { border: 2px solid var(--bad); border-radius: 8px; background: color-mix(in srgb, var(--bad) 14%, transparent); } .hl.al-t.sup { padding: 4px 6px; flex-wrap: wrap; } .hl.al-t.sup .sup-t { flex: 1 1 100%; }
 .lg.supk { background: var(--bad); } .oc-k.supk { background: var(--bad); border-color: var(--bad); }
 @media (max-width: 760px) { .oc-d .sup-l { display: none; } .calg-d b .sup-m { margin-left: 2px; padding: 0 3px; font-size: 10px; } }
+/* 23/12: Taller como lista, tareas prearmadas y huecos de los operarios */
+.mk.sva { color: var(--mut); border-color: var(--line); }
+.sva-c { border-top-color: var(--warn); }
+.prearm-t { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
+.pa-l { display: flex; flex-direction: column; gap: 6px; margin: 10px 0; } .pa-r { display: grid; grid-template-columns: 1fr 120px 44px; gap: 8px; align-items: center; } .pa-r input { width: 100%; min-width: 0; } .pa-h { font-size: 12.5px; }
+.hue-f { display: flex; flex-wrap: wrap; gap: 10px 14px; margin: 6px 0 12px; } .hue-f label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--mut); } .hue-f :is(input, select) { min-height: 38px; }
+.hue-tot { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.hue-k { border: 1px solid var(--hc); color: var(--ink); background: color-mix(in srgb, var(--hc) 14%, transparent); border-radius: 999px; padding: 3px 11px; font-size: 13px; white-space: nowrap; } .hue-k.pas, .hue-r.pas, .hue-cab.pas { --hc: var(--warn); } .hue-k.fut, .hue-r.fut, .hue-cab.fut { --hc: var(--ok); }
+.hue-op { border: 1px solid var(--line); border-radius: 10px; margin-bottom: 8px; background: var(--panel); overflow: hidden; }
+.hue-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; min-height: 46px; padding: 8px 12px; background: none; border: 0; color: var(--ink); font: inherit; text-align: left; cursor: pointer; } .hue-h > b { flex: 1 1 130px; } .hue-h:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.hue-r { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-top: 1px solid var(--line); box-shadow: inset 4px 0 0 var(--hc); } .hue-c { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; } .hue-c small { overflow: hidden; text-overflow: ellipsis; }
+.hue-cab { border-left: 4px solid var(--hc); padding-left: 10px; margin: 0 0 12px; } .hue-seg { margin-bottom: 12px; } .hue-hs { margin-bottom: 10px; }
+.hue-q { width: 100%; min-height: 40px; margin-bottom: 8px; } .hue-t { display: flex; flex-direction: column; gap: 5px; max-height: 300px; overflow: auto; }
+.hue-it { display: flex; flex-direction: column; gap: 2px; text-align: left; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel2); color: var(--ink); font: inherit; cursor: pointer; flex: none; } .hue-it.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 18%, var(--panel2)); } .c-warn { color: var(--warn); }

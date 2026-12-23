@@ -139,5 +139,17 @@ const conProcDemo = S => {
   const A = 'TPFR-200-110-020-0600 Placa base demo', B = 'TPFR-200-110-020-0601 Brida demo';
   return { ...S, tareas: [...S.tareas, ...pieza('pn-1', A, 4, '2026-11-10', 4, 8, 2), ...pieza('pn-2', A, 2, '2026-12-01', 2, 3, 1.5), ...pieza('pn-3', B, 10, '2026-12-10', 5, 10, 5)] };
 };
-const db = { inicial: () => conProcDemo(conFrenadasDemo(conHuecoDemo(conSupDemo(conLote7Demo(conLoteDemo(conSigDemo(conRecetas(conMaterial(loadState()))))))))), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
+// Vista previa de Taller en lista y huecos (23/12): dos casos viejos de Taller (uno terminado con una tarea abierta) y «Demo Horario», ayer de 10:20 a 12 y desde las 14 sin tareas
+const conTallerDemo = S => {
+  if (S.tareas.some(t => t.id === 'td-1') || !S.operaciones.some(o => o.id === 'k3')) return S;
+  let d = E.addDays(E.today(), -1); while (!E.isWork(S, d)) d = E.addDays(d, -1);
+  const T = (id, pr, nom, x) => ({ ...E.blankTask('proy', pr), id, nombre: nom, creada: d, turno: 'normal', ...x });
+  const hecha = (a, b, h, x) => ({ ops: ['o93'], estado: 'terminada', avance: 100, inicio: d + 'T' + a, finReal: d + 'T' + b, realFin: true, hh: h, hhReal: h, crono: { acum: h, desde: null }, ...x });
+  return { ...S, operarios: [...S.operarios, { id: 'o93', nombre: 'Demo Horario', activo: true, op1: 'k3', op2: 'k4' }],
+    proyectos: [...S.proyectos, { id: 'td-p1', nombre: 'Mantenimiento de tornos', ini: 'TL', color: '#8fbf5a', entrega: '', tl: true }, { id: 'td-p2', nombre: 'Estanterías depósito', ini: 'TL', color: '#6f9df5', entrega: '', tl: true, terminado: true, terminadoEl: d }],
+    tareas: [...S.tareas, T('td-1', 'td-p1', 'Cambiar correas torno 2', { hh: 3, operacionId: 'k3' }), T('td-2', 'td-p1', 'Engrasar bancada torno 1', hecha('07:00', '08:00', 1)), T('td-3', 'td-p2', 'Soldar soportes de estantería', hecha('08:00', '09:00', 1)), T('td-4', 'td-p2', 'Pintar estanterías', { hh: 2 }),
+      { ...E.blankTask('rep'), id: 'td-5', orden: 'Ov 5900-1', cliente: 'Demo', nombre: 'TPFR-200-110-020-0095 Eje demo de la mañana', creada: d, turno: 'normal', operacionId: 'k3', ...hecha('09:00', '10:20', 1.33) },
+      { ...E.blankTask('rep'), id: 'td-6', orden: 'Ov 5900-2', cliente: 'Demo', nombre: 'TPFR-200-110-020-0096 Eje demo de la tarde', creada: d, turno: 'normal', operacionId: 'k3', ...hecha('12:00', '14:00', 1.5) }] };
+};
+const db = { inicial: () => conTallerDemo(conProcDemo(conFrenadasDemo(conHuecoDemo(conSupDemo(conLote7Demo(conLoteDemo(conSigDemo(conRecetas(conMaterial(loadState())))))))))), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
 createRoot(document.getElementById('root')).render(<App db={db} />);
