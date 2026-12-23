@@ -909,6 +909,22 @@ function PushBanner() {
       <button className="btn sm" onClick={() => ok(t.id)}>OK</button><button className="btn sm" onClick={() => rev(t.id)}>Volver atrás</button></li>)}</ul>}
   </div>;
 }
+// 23/12: calendario semanal (y tira de tres meses, cl="calg-tira") sin barra vertical propia (se baja con la de la página). La fila de días es una copia que queda fija
+// debajo del encabezado, y la barra horizontal queda pegada abajo de la pantalla; las tres partes se mueven juntas hacia el costado.
+function CalPagina({ cab, cl = 'cal', children }) {
+  useTopH(); const cabR = useRef(null), cuR = useRef(null), baR = useRef(null); const [m, setM] = useState(null);
+  useEffect(() => { const cu = cuR.current, tb = cu.querySelector('table'), th = tb.tHead;
+    const medir = () => { const n = { w: tb.offsetWidth, h: th.offsetHeight, v: cu.clientWidth, c: [...th.rows[0].cells].map(x => x.getBoundingClientRect().width) };
+      setM(a => a && JSON.stringify(a) === JSON.stringify(n) ? a : n); };
+    medir(); const ro = new ResizeObserver(medir); ro.observe(cu); [...th.rows[0].cells].forEach(x => ro.observe(x)); return () => ro.disconnect(); }, []);
+  const mover = e => { const x = e.currentTarget.scrollLeft; [cabR, cuR, baR].forEach(r => { if (r.current && Math.abs(r.current.scrollLeft - x) >= 1) r.current.scrollLeft = x; }); };
+  return <div className="calp">
+    <div className="calp-cab" ref={cabR} onScroll={mover} aria-hidden="true" style={m ? { marginBottom: -(m.h + 1) } : { display: 'none' }}>
+      {m && <table className={cl} style={{ width: m.w, height: m.h }}><colgroup>{m.c.map((w, i) => <col key={i} style={{ width: w }} />)}</colgroup>{cab}</table>}</div>
+    <div className="scroll calw" ref={cuR} onScroll={mover}><table className={cl}>{cab}{children}</table></div>
+    <div className="calp-bar" ref={baR} onScroll={mover} aria-hidden="true" hidden={!m || m.w <= m.v + 1}><i style={{ width: m ? m.w : 0 }} /></div>
+  </div>;
+}
 // Carga de las próximas 6 semanas por operario (normal + extra)
 function Capacidad({ w0, irA }) {
   const { S, V } = useApp(); const sems = [0, 1, 2, 3, 4, 5].map(i => E.addDays(w0, i * 7)); const ops = S.operarios.filter(o => o.activo);
@@ -951,9 +967,9 @@ function CalGeneral() {
   } else {
     const N = 92; const ds0 = Array.from({ length: N }, (_, i) => E.addDays(d1, i));
     cuerpo = <><p className="mut">Tres meses desde el 1 de {mesTxt} · cada cuadro es la carga del operario ese día · tocá uno para ver el detalle</p>
-      <div className="scroll calg-tw"><table className="calg-tira"><thead><tr><th className="stk">Operario</th>{ds0.map(d => <th key={d} className={(d === hoy ? 'hoy ' : '') + (E.isWork(S, d) ? '' : 'off')} title={fDia(d)}>{d.slice(8) === '01' || d === ds0[0] ? <em>{E.MESES[Number(d.slice(5, 7)) - 1]}</em> : null}{LETRA[E.dow(d)]}<br />{Number(d.slice(8))}</th>)}</tr></thead>
+      <CalPagina cl="calg-tira" cab={<thead><tr><th className="stk">Operario</th>{ds0.map(d => <th key={d} className={(d === hoy ? 'hoy ' : '') + (E.isWork(S, d) ? '' : 'off')} title={fDia(d)}>{d.slice(8) === '01' || d === ds0[0] ? <em>{E.MESES[Number(d.slice(5, 7)) - 1]}</em> : null}{LETRA[E.dow(d)]}<br />{Number(d.slice(8))}</th>)}</tr></thead>}>
         <tbody>{ops.map(o => <tr key={o.id}><th className="stk">{o.nombre}</th>{ds0.map(d => { const x = lc(o, d); return <td key={d} className={'cap-' + tonoCarga(x.l, x.c) + (d === hoy ? ' hoy' : '') + (dsel === d ? ' sel' : '')} title={`${o.nombre} · ${fDia(d)}: ${fN(x.l)} de ${fN(x.c)} h`} onClick={() => setDsel(dsel === d ? null : d)}>{x.l > 0 ? Math.round(x.l) : ''}</td>; })}</tr>)}
-          <tr className="tot"><th className="stk">Todo el taller</th>{ds0.map(d => { const x = dia(d); return <td key={d} className={'cap-' + tonoCarga(x.l, x.c) + (d === hoy ? ' hoy' : '')} title={`${fDia(d)}: ${fN(x.l)} de ${fN(x.c)} h`} onClick={() => setDsel(dsel === d ? null : d)}>{x.c ? Math.round(x.l / x.c * 100) : ''}</td>; })}</tr></tbody></table></div></>;
+          <tr className="tot"><th className="stk">Todo el taller</th>{ds0.map(d => { const x = dia(d); return <td key={d} className={'cap-' + tonoCarga(x.l, x.c) + (d === hoy ? ' hoy' : '')} title={`${fDia(d)}: ${fN(x.l)} de ${fN(x.c)} h`} onClick={() => setDsel(dsel === d ? null : d)}>{x.c ? Math.round(x.l / x.c * 100) : ''}</td>; })}</tr></tbody></CalPagina></>;
   }
   return <div className="calg">
     <div className="row"><div className="seg">{[['mes', 'Mes por mes'], ['tira', 'Por operario']].map(([k, l]) => <button key={k} className={modo === k ? 'on' : ''} onClick={() => cambiaModo(k)}>{l}</button>)}</div>
@@ -1169,14 +1185,13 @@ function Resumen() {
       </div>
       {al && <Alertas tipo={al} days={days} ops={ops} wk={wk} cerrar={() => setAl(null)} />}
       {vista === 'sem' ? <>
-      <div className="scroll calw"><table className="cal">
-        <thead><tr><th className="stk">Operario</th>{days.map(d => { const f = E.feriadoDe(S, d); return <th key={d} className={(d === hoy ? 'hoy ' : '') + (E.isWork(S, d) ? '' : 'off')}>{fDia(d)}{f && <small>{f.nombre}</small>}</th>; })}</tr></thead>
+      <CalPagina cab={<thead><tr><th className="stk">Operario</th>{days.map(d => { const f = E.feriadoDe(S, d); return <th key={d} className={(d === hoy ? 'hoy ' : '') + (E.isWork(S, d) ? '' : 'off')}>{fDia(d)}{f && <small>{f.nombre}</small>}</th>; })}</tr></thead>}>
         <tbody>{ops.map(o => <tr key={o.id}>
           <th className="stk"><button className="oplink" onClick={() => ui.modal({ k: 'op', id: o.id })}><Av o={o} i={S.operarios.indexOf(o)} sm />{o.nombre}</button>
             <button className="jbtn" title={`Adelanta las tareas pendientes de ${o.nombre} para cerrar los huecos libres`} onClick={() => juntar(up, ui, o.id, o.nombre)}>juntar</button>
             <small>{fN(wk[o.id].l)}/{fN(wk[o.id].c)} h</small><Bar v={wk[o.id].c ? wk[o.id].l / wk[o.id].c * 100 : 0} color={wk[o.id].l > wk[o.id].c + .01 ? 'var(--bad)' : undefined} /></th>
           {days.map(d => cell(o, d))}</tr>)}</tbody>
-      </table></div>
+      </CalPagina>
       <p className="legend"><i className="lg g" />con lugar <i className="lg y" />completo <i className="lg r" />sobrecargado · N turno normal · E horas extra (sigue: continúa lo del turno normal ese día; aparte: otro trabajo) · arrastrá una tarea para moverla de día o de operario · si la pasás de extra a normal (o al revés) en el mismo operario, lo anterior queda y sigue desde ese día; también con el + de la celda</p>
       </> : vista === 'cap' ? <Capacidad w0={w0} irA={d => { setW0(d); setVista('sem'); }} /> : <CalGeneral />}
     </section>

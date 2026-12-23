@@ -719,11 +719,17 @@ select option:disabled { color: var(--mut); }
 .dprog.ok, .dprog.w0 { border-color: transparent; }
 @media (max-width: 760px) { .drow:has(.dprog) { grid-template-columns: 1fr; } .drow .dprog { grid-row: auto; grid-column: 1; } }
 .hint.bad { color: var(--bad); }
-/* calendario semanal: encabezado fijo y barra de desplazamiento siempre a la vista */
-.scroll.calw { max-height: calc(100dvh - var(--toph, 64px) - 24px); overflow: auto; }
-.calw .cal thead th { position: sticky; top: 0; z-index: 3; }
-.calw .cal thead th.stk { z-index: 4; }
-@media (max-width: 760px) { .scroll.calw { max-height: calc(100dvh - var(--toph, 56px) - 90px); } }
+/* 23/12: calendario semanal sin barra vertical propia: baja con la página, con los días fijos arriba y la barra horizontal fija abajo */
+.calp { position: relative; min-width: 0; }
+.calp-cab { position: sticky; top: var(--toph, 64px); z-index: 12; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; border: 1px solid var(--line); border-bottom: 0; border-radius: var(--r) var(--r) 0 0; }
+.calp-cab table { table-layout: fixed; background: var(--solid, var(--panel)); }
+.calp-cab table thead th { min-width: 0; }
+.calp-cab table thead th.stk { z-index: 4; }
+.calp-bar { position: sticky; bottom: 0; z-index: 12; overflow-x: auto; overflow-y: hidden; background: var(--solid, var(--bg)); }
+.calp-bar i { display: block; height: 1px; }
+.calp-bar[hidden] { display: none; }
+@media (min-width: 761px) { .scroll.calw { scrollbar-width: none; } }
+@media (max-width: 760px) { .calp-bar { display: none; } }
 /* calendario general de cargas */
 .calg { display: flex; flex-direction: column; gap: 10px; }
 .calg-t { font: 600 18px var(--f-d); letter-spacing: .04em; text-transform: uppercase; min-width: 90px; text-align: center; }
@@ -741,12 +747,11 @@ select option:disabled { color: var(--mut); }
 .calg-d.cap-g .pbar i { background: var(--ok); } .calg-d.cap-y .pbar i { background: var(--warn); } .calg-d.cap-r .pbar i { background: var(--bad); }
 .calg-d.off { background-image: repeating-linear-gradient(135deg, transparent 0 6px, var(--stripe) 6px 12px); }
 .calg-d.pas { opacity: .8; } .calg-d.hoy { box-shadow: inset 0 0 0 2px var(--accent); } .calg-d.sel, .calg-tira td.sel { outline: 2px solid var(--ink); outline-offset: -2px; }
-.calg-tw { max-height: calc(100dvh - var(--toph, 64px) - 24px); overflow: auto; }
 .calg-tira { border-collapse: collapse; width: auto; }
 .calg-tira th, .calg-tira td { border: 1px solid var(--line); text-align: center; }
-.calg-tira thead th { position: sticky; top: 0; z-index: 3; background: var(--panel2); font: 600 11px/1.2 var(--f-d); letter-spacing: 0; min-width: 28px; padding: 14px 2px 4px; }
+.calg-tira thead th { position: relative; z-index: 1; background: var(--panel2); font: 600 11px/1.2 var(--f-d); letter-spacing: 0; min-width: 28px; padding: 14px 2px 4px; }
 .calg-tira thead th em { position: absolute; top: 2px; left: 3px; font-style: normal; color: var(--ink); letter-spacing: .06em; }
-.calg-tira thead th.stk { z-index: 4; } .calg-tira th.stk { text-align: left; padding: 4px 10px; min-width: 120px; color: var(--ink); text-transform: none; font: 600 14px var(--f-d); }
+.calg-tira thead th.stk { position: sticky; left: 0; z-index: 4; } .calg-tira th.stk { text-align: left; padding: 4px 10px; min-width: 120px; color: var(--ink); text-transform: none; font: 600 14px var(--f-d); }
 .calg-tira th.off { color: color-mix(in srgb, var(--mut) 60%, transparent); } .calg-tira th.hoy { background: color-mix(in srgb, var(--accent) 30%, var(--panel2)); color: var(--ink); }
 .calg-tira td { width: 28px; height: 28px; font-size: 11px; cursor: pointer; background: var(--panel); }
 .calg-tira td.hoy { box-shadow: inset 2px 0 0 var(--accent), inset -2px 0 0 var(--accent); }
@@ -1257,8 +1262,8 @@ select.ci.est.e-proximo { background: transparent; }
 :root[data-theme="glass"] .fbtn { background: var(--solid2); }
 /* Lo que queda fijo al desplazar (columnas, encabezados, barras): fondo macizo para que no se mezcle con lo que pasa por debajo.
    Sin backdrop-filter acá: descoloca las ventanitas (menú ⋮, filtros, operarios) que se abren desde adentro. */
-:root[data-theme="glass"] :is(.stk, .g-left, .tt.xl td:first-child, .tt.xl thead th, .gantt .g-head, .calw .cal thead th, .calg-tira thead th, .ausr th.nm, .bulk, .dbar) { --panel: var(--solid); --panel2: var(--solid2); }
-:root[data-theme="glass"] .calw .cal thead th { background: var(--panel2); }
+:root[data-theme="glass"] :is(.stk, .g-left, .tt.xl td:first-child, .tt.xl thead th, .gantt .g-head, .calp .cal thead th, .calg-tira thead th, .ausr th.nm, .bulk, .dbar) { --panel: var(--solid); --panel2: var(--solid2); }
+:root[data-theme="glass"] .calp .cal thead th { background: var(--panel2); }
 :root[data-theme="glass"] :is(.ptabs, .view.taller > .ttira) { background: rgba(18,23,30,.68); backdrop-filter: var(--gl); -webkit-backdrop-filter: var(--gl); border: 1px solid var(--line); border-radius: 14px; padding-inline: 8px; }
 :root[data-theme="glass"] .opchip .av::after { border-color: var(--solid); }
 :root[data-theme="glass"] .sw.on { box-shadow: 0 0 0 3px var(--solid), 0 0 0 5px var(--ink); }
@@ -1511,6 +1516,7 @@ select.ci.est.e-proximo { background: transparent; }
 .matal p { margin: 8px 0 6px; font-size: 14px; } .matal ul { margin: 0 0 10px; padding-left: 18px; font-size: 13px; } .matal li { margin: 2px 0; }
 .matal-b { display: flex; justify-content: flex-end; gap: 8px; }
 .matal .danger-b { background: var(--bad); color: #fff; border-color: var(--bad); }
+:root[data-theme="light"] .matal { background: #fff5f4; box-shadow: 0 18px 50px rgba(20,40,60,.28), 0 0 0 4px color-mix(in srgb, var(--bad) 14%, transparent); } :root[data-theme="light"] .matal-h b { color: var(--ink); } :root[data-theme="light"] .matal .danger-b { color: #fff !important; }   /* 23/12: en el tema claro no se leía */
 @keyframes matentra { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .matb.bad, .matal { animation: none; } }
 @media (max-width: 760px) { .matal { right: 12px; bottom: 84px; } }
