@@ -445,18 +445,31 @@ export function nextFree(S, op, turno, ops, tarea) {   // tarea (opcional): si e
     if (falta > 0) { const w = addWork(S, normStart(S, c, t.turno, t.ops), falta, t.turno, t.ops); if (w.end && w.end > c) c = w.end; } });
   return normStart(S, c, turno, los);
 }
-// Hueco siguiente para una tarea nueva: detrás de lo que el operario tiene abierto (pendiente o en proceso);
-// si no tiene nada abierto, pegada al fin de la última que finalizó (aunque ya haya pasado: se carga después).
+// Dónde va una tarea «pegada a la anterior» (23/12): el primer hueco en que entra entera, sin mover lo ya planificado.
+// Se busca desde lo último que el operario hizo o tiene en marcha: lo que está en proceso o atrasado; si no hay, el fin de la última finalizada
+// (aunque ya haya pasado: se carga después), pero nunca más de 2 días hábiles atrás; si no hay nada en ese plazo, ahora. Nunca antes de que terminen sus predecesoras.
+// Devuelve { ini, tras: la tarea que queda justo antes, chico: { ini, h } = el hueco más grande salteado porque no entraba entera (o null),
+// sig: la tarea planificada que queda después (o null: va al final), viejo: fin de la última finalizada si quedó fuera de los 2 días (o null) }.
 export function pegadoA(S, ops, turno, sinId, tarea) {
   const los = (ops || []).filter(Boolean); if (!los.length) return null;
-  const tar = tarea || S.tareas.find(x => x.id === sinId);
+  const tar = tarea || S.tareas.find(x => x.id === sinId), now = nowDT();
   const S2 = sinId ? { ...S, tareas: S.tareas.filter(x => x.id !== sinId) } : S;
-  const mias = S2.tareas.filter(t => t.ops.some(o => los.includes(o)) && choque(t.turno, turno) && t.inicio && isLeaf(S2, t.id) && !solapan(S2, t, tar));
-  const abiertas = mias.filter(t => t.estado !== 'terminada');
-  if (abiertas.length) { const tras = abiertas.reduce((a, t) => (finOf(S2, t) || '') > (finOf(S2, a) || '') ? t : a); return { ini: nextFree(S2, los[0], turno, los, tar), tras }; }
-  const hechas = mias.filter(t => finOf(S2, t)); if (!hechas.length) return { ini: nextFree(S2, los[0], turno, los, tar), tras: null };
-  const tras = hechas.reduce((a, t) => finOf(S2, t) > finOf(S2, a) ? t : a);
-  return { ini: normStart(S2, finOf(S2, tras), turno, los), tras };
+  const mias = S2.tareas.filter(t => t.ops.some(o => los.includes(o)) && choque(t.turno, turno) && t.inicio && !deTerminado(S2, t) && isLeaf(S2, t.id) && !solapan(S2, t, tar)).map(t => ({ t, ini: t.inicio, fin: finOf(S2, t) })).filter(x => x.fin);
+  const abiertas = mias.filter(x => x.t.estado !== 'terminada'), hechas = mias.filter(x => x.t.estado === 'terminada');
+  const marcha = new Set(abiertas.filter(x => x.t.estado === 'en proceso' || x.ini <= now).map(x => x.t.id));
+  let lim = now.slice(0, 10); for (let i = 0, g = 0; i < 2 && g++ < 60;) { lim = addDays(lim, -1); if (isWork(S2, lim)) i++; }   // 2 días hábiles atrás
+  let base = now, viejo = null;
+  if (marcha.size) base = nextFree({ ...S2, tareas: S2.tareas.filter(t => marcha.has(t.id) || !t.ops.some(o => los.includes(o))) }, los[0], turno, los, tar);
+  else if (hechas.length) { const f = hechas.reduce((a, x) => x.fin > a ? x.fin : a, ''); if (f < lim + 'T00:00') viejo = f; else base = abiertas.length && f > now ? now : f; }
+  const fp = tar ? finPreds(S2, predHojas(S2, tar)) : null; if (fp && fp > base) base = fp;
+  const dur = (Number(tar && tar.hh) || 0) / los.length; let cur = normStart(S2, base, turno, los), chico = null;
+  for (let g = 0; g <= abiertas.length; g++) {
+    const fin = addWork(S2, cur, dur, turno, los).end, p = abiertas.filter(x => x.ini < fin && x.fin > cur); if (!p.length) break;
+    { const h = workBetween(S2, cur, p.reduce((a, x) => x.ini < a ? x.ini : a, fin), turno, los); if (h >= 1 && !(chico && chico.h >= h)) chico = { ini: cur, h }; }
+    const ni = normStart(S2, p.reduce((a, x) => x.fin < a ? x.fin : a, p[0].fin), turno, los); if (ni > cur) cur = ni; else { const m = normStart(S2, p.reduce((a, x) => x.fin > a ? x.fin : a, cur), turno, los); if (m <= cur) break; cur = m; }
+  }
+  const antes = mias.filter(x => x.fin <= cur), desp = abiertas.filter(x => x.ini >= cur);
+  return { ini: cur, tras: antes.length ? antes.reduce((a, x) => x.fin > a.fin ? x : a).t : null, chico, viejo, sig: desp.length ? desp.reduce((a, x) => x.ini < a.ini ? x : a).t : null };
 }
 // Asignar una tarea a un operario; con día = celda del calendario, sin día = primer hueco libre
 export function assignTo(S, id, op, d, turno, fromOp) {
@@ -1095,7 +1108,7 @@ export function pisadasDe(S, t) {
   if (!t || !t.inicio || !t.ops.length || t.estado === 'terminada') return [];
   const fin = addWork(S, t.inicio, calDur(t), t.turno, t.ops).end; if (!fin) return [];
   const out = [];
-  S.tareas.forEach(x => { if (x.id === t.id || !x.inicio || x.estado === 'terminada' || !isLeaf(S, x.id) || !choque(x.turno, t.turno) || solapan(S, x, t)) return;
+  S.tareas.forEach(x => { if (x.id === t.id || !x.inicio || x.estado === 'terminada' || deTerminado(S, x) || !isLeaf(S, x.id) || !choque(x.turno, t.turno) || solapan(S, x, t)) return;
     const op = t.ops.find(o => x.ops.includes(o)); if (!op) return;
     const fx = finOf(S, x); if (x.inicio < fin && fx > t.inicio) out.push({ op, tarea: x, fin: fx }); });
   return out.sort((a, b) => a.fin < b.fin ? 1 : -1);

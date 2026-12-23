@@ -112,6 +112,15 @@ const conSupDemo = S => {
   return { ...S, operarios: [...S.operarios, { id: 'o95', nombre: 'Demo Superpuesto', activo: true, op1: 'k3' }], tareas: [...S.tareas,
     T('sp-0', 'TPFR-200-110-020-0080 Eje sin problema', '07:00', 1), T('sp-1', 'TPFR-200-110-020-0081 Eje superpuesto A', '08:00', 3), T('sp-2', 'TPFR-200-110-020-0082 Eje superpuesto B', '10:00', 2)] };
 };
+// Vista previa de «Pegar a la anterior» en un hueco (23/12): «Demo Hueco», mañana (próximo día hábil) 0,63 h y el siguiente 2,5 h; una pieza de 2 h y otra de 12 h sin fecha
+const conHuecoDemo = S => {
+  if (S.tareas.some(t => t.id === 'hu-1') || !S.operaciones.some(o => o.id === 'k3')) return S;
+  const sig = d => { do d = E.addDays(d, 1); while (!E.isWork(S, d)); return d; }, d1 = sig(E.today()), d2 = sig(d1);
+  const T = (id, nom, hh, d) => ({ ...E.blankTask('rep'), id, orden: 'Ov 5800-1', cliente: 'Demo', nombre: nom, cant: 1, operacionId: 'k3', ops: ['o94'], turno: 'normal', creada: E.today(), hh, inicio: d ? E.normStart(S, d + 'T00:00', 'normal', []) : null });
+  return { ...S, operarios: [...S.operarios, { id: 'o94', nombre: 'Demo Hueco', activo: true, op1: 'k3' }], tareas: [...S.tareas,
+    { ...T('hu-0', 'TPFR-200-110-020-0089 Pieza en curso hoy', 8.5, E.today()), estado: 'en proceso', crono: { acum: 0, desde: E.normStart(S, E.today() + 'T00:00', 'normal', []) } },
+    T('hu-1', 'TPFR-200-110-020-0090 Tapa demo', 0.63, d1), T('hu-2', 'TPFR-200-110-020-0091 Eje demo planificado', 2.5, d2), T('hu-3', 'TPFR-200-110-020-0092 Pieza para el hueco', 2), T('hu-4', 'TPFR-200-110-020-0093 Pieza larga', 12)] };
+};
 // Vista previa de Rearmar tramos (21/12): operario «Demo Fresa» con una pieza frenada 3 veces que no quedó partida (como antes del arreglo)
 const conFrenadasDemo = S => {
   if (S.tareas.some(t => t.id === 'rf-1') || !S.operaciones.some(o => o.id === 'k3')) return S;
@@ -130,5 +139,5 @@ const conProcDemo = S => {
   const A = 'TPFR-200-110-020-0600 Placa base demo', B = 'TPFR-200-110-020-0601 Brida demo';
   return { ...S, tareas: [...S.tareas, ...pieza('pn-1', A, 4, '2026-11-10', 4, 8, 2), ...pieza('pn-2', A, 2, '2026-12-01', 2, 3, 1.5), ...pieza('pn-3', B, 10, '2026-12-10', 5, 10, 5)] };
 };
-const db = { inicial: () => conProcDemo(conFrenadasDemo(conSupDemo(conLote7Demo(conLoteDemo(conSigDemo(conRecetas(conMaterial(loadState())))))))), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
+const db = { inicial: () => conProcDemo(conFrenadasDemo(conHuecoDemo(conSupDemo(conLote7Demo(conLoteDemo(conSigDemo(conRecetas(conMaterial(loadState()))))))))), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
 createRoot(document.getElementById('root')).render(<App db={db} />);
