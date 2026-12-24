@@ -29,8 +29,46 @@ export function seasonAt(S, d) {
 }
 export const seasonNow = S => S.cfg.temporadas[S.cfg.temporadas.length - 1].t;
 export function schedAt(S, d) {
-  const h = S.cfg.horarios[seasonAt(S, d)];
-  return { in: hm(h.entrada), out: hm(h.salida), bi: hm(h.descansoIni), bm: Number(h.descansoMin) || 0 };
+  const h = S.cfg.horarios[seasonAt(S, d)], r = reducidaDe(S, d);
+  const s = { in: hm(h.entrada), out: hm(h.salida), bi: hm(h.descansoIni), bm: Number(h.descansoMin) || 0 };
+  return r ? horarioRed(s, hm(r.entrada), hm(r.salida), !!r.sinDescanso) : s;
+}
+// ---- Jornadas reducidas (24/12): días hábiles con otro horario (por ejemplo media jornada el 24 y el 31) ----
+// S.cfg.reducidas = [{ fecha, nombre, entrada, salida, sinDescanso }]. Todo el motor toma el horario de schedAt, así que con esto cambian la capacidad,
+// los fines, el cronómetro, los huecos, las horas disponibles y desde dónde arrancan las extras de ese día.
+export const reducidaDe = (S, d) => { const l = S.cfg.reducidas; return (l && l.length && l.find(r => r.fecha === d)) || null; };
+// Horario efectivo: el descanso cuenta solo si cae adentro; si toca la entrada o la salida, la jornada arranca o termina en el descanso
+function horarioRed(s, a, b, sin) {
+  const bf = s.bi + s.bm;
+  if (sin || !(s.bm > 0) || s.bi >= b || bf <= a) return { in: a, out: b, bi: s.bi, bm: 0 };
+  if (s.bi <= a) return { in: Math.min(bf, b), out: b, bi: s.bi, bm: 0 };
+  if (bf >= b) return { in: a, out: s.bi, bi: s.bi, bm: 0 };
+  return { in: a, out: b, bi: s.bi, bm: s.bm };
+}
+const _hhmm = m => pad(Math.floor(m / 60)) + ':' + pad(m % 60);
+const schedTemp = (S, d) => schedAt({ cfg: { ...S.cfg, reducidas: null } }, d);   // el horario de la temporada, sin la jornada reducida
+// Propuesta para un día: desde la entrada normal, la mitad de las horas de la jornada
+export function mediaJornada(S, d) {
+  const s = schedTemp(S, d), m = Math.round((s.out - s.in - s.bm) / 2), f = s.in + m;
+  return { entrada: _hhmm(s.in), salida: _hhmm(s.bm > 0 && f > s.bi ? f + s.bm : f) };
+}
+// Horas netas de una jornada reducida, las de la jornada normal de ese día y el descanso que cae adentro (null si ninguno)
+export function horasRed(S, r) {
+  const s = schedTemp(S, r.fecha), a = hm(r.entrada), b = hm(r.salida), x = horarioRed(s, a, b, !!r.sinDescanso);
+  return { h: Math.max(0, x.out - x.in - x.bm) / 60, normal: (s.out - s.in - s.bm) / 60, descanso: s.bm > 0 && s.bi > a && s.bi + s.bm < b ? { ini: _hhmm(s.bi), min: s.bm } : null };
+}
+export const txtRed = r => `${r.entrada} a ${r.salida}`;
+// Después de cambiar las jornadas reducidas (S = antes, S2 = después): las sin empezar que caían fuera del horario nuevo van al próximo momento de trabajo,
+// y lo que ahora choca con una tarea que termina más tarde se corre lo justo (reflow: respeta predecesoras y deja la marca de empuje).
+// Lo que está en marcha no cambia de inicio por el horario. Devuelve { S, n } con n = tareas que se mueven.
+export function correrPorJornada(S, S2) {
+  let W = S2; const get = id => W.tareas.find(x => x.id === id);
+  S.tareas.filter(t => t.inicio && (t.ops || []).length && t.estado !== 'terminada' && !t.tercerizada && !t.frenada && !deTerminado(S, t) && isLeaf(S, t.id)).sort((a, b) => a.inicio < b.inicio ? -1 : a.inicio > b.inicio ? 1 : 0).forEach(t0 => {
+    const t = get(t0.id), ni = normStart(W, t.inicio, t.turno, t.ops);
+    if (esPend(t) && ni > normStart(S, t.inicio, t.turno, t.ops)) W = patchTask(W, t.id, { inicio: ni, empuje: t.empuje || t.inicio }, true);
+    else if (finOf(W, t) > finOf(S, t0)) W = reflow(W, t.id); });
+  let n = 0; W.tareas.forEach((x, i) => { if (x.inicio !== S2.tareas[i].inicio) n++; });
+  return { S: n ? W : S2, n };
 }
 export const netOf = h => (hm(h.salida) - hm(h.entrada) - (Number(h.descansoMin) || 0)) / 60;
 export const feriadoDe = (S, d) => S.feriados.find(f => f.fecha === d);

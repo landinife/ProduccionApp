@@ -286,6 +286,9 @@ const AYUDA = [
     ojo: ['La jornada neta tiene que dar 9 h; si no, aparece en rojo.'] },
   { k: ['Feriados'], sirve: 'Los días en que no se trabaja: la app no los cuenta como hábiles.',
     pasos: ['Con «+ Feriado» cargás la fecha y el nombre.', '«Nacionales 2026» y «No laborables 2026» cargan las listas de una vez, sin repetir las que ya están.'], ojo: [] },
+  { k: ['Jornadas reducidas'], sirve: 'Días hábiles en que se trabaja menos horas, por ejemplo media jornada el 24 y el 31 de diciembre.',
+    pasos: ['Tocá «+ Jornada reducida» y elegí la fecha y el motivo.', 'La entrada y la salida vienen con media jornada: corregilas si hace falta.', 'Si el descanso cae dentro del horario, destildalo cuando ese día no lo hacen.', 'Al guardar, si hay tareas planificadas que chocan, la app dice cuántas y pregunta si las corre.'],
+    ojo: ['Vale para todos los operarios. Si sale antes uno solo, usá Ausencias.', 'Las horas extra de ese día arrancan desde la salida reducida.', 'No sirve para sábados, domingos ni feriados: esos días se cargan con horas extra.', 'Al borrarla, las tareas que se corrieron no vuelven solas a su lugar (se deshace con ↶).'] },
   { k: ['Usuarios y permisos'], sirve: 'Quiénes pueden entrar a la app y qué pueden hacer.',
     pasos: ['Cargá el mail del usuario en «Nuevo usuario».', 'Elegí por separado si ve o edita «Repuestos y Producción» y «Proyectos».', 'Tildá «Administrador» para darle todos los permisos.', '«Mail para cambiar contraseña» le manda un mail para elegir una nueva.'],
     ojo: ['Solo entran los mails de esta lista.', 'Cargá a cada operario con contraseña.'] },
@@ -406,7 +409,7 @@ function describir(p, n) {
     if (add.length) out.push('Agregó ' + lista(add)); if (del.length) out.push('Borró ' + lista(del));
     if (chg.length) out.push(chg.slice(0, 3).map(t => `"${t.nombre}": ${dif(old[t.id], t).map(f => `${CAMPOS[f]} ${val(p, f, old[t.id][f])} → ${val(n, f, t[f])}`).join(', ')}`).join(' · ') + (chg.length > 3 ? ` · y ${chg.length - 3} tareas más` : ''));
     if (out.length) k = 't:' + [...add, ...del, ...chg].slice(0, 4).map(t => t.id).join() + ':' + (chg[0] ? dif(old[chg[0].id], chg[0]).join() : ''); }
-  [['proyectos', 'Cambió proyectos'], ['prearmadas', 'Cambió tareas prearmadas'], ['asignaciones', 'Cambió cargas globales de horas'], ['extras', 'Cambió horas extra'], ['extraModo', 'Cambió el uso de una extra'], ['ausencias', 'Cambió ausencias'], ['motivosAus', 'Cambió motivos de ausencia'], ['operarios', 'Cambió operarios'], ['operaciones', 'Cambió operaciones'], ['codigos', 'Cambió códigos de operación'], ['materiales', 'Cambió materiales'], ['tarifas', 'Cambió tarifas de mano de obra'], ['historico', 'Cambió el historial importado'], ['fichas', 'Cambió la ficha de una pieza (material y peso)'], ['cotizaciones', 'Cambió cotizaciones'], ['feriados', 'Cambió feriados'], ['usuarios', 'Cambió usuarios o permisos'], ['cfg', 'Cambió horarios o apariencia']]
+  [['proyectos', 'Cambió proyectos'], ['prearmadas', 'Cambió tareas prearmadas'], ['asignaciones', 'Cambió cargas globales de horas'], ['extras', 'Cambió horas extra'], ['extraModo', 'Cambió el uso de una extra'], ['ausencias', 'Cambió ausencias'], ['motivosAus', 'Cambió motivos de ausencia'], ['operarios', 'Cambió operarios'], ['operaciones', 'Cambió operaciones'], ['codigos', 'Cambió códigos de operación'], ['materiales', 'Cambió materiales'], ['tarifas', 'Cambió tarifas de mano de obra'], ['historico', 'Cambió el historial importado'], ['fichas', 'Cambió la ficha de una pieza (material y peso)'], ['cotizaciones', 'Cambió cotizaciones'], ['feriados', 'Cambió feriados'], ['usuarios', 'Cambió usuarios o permisos'], ['cfg', (p.cfg || {}).reducidas !== (n.cfg || {}).reducidas ? 'Cambió las jornadas reducidas' : 'Cambió horarios o apariencia']]
     .forEach(([key, txt]) => { if (p[key] !== n[key] && !(key === 'extraModo' && p.extras !== n.extras)) { out.push(txt); k += '|' + key; } });
   return out.length ? { k, txt: out.join(' · ') } : null;
 }
@@ -990,13 +993,13 @@ function CalGeneral() {
     let tl = 0, tc = 0; celdas.forEach(d => { if (d) { const x = dia(d); tl += x.l; tc += x.c; } });
     cuerpo = <><p className="mut">{mesTxt}: {fN(tl)} h cargadas de {fN(tc)} h disponibles ({tc ? Math.round(tl / tc * 100) : 0}%) · tocá un día para ver el detalle</p>
       <div className="calg-mes">{['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'].map(n => <span key={n} className="calg-dn">{n}</span>)}
-        {celdas.map((d, i) => { if (!d) return <span key={'b' + i} />; const x = dia(d), f = E.feriadoDe(S, d), so = ops.filter(o => supDia(V, o.id, d));
-          return <button key={d} className={'calg-d cap-' + tonoCarga(x.l, x.c) + (d === hoy ? ' hoy' : '') + (d < hoy ? ' pas' : '') + (E.isWork(S, d) ? '' : ' off') + (dsel === d ? ' sel' : '') + (so.length ? ' sup' : '')} onClick={() => setDsel(dsel === d ? null : d)} title={`${fDia(d)}: ${fN(x.l)} de ${fN(x.c)} h${f ? ' · ' + f.nombre : ''}${so.length ? ' · tareas superpuestas: ' + so.map(o => o.nombre).join(', ') : ''}`}>
-            <b>{Number(d.slice(8))}{so.length > 0 && <span className="sup-m">⚠ {so.length}</span>}</b>{f && <small className="calg-fer">{f.nombre}</small>}{(x.l > 0 || x.c > 0) && <><span className="calg-p">{pct(x)}</span><small className="mut">{fN(x.l)}/{fN(x.c)} h</small><span className="pbar"><i style={{ width: Math.min(100, x.c ? x.l / x.c * 100 : 0) + '%' }} /></span></>}</button>; })}</div></>;
+        {celdas.map((d, i) => { if (!d) return <span key={'b' + i} />; const x = dia(d), f = E.feriadoDe(S, d), jr = redDe(S, d), so = ops.filter(o => supDia(V, o.id, d));
+          return <button key={d} className={'calg-d cap-' + tonoCarga(x.l, x.c) + (d === hoy ? ' hoy' : '') + (d < hoy ? ' pas' : '') + (E.isWork(S, d) ? '' : ' off') + (dsel === d ? ' sel' : '') + (so.length ? ' sup' : '')} onClick={() => setDsel(dsel === d ? null : d)} title={`${fDia(d)}: ${fN(x.l)} de ${fN(x.c)} h${f ? ' · ' + f.nombre : ''}${redTit(jr)}${so.length ? ' · tareas superpuestas: ' + so.map(o => o.nombre).join(', ') : ''}`}>
+            <b>{Number(d.slice(8))}{jr && <span className="jr-m">½</span>}{so.length > 0 && <span className="sup-m">⚠ {so.length}</span>}</b>{f && <small className="calg-fer">{f.nombre}</small>}{jr && <small className="calg-fer">{E.txtRed(jr)}</small>}{(x.l > 0 || x.c > 0) && <><span className="calg-p">{pct(x)}</span><small className="mut">{fN(x.l)}/{fN(x.c)} h</small><span className="pbar"><i style={{ width: Math.min(100, x.c ? x.l / x.c * 100 : 0) + '%' }} /></span></>}</button>; })}</div></>;
   } else {
     const N = 92; const ds0 = Array.from({ length: N }, (_, i) => E.addDays(d1, i));
     cuerpo = <><p className="mut">Tres meses desde el 1 de {mesTxt} · cada cuadro es la carga del operario ese día · tocá uno para ver el detalle</p>
-      <CalPagina cl="calg-tira" cab={<thead><tr><th className="stk">Operario</th>{ds0.map(d => <th key={d} className={(d === hoy ? 'hoy ' : '') + (E.isWork(S, d) ? '' : 'off')} title={fDia(d)}>{d.slice(8) === '01' || d === ds0[0] ? <em>{E.MESES[Number(d.slice(5, 7)) - 1]}</em> : null}{LETRA[E.dow(d)]}<br />{Number(d.slice(8))}</th>)}</tr></thead>}>
+      <CalPagina cl="calg-tira" cab={<thead><tr><th className="stk">Operario</th>{ds0.map(d => <th key={d} className={(d === hoy ? 'hoy ' : '') + (E.isWork(S, d) ? '' : 'off') + (redDe(S, d) ? ' jr' : '')} title={fDia(d) + redTit(redDe(S, d))}>{d.slice(8) === '01' || d === ds0[0] ? <em>{E.MESES[Number(d.slice(5, 7)) - 1]}</em> : null}{LETRA[E.dow(d)]}<br />{Number(d.slice(8))}</th>)}</tr></thead>}>
         <tbody>{ops.map(o => <tr key={o.id}><th className="stk">{o.nombre}</th>{ds0.map(d => { const x = lc(o, d); return <td key={d} className={'cap-' + tonoCarga(x.l, x.c) + (d === hoy ? ' hoy' : '') + (dsel === d ? ' sel' : '') + (supDia(V, o.id, d) ? ' sup' : '')} title={`${o.nombre} · ${fDia(d)}: ${fN(x.l)} de ${fN(x.c)} h${supDia(V, o.id, d) ? ` · ⚠ ${supDia(V, o.id, d).size} tareas superpuestas` : ''}`} onClick={() => setDsel(dsel === d ? null : d)}>{x.l > 0 ? Math.round(x.l) : ''}</td>; })}</tr>)}
           <tr className="tot"><th className="stk">Todo el taller</th>{ds0.map(d => { const x = dia(d); return <td key={d} className={'cap-' + tonoCarga(x.l, x.c) + (d === hoy ? ' hoy' : '')} title={`${fDia(d)}: ${fN(x.l)} de ${fN(x.c)} h`} onClick={() => setDsel(dsel === d ? null : d)}>{x.c ? Math.round(x.l / x.c * 100) : ''}</td>; })}</tr></tbody></CalPagina></>;
   }
@@ -1215,7 +1218,7 @@ function Resumen() {
       </div>
       {al && <Alertas tipo={al} days={days} ops={ops} wk={wk} cerrar={() => setAl(null)} />}
       {vista === 'sem' ? <>
-      <CalPagina cab={<thead><tr><th className="stk">Operario</th>{days.map(d => { const f = E.feriadoDe(S, d); return <th key={d} className={(d === hoy ? 'hoy ' : '') + (E.isWork(S, d) ? '' : 'off')}>{fDia(d)}{f && <small>{f.nombre}</small>}</th>; })}</tr></thead>}>
+      <CalPagina cab={<thead><tr><th className="stk">Operario</th>{days.map(d => { const f = E.feriadoDe(S, d), jr = redDe(S, d); return <th key={d} className={(d === hoy ? 'hoy ' : '') + (E.isWork(S, d) ? '' : 'off')}>{fDia(d)}{f && <small>{f.nombre}</small>}{jr && <small title={jr.nombre + redTit(jr)}>½ {E.txtRed(jr)}</small>}</th>; })}</tr></thead>}>
         <tbody>{ops.map(o => <tr key={o.id}>
           <th className="stk"><button className="oplink" onClick={() => ui.modal({ k: 'op', id: o.id })}><Av o={o} i={S.operarios.indexOf(o)} sm />{o.nombre}</button>
             <button className="jbtn" title={`Adelanta las tareas pendientes de ${o.nombre} para cerrar los huecos libres`} onClick={() => juntar(up, ui, o.id, o.nombre)}>juntar</button>
@@ -1742,7 +1745,7 @@ function Gantt({ rows, entrega, color, collapsed, toggle, alto, todo, ts, pv }) 
       <span className="mut">Arrastrá una barra para moverla de día (queda fijada a mano 📌). Arrastrá ⠿ para subir o bajar una fila; soltala en el medio de otra pieza para meterla adentro (agrupar). El borde de la columna Pieza cambia su ancho.</span></div>{fila && fila.txt && createPortal(<div className="g-hint" role="status">{fila.txt}</div>, document.body)}
     <div ref={box} className={'scroll gantt' + (alto === 'compacto' ? ' compacto' : '')} style={{ '--lw': (lw + (verPl ? 104 : 0)) + 'px' }}><div style={{ minWidth: 'max-content' }}>
     <div className="g-row g-head"><div className="g-left"><span>Pieza</span><span className="num">Cant.</span><i className="rz" title="Arrastrá para cambiar el ancho. Doble clic: ancho original." onPointerDown={resize} onDoubleClick={() => setLw(320)} /></div>
-      <div className="g-right" style={{ width: N * W, backgroundImage: semanas }}>{days.map((d, i) => { const g = E.dow(d); return <span key={d} className={'g-day' + (d === t0 ? ' hoy' : '') + (E.isWork(S, d) ? '' : ' off')} style={{ left: i * W, width: W }}>
+      <div className="g-right" style={{ width: N * W, backgroundImage: semanas }}>{days.map((d, i) => { const g = E.dow(d); return <span key={d} className={'g-day' + (d === t0 ? ' hoy' : '') + (E.isWork(S, d) ? '' : ' off') + (redDe(S, d) ? ' jr' : '')} title={redDe(S, d) ? fDia(d) + redTit(redDe(S, d)) : undefined} style={{ left: i * W, width: W }}>
         {(g === 1 || (d.slice(8) === '01' && g >= 2 && g <= 5)) && <em>{E.MESES[Number(d.slice(5, 7)) - 1]}{(i === 0 || d.slice(5) === '01-01' || (g === 1 && d.slice(8) <= '07' && d.slice(5, 7) === '01')) ? ' ' + d.slice(0, 4) : ''}</em>}<small>{LETRA[g]}</small>{Number(d.slice(8))}</span>; })}</div></div>
     {rows.length === 0 && <p className="mut pad">Este proyecto todavía no tiene piezas. Agregá una o importá el árbol desde una planilla.</p>}
     {rows.map(({ t, depth, hasKids }) => { const r = V.D[t.id]; const ok = r.estado === 'terminada'; const xr = esTerc(t) && t.tercFecha ? (E.diffDays(a, t.tercFecha) + 0.5) * W : null; return <div key={t.id} data-id={t.id} className={'g-row' + (hasKids ? ' par' : '') + (ok ? ' done' : '') + (esTerc(t) ? ' terc' : '') + (t.estado === 'en proceso' && !t.tercerizada ? ' enproc-row' : '') + (fila && fila.id === t.id ? ' g-mueve' : '') + (fila && fila.sobre === t.id ? (fila.zona === 'dentro' ? ' g-drop-in' : fila.zona === 'despues' ? ' g-drop-ab' : ' g-drop-ar') : '')}>
@@ -3222,6 +3225,7 @@ function CalOperarios({ cab, S: S0, V: V0, opFija, mesIni, compacto, opIni, onEl
       aria-label={`${E.fDia(x.d)}: ${fN(x.c.total)} h cargadas${x.p.total > 0.05 ? ` y ${fN(x.p.total)} h planificadas` : ''} de ${fN(x.dp)} disponibles${sp ? `, ${sp.size} tareas superpuestas` : ''}`}>
       <span className="oc-h"><b>{Number(x.d.slice(8))}</b><span className="oc-dn">{E.fDia(x.d).slice(0, 3)}</span>{x.dp > 0 && <small>{fN(x.dp)} h</small>}</span>
       {((x.aus && x.aus.auto) || (!x.aus && x.fer)) && <small className="oc-mot">{x.aus ? x.aus.motivo : x.fer.nombre}</small>}
+      {!x.aus && redDe(S, x.d) && <small className="oc-mot" title={redDe(S, x.d).nombre}>½ {E.txtRed(redDe(S, x.d))}</small>}
       {((x.aus && !x.aus.auto) || par) && <span className="oc-l"><span style={AUS_BOX} title={par ? `${par.txt} (${fN(par.h)} h fuera)` : `Ausente todo el día: ${x.aus.motivo}`}><i style={{ background: 'var(--bad)' }} />{par ? par.txt : x.aus.motivo}<b style={{ color: 'var(--bad)' }}>{par ? fN(par.h) : 'día'}</b></span></span>}
       {!vac && <span className="oc-bar" title={`${fN(x.c.total)} h cargadas de ${fN(x.dp)} disponibles`}>{TIPOS.map(k => x.c[k] > 0 && <i key={k} style={{ width: x.c[k] / ancho * 100 + '%', background: COL_EST[k] }} />)}{TIPOS.map(k => x.p[k] > 0 && <i key={'p' + k} className="oc-pl" style={{ width: x.p[k] / ancho * 100 + '%', '--c': COL_EST[k] }} />)}{x.sin > 0 && <i className="oc-sin" style={{ width: x.sin / ancho * 100 + '%' }} />}</span>}
       {!vac && <span className="oc-l">{TIPOS.map(k => x.c[k] > 0.05 && <span key={k}><i style={{ background: COL_EST[k] }} />{ABR_EST[k]} <b>{fN(x.c[k])}</b></span>)}
@@ -3274,7 +3278,7 @@ function DiaOpDet({ x, o, cerrar, VS }) {
   const supL = id => VS && esSup(VS, o.id, x.d, id) ? supTxt(VS, o.id, x.d, id) : '';
   const { S, V, ui, pm } = useApp(); const porIni = (a, b) => String(V.byId[a.t]?.inicio || '9').localeCompare(String(V.byId[b.t]?.inicio || '9')); const s0 = E.schedAt(S, x.d), jor = E.capN(S, o.id, x.d), ext = x.aus ? 0 : E.extraDe(S, o.id, x.d);
   return <div className="calg-det oc-det"><div className="sec-h"><h3>{E.fDia(x.d)} · {o.nombre}</h3><button className="btn sm" onClick={cerrar}>Cerrar</button></div>
-    <p className="mut">{x.aus ? `Ausente: ${x.aus.motivo}. ` : ausParcial(S, o.id, x.d) ? `${ausParcial(S, o.id, x.d).txt} (${fN(ausParcial(S, o.id, x.d).h)} h fuera). ` : x.fer ? `Feriado: ${x.fer.nombre}. ` : x.finde && !ext ? 'Fin de semana. ' : ''}Disponible {fN(x.dp)} h{x.dp > 0 ? ` (jornada ${fN(jor)} h${ext ? ` + ${fN(ext)} h extra` : ''})` : ''} · cargadas {fN(x.c.total)} h{x.p.total > 0.05 ? ` · planificadas ${fN(x.p.total)} h` : ''}{x.fut ? '' : ` · sin asignar ${fN(x.sin)} h`}{x.exc > 0.05 ? ` · ${fN(x.exc)} h de más` : ''}</p>
+    <p className="mut">{x.aus ? `Ausente: ${x.aus.motivo}. ` : ausParcial(S, o.id, x.d) ? `${ausParcial(S, o.id, x.d).txt} (${fN(ausParcial(S, o.id, x.d).h)} h fuera). ` : x.fer ? `Feriado: ${x.fer.nombre}. ` : x.finde && !ext ? 'Fin de semana. ' : ''}{!x.aus && redDe(S, x.d) ? `${redDe(S, x.d).nombre}, de ${E.txtRed(redDe(S, x.d))}. ` : ''}Disponible {fN(x.dp)} h{x.dp > 0 ? ` (jornada ${fN(jor)} h${ext ? ` + ${fN(ext)} h extra` : ''})` : ''} · cargadas {fN(x.c.total)} h{x.p.total > 0.05 ? ` · planificadas ${fN(x.p.total)} h` : ''}{x.fut ? '' : ` · sin asignar ${fN(x.sin)} h`}{x.exc > 0.05 ? ` · ${fN(x.exc)} h de más` : ''}</p>
     {x.alerta === 'over' && <p className="note bad">Se cargaron más horas de las que tenía disponibles. Revisá las horas reales de las piezas de abajo, si las extras están habilitadas ese día, o si una pieza quedó con un inicio o un fin equivocado (una pieza finalizada ocupa todo el tiempo entre su inicio y su fin real).</p>}
     {x.c.solapado > 0.05 && <p className="note">Este día el operario llevó a la vez piezas de dos operaciones que se pueden solapar: se le cuentan {fN(x.c.solapado)} h menos (la operación que más horas llevó cuenta completa). Cada pieza conserva sus horas reales completas.</p>}
     {x.alerta === 'falta' && <p className="note">Quedaron {fN(x.sin)} h sin asignar. Puede faltar cargar una tarea o sus horas reales, o una ausencia.</p>}
@@ -3738,6 +3742,42 @@ function ChapaCfg() {
     <div className="lrow"><label className="inl">Sobrante (%)<input className="vh" type="number" min="0" step="0.5" value={v ?? ''} placeholder="0" onChange={e => up(s => ({ ...s, cfg: { ...s.cfg, chapaSobrante: e.target.value === '' ? null : Number(e.target.value) } }))} /></label><span className="mut">se suma sobre la fracción de chapa de cada pieza</span></div>
   </section>;
 }
+// Jornadas reducidas (24/12): días hábiles con otro horario. Se cargan con un formulario (no se aplica mientras se escribe) y, si chocan con lo planificado, pregunta antes de correr tareas
+function Reducidas() {
+  const PL = useContext(PlCtx); const { S, up, ui } = useApp(); const [f, setF] = useState(null);   // f.orig = fecha que se está editando ('' = nueva)
+  const lista = (S.cfg.reducidas || []).slice().sort((a, b) => a.fecha < b.fecha ? 1 : -1), hoy = E.today();
+  const set = (k, v) => setF(x => ({ ...x, [k]: v }));
+  const nueva = () => { let d = hoy, g = 0; while ((!E.isWork(S, d) || E.reducidaDe(S, d)) && g++ < 60) d = E.addDays(d, 1); setF({ orig: '', fecha: d, nombre: 'Media jornada', ...E.mediaJornada(S, d), sinDescanso: false }); };
+  const cambiaFecha = d => setF(x => { if (!d) return { ...x, fecha: d }; const m = x.fecha && E.mediaJornada(S, x.fecha), igual = !m || (m.entrada === x.entrada && m.salida === x.salida); return { ...x, fecha: d, ...(igual && !x.orig ? E.mediaJornada(S, d) : {}) }; });   // si no tocó el horario, propone el de la temporada de esa fecha
+  const hr = f && f.fecha && f.entrada && f.salida && f.salida > f.entrada ? E.horasRed(S, f) : null, fer = f && f.fecha && E.feriadoDe(S, f.fecha), dow = f && f.fecha ? E.dow(f.fecha) : 1;
+  const err = !f ? '' : !f.fecha ? 'Elegí la fecha.' : dow === 0 || dow === 6 ? 'Es fin de semana: esos días se cargan con horas extra.' : fer ? `Ese día es feriado (${fer.nombre}). Borralo de Feriados si se trabaja media jornada.`
+    : f.fecha !== f.orig && E.reducidaDe(S, f.fecha) ? 'Esa fecha ya está cargada: editala en la lista.' : !f.entrada || !f.salida ? 'Cargá la entrada y la salida.' : !hr || hr.h <= 0 ? 'La salida tiene que ser después de la entrada.' : hr.h >= hr.normal - 0.001 ? `No es más corta que la jornada normal (${fN(hr.normal)} h).` : '';
+  const poner = (s, r, orig) => ({ ...s, cfg: { ...s.cfg, reducidas: [...(s.cfg.reducidas || []).filter(x => x.fecha !== orig && x.fecha !== r.fecha), r] } });
+  const guardar = () => { if (err) return; const orig = f.orig, r = { fecha: f.fecha, nombre: f.nombre.trim() || 'Jornada reducida', entrada: f.entrada, salida: f.salida, sinDescanso: !!f.sinDescanso && !!hr.descanso };
+    const fin = (correr) => { let n = 0; up(s => { const s2 = poner(s, r, orig); if (!correr) return s2; const x = E.correrPorJornada(s, s2); n = x.n; return x.S; }); setF(null);
+      ui.toast(`${E.fDia(r.fecha)}: jornada de ${E.txtRed(r)}.` + (correr ? ` ${n === 1 ? 'Se corrió 1 tarea' : `Se corrieron ${n} tareas`}.` : '')); };
+    const n = r.fecha >= hoy ? E.correrPorJornada(S, poner(S, r, orig)).n : 0;
+    if (!n) { fin(false); return; }
+    ui.confirmar({ titulo: n === 1 ? '¿Correr la tarea que choca?' : `¿Correr las ${n} tareas que chocan?`, texto: `Con la jornada de ${E.txtRed(r)} del ${E.fDia(r.fecha)}, ${n === 1 ? 'hay 1 tarea planificada que no entra o se pisa con otra. La corro' : `hay ${n} tareas planificadas que no entran o se pisan con otras. Las corro`} al primer momento que ${n === 1 ? 'le' : 'les'} queda. Podés deshacerlo arriba.`,
+      si: n === 1 ? 'Sí, correrla' : 'Sí, correrlas', onSi: () => fin(true), no: 'No, dejarlas donde están', onNo: () => fin(false) }); };
+  const borrar = r => ui.confirmar({ titulo: `¿Borrar la jornada reducida del ${E.fDia(r.fecha)}?`, texto: 'Ese día vuelve al horario normal. Las tareas que se habían corrido quedan donde están. Podés deshacerlo arriba.', si: 'Sí, borrar', peligro: true, onSi: () => { up(s => ({ ...s, cfg: { ...s.cfg, reducidas: (s.cfg.reducidas || []).filter(x => x.fecha !== r.fecha) } })); if (f && f.orig === r.fecha) setF(null); } });
+  return <section className={'card' + PL.c('Jornadas reducidas')}><div className="sec-h"><h2>{PL.h('Jornadas reducidas')}</h2><button className="btn" disabled={!!f} onClick={nueva}>+ Jornada reducida</button></div>
+    <p className="mut">Días hábiles en que todo el taller trabaja menos horas, por ejemplo media jornada.</p>
+    {f && <div className="jr-f">
+      <div className="jr-g"><label className="fld">Fecha<input id="jr-fecha" type="date" value={f.fecha} onChange={e => cambiaFecha(e.target.value)} /></label>
+        <label className="fld">Motivo<input id="jr-nom" value={f.nombre} maxLength={40} onChange={e => set('nombre', e.target.value)} /></label>
+        <label className="fld">Entrada<input id="jr-ent" type="time" value={f.entrada} onChange={e => set('entrada', e.target.value)} /></label>
+        <label className="fld">Salida<input id="jr-sal" type="time" value={f.salida} onChange={e => set('salida', e.target.value)} /></label></div>
+      {hr && hr.descanso && <label className="inl jr-d"><input type="checkbox" checked={!f.sinDescanso} onChange={e => set('sinDescanso', !e.target.checked)} />Con descanso ({hr.descanso.ini}, {hr.descanso.min} min)</label>}
+      {err ? <p className="note bad">{err}</p> : <p className="mut">{E.fDia(f.fecha)}: <b>{fHM(hr.h)}</b> de trabajo, en lugar de {fHM(hr.normal)}.</p>}
+      <div className="row jr-b"><button className="btn canc-b" onClick={() => setF(null)}>Cancelar</button><button className="btn ok-b" disabled={!!err} onClick={guardar}>Guardar</button></div></div>}
+    {!lista.length && !f && <p className="mut">Nada cargado todavía.</p>}
+    {lista.map(r => <div key={r.fecha} className={'jr-r' + (r.fecha < hoy ? ' pas' : '')}><b>{E.fDia(r.fecha)}/{r.fecha.slice(0, 4)}</b><span className="jr-n">{r.nombre}</span><span>{E.txtRed(r)} · {fHM(E.horasRed(S, r).h)}{r.sinDescanso ? ' · sin descanso' : ''}{E.feriadoDe(S, r.fecha) ? ' · es feriado: no cuenta' : ''}</span>
+      <span className="row"><button className="btn sm" disabled={!!f} onClick={() => setF({ orig: r.fecha, sinDescanso: false, ...r })}>✎ Editar</button><button className="btn sm danger" onClick={() => borrar(r)}>Borrar</button></span></div>)}</section>;
+}
+// Marca de un día con jornada reducida para los calendarios (null si es un día común o feriado)
+const redDe = (S, d) => E.isWork(S, d) ? E.reducidaDe(S, d) : null;
+const redTit = r => r ? ` · ${r.nombre}: jornada de ${E.txtRed(r)}` : '';
 function ListEdit({ title, items, onAdd, onDel, render, addLabel, extra, nota, rowClass }) {
   const PL = useContext(PlCtx); const { ui } = useApp();
   return <section className={'card' + PL.c(title)}><div className="sec-h"><h2>{PL.h(title)}</h2><div className="row">{extra}<button className="btn" onClick={onAdd}>{addLabel || '+ Agregar'}</button></div></div>
@@ -3831,7 +3871,7 @@ function DriveCopia({ S, ses, ui }) {
 const PlCtx = createContext({ c: () => '', h: t => t });
 // 15/12: Configuración agrupada por tipo; grupos y secciones en orden alfabético, una debajo de la otra
 const CFG_GRUPOS = [
-  ['Calendario laboral', ['Feriados', 'Horarios laborales']],
+  ['Calendario laboral', ['Feriados', 'Horarios laborales', 'Jornadas reducidas']],
   ['Fabricación y costos', ['Códigos de operación', 'Corte de serrucho', 'Materiales', 'Operaciones', 'Sobrante de chapa', 'Tarifas de mano de obra']],
   ['Personal', ['Ausencias', 'Calendario de ausencias', 'Cargar ausencias (calendario)', 'Días que viene (ocasionales)', 'Motivos de ausencia', 'Operarios']],
   ['Sistema', ['Atajos de teclado', 'Color de énfasis', 'Datos', 'Registro de cambios', 'Sesión', 'Usuarios y permisos']]];
@@ -3945,6 +3985,7 @@ function Config() {
     "Feriados": <ListEdit title="Feriados" items={S.feriados.slice().sort((a, b) => a.fecha < b.fecha ? -1 : 1)} extra={<><button className="btn" onClick={() => cargarFer(FER2026)}>Nacionales 2026</button><button className="btn" title="23/3, 10/7 y 7/12: días no laborables con fines turísticos, optativos para el empleador" onClick={() => cargarFer(NOLAB2026)}>No laborables 2026</button></>} addLabel="+ Feriado" onAdd={() => up(s => ({ ...s, feriados: [...s.feriados, { fecha: E.today(), nombre: 'Feriado' }] }))}
       onDel={f => up(s => ({ ...s, feriados: s.feriados.filter(x => x !== f) }))}
       render={(f, i) => <><input aria-label="Fecha" type="date" value={f.fecha} onChange={e => up(s => ({ ...s, feriados: s.feriados.map(x => x === f ? { ...x, fecha: e.target.value } : x) }))} /><input aria-label="Nombre" value={f.nombre} onChange={e => up(s => ({ ...s, feriados: s.feriados.map(x => x === f ? { ...x, nombre: e.target.value } : x) }))} /></>} />,
+    "Jornadas reducidas": <Reducidas />,
     "Usuarios y permisos": ses ? <UsuariosFB /> : <ListEdit title="Usuarios y permisos" items={S.usuarios} addLabel="+ Usuario" onAdd={() => up(s => ({ ...s, usuarios: [...s.usuarios, { id: E.uid(), nombre: 'Usuario nuevo', email: '', admin: false, rep: 'ver', proy: 'ver' }] }))}
       onDel={u => { if (u.admin && S.usuarios.filter(x => x.admin).length === 1) { ui.toast('Tiene que quedar al menos un administrador'); return; } up(s => ({ ...s, usuarios: s.usuarios.filter(x => x.id !== u.id) })); }}
       render={u => <div className="urow"><input aria-label="Nombre" value={u.nombre} onChange={e => setL('usuarios', u.id, { nombre: e.target.value })} /><input aria-label="Mail de Google" type="email" placeholder="mail@gmail.com" value={u.email} onChange={e => setL('usuarios', u.id, { email: e.target.value.trim().toLowerCase() })} />

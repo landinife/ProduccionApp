@@ -151,5 +151,12 @@ const conTallerDemo = S => {
       { ...E.blankTask('rep'), id: 'td-5', orden: 'Ov 5900-1', cliente: 'Demo', nombre: 'TPFR-200-110-020-0095 Eje demo de la mañana', creada: d, turno: 'normal', operacionId: 'k3', ...hecha('09:00', '10:20', 1.33) },
       { ...E.blankTask('rep'), id: 'td-6', orden: 'Ov 5900-2', cliente: 'Demo', nombre: 'TPFR-200-110-020-0096 Eje demo de la tarde', creada: d, turno: 'normal', operacionId: 'k3', ...hecha('12:00', '14:00', 1.5) }] };
 };
-const db = { inicial: () => conTallerDemo(conProcDemo(conFrenadasDemo(conHuecoDemo(conSupDemo(conLote7Demo(conLoteDemo(conSigDemo(conRecetas(conMaterial(loadState())))))))))), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
+// Vista previa de jornadas reducidas (24/12): «Demo Media jornada» con el próximo día hábil lleno (tres tareas) y el siguiente también, para ver el cartel al cargar la jornada reducida
+const conReducidaDemo = S => {
+  if (S.tareas.some(t => t.id === 'jr-1') || !S.operaciones.some(o => o.id === 'k3')) return S;
+  let d1 = E.addDays(E.today(), 1); while (!E.isWork(S, d1)) d1 = E.addDays(d1, 1); let c = E.normStart(S, d1 + 'T00:00', 'normal', []);
+  const T = (id, nom, hh) => { const t = { ...E.blankTask('rep'), id, orden: 'Ov 6000-1', cliente: 'Demo', nombre: nom, cant: 1, operacionId: 'k3', ops: ['o92'], turno: 'normal', creada: E.today(), hh, inicio: c }; c = E.normStart(S, E.addWork(S, c, hh, 'normal', []).end, 'normal', []); return t; };
+  return { ...S, operarios: [...S.operarios, { id: 'o92', nombre: 'Demo Media jornada', activo: true, op1: 'k3' }], tareas: [...S.tareas, T('jr-1', 'TPFR-200-110-020-0101 Eje de la mañana', 3), T('jr-2', 'TPFR-200-110-020-0102 Eje que no entra', 3), T('jr-3', 'TPFR-200-110-020-0103 Eje de la tarde', 3), T('jr-4', 'TPFR-200-110-020-0104 Eje del día siguiente', 4)] };
+};
+const db = { inicial: () => conReducidaDemo(conTallerDemo(conProcDemo(conFrenadasDemo(conHuecoDemo(conSupDemo(conLote7Demo(conLoteDemo(conSigDemo(conRecetas(conMaterial(loadState()))))))))))), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
 createRoot(document.getElementById('root')).render(<App db={db} />);
