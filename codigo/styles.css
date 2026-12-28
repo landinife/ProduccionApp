@@ -2082,3 +2082,16 @@ button.pproc-at:hover, button.pproc-at[aria-pressed="true"] { background: color-
 .jr-r { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 8px 0; border-top: 1px solid var(--line); } .jr-r.pas { opacity: .65; } .jr-r .jr-n { flex: 1 1 140px; } .jr-r > .row { margin-left: auto; }
 .jr-m { display: inline-block; margin-left: 5px; color: var(--warn); font: 700 13px/1 var(--f-b); }
 .calg-tira th.jr, .g-day.jr { box-shadow: inset 0 -3px 0 var(--warn); }
+
+/* 28/12: franjas sin asignar de los operarios en la Semana y en los calendarios */
+.hfs { display: flex; flex-direction: column; gap: 2px; margin-top: 3px; min-width: 0; }
+.hf { display: flex; align-items: center; gap: 5px; width: 100%; min-width: 0; box-sizing: border-box; padding: 1px 6px; border: 1px dashed var(--hc); border-radius: 5px; background: color-mix(in srgb, var(--hc) 12%, transparent); color: var(--ink); font: 500 12px/1.45 var(--f-b); text-align: left; white-space: nowrap; }
+.hf > span { overflow: hidden; text-overflow: ellipsis; } .hf > i { margin-left: auto; font-style: normal; font-variant-numeric: tabular-nums; color: var(--mut); }
+button.hf { cursor: pointer; } button.hf:not(:disabled):hover, button.hf:focus-visible { background: color-mix(in srgb, var(--hc) 28%, transparent); } button.hf:disabled { cursor: default; opacity: 1; }
+:is(.hf, .hfk, .hf-r, .hfm).pas { --hc: var(--warn); } :is(.hf, .hfk, .hf-r, .hfm).fut { --hc: var(--ok); }
+.lg.hfk { box-sizing: border-box; border: 1px dashed var(--hc); background: color-mix(in srgb, var(--hc) 18%, transparent); }
+.calg-d small.hf-r { color: var(--hc); font-weight: 600; }
+.calg-tira td.hfm { background-image: linear-gradient(225deg, var(--hc) 0 6px, transparent 6.5px); background-repeat: no-repeat; background-size: 10px 10px; background-position: top 1px right 1px; }
+.hf-det { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-bottom: 10px; } .hf-det .hue-r:first-child { border-top: 0; }
+@media (max-width: 760px) { .hf-t { display: none; } button.hf { min-height: 30px; } }
+.hue-n { margin: 8px 0 4px; }
