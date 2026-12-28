@@ -1717,12 +1717,23 @@ export function tiempos(S) {
 }
 // Desglose por proceso de una pieza de Tiempos y Costos (11/12): una fila por proceso con el tiempo promedio por unidad y, adentro, cada vez que se hizo (por fecha).
 // El promedio usa las mismas fabricaciones que el promedio de la pieza (sin las descartadas, de stock ni "sin fecha"); las demás se listan marcadas "no cuenta".
+// 28/12: lo cargado de la planilla vieja viene por tarifa («Mecanizado»), sin operación. Si la pieza se hizo en la app con UNA sola operación de esa tarifa (Torno),
+// se cuenta como esa operación, en la misma fila. Con dos o más (Torno y Fresado) no se puede saber a cuál va: queda aparte como «(planilla)».
+const opDePlanilla = (S, g) => {
+  const ids = [...new Set(g.regs.filter(r => !r.cot && !r.hist).flatMap(r => (r.procs || []).map(p => p.k)).filter(k => k.startsWith('op:') && k.length > 3).map(k => k.slice(3)))];
+  const ops = ids.map(id => (S.operaciones || []).find(o => o.id === id)).filter(Boolean);
+  const va = (o, cat) => { if (o.tarifaId === cat) return true; const s = tarifaSugerida(S, o.nombre), a = tarifaDe(S, o.tarifaId);   // otra tarifa del mismo rubro: solo si vale lo mismo, para no cambiar ningún costo
+    return !!s && s.id === cat && !!a && Number(a.valor) === Number(s.valor); };
+  return k => { if (!k.startsWith('cat:')) return k; const l = ops.filter(o => va(o, k.slice(4))); return l.length === 1 ? 'op:' + l[0].id : k; };
+};
 export function procesosGrupo(S, g) {
+  const aOp = opDePlanilla(S, g);
   const nom = k => k === 'corte' ? 'Corte' : k.startsWith('cat:') ? ((tarifaDe(S, k.slice(4)) || {}).nombre || 'Sin tarifa') + ' (planilla)' : ((S.operaciones || []).find(o => o.id === k.slice(3)) || {}).nombre || 'Sin operación';
   const P = new Map();
   [...g.regs].filter(r => !r.cot && r.procs && r.procs.length).reverse().forEach(r => {   // del más viejo al más nuevo: el orden de los procesos es el de aparición (tornería, fresado…)
     const cuenta = !r.fuera && !r.stock && !r.sinF;
-    r.procs.forEach(p => { let x = P.get(p.k); if (!x) { x = { k: p.k, nombre: nom(p.k), opId: p.opId || '', regs: [] }; P.set(p.k, x); }
+    r.procs.forEach(p => { const k = aOp(p.k); let x = P.get(k); if (!x) { x = { k, nombre: nom(k), opId: p.opId || '', regs: [] }; P.set(k, x); }
+      if (!x.opId && k !== p.k) x.opId = k.slice(3);
       x.regs.push({ r, id: r.id, fecha: r.fecha || '', cant: r.cant, hh: p.hh, hu: p.hh / Math.max(1, Number(r.cant) || 1), ops: p.ops || [], det: p.det || null, cuenta }); }); });
   // El promedio de cada proceso se reparte entre TODAS las veces que cuentan (si en una vez no hubo ese proceso, aporta 0): así los procesos suman el promedio de la pieza.
   const nTot = new Set([...P.values()].flatMap(x => x.regs.filter(y => y.cuenta).map(y => y.id))).size;

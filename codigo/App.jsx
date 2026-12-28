@@ -4518,6 +4518,8 @@ function CostoUnidad({ g, origen, cu }) {
   const pu = h => h < 1 ? `${h * 60 >= 10 ? Math.round(h * 60) : fN(h * 60)} min` : fHM(h);   // tiempo por unidad: en minutos si es menos de una hora
   const tog = k => setAb(a => a.includes(k) ? a.filter(x => x !== k) : [...a, k]);
   const dif = cu != null && D.total > 0 && Math.abs(D.total - cu) / cu > 0.02;
+  // operarios de la app y, si en la misma fila hay veces cargadas de la planilla, también los que figuran ahí (28/12)
+  const quienes = x => { const l = x.ops.map(o => opName(S, o)); x.regs.forEach(y => { const n = !y.ops.length && y.r.opsTxt; if (n && (y.cuenta || !l.length) && !l.some(z => z.toLowerCase().startsWith(n.toLowerCase()))) l.push(n); }); return l.join(', '); };
   return <div className="tproc"><b>Costo por unidad</b> <small className="mut">· promedio de las veces fabricadas, con los precios y tarifas de hoy</small>
     <div className="scroll"><table className="tt tprt"><thead><tr><th>Concepto</th><th>Cantidad / tiempo</th><th className="num">Costo</th></tr></thead>
       <tbody>
@@ -4529,7 +4531,7 @@ function CostoUnidad({ g, origen, cu }) {
         <tr className="tsec"><td colSpan={3}>Procesos (mano de obra)</td></tr>
         {D.procs.map(x => { const on = ab.includes(x.k), multi = x.regs.length > 1;
           return <React.Fragment key={x.k}><tr>
-            <td><b>{x.nombre}</b><small className="mut tdesg">{x.n}{x.nTot > x.n ? ' de ' + x.nTot : ''} {x.nTot === 1 ? 'vez' : 'veces'}{x.ops.length ? ' · ' + x.ops.map(o => opName(S, o)).join(', ') : x.regs[0].r.opsTxt ? ' · ' + x.regs[0].r.opsTxt : ''}{x.vh ? ` · ${fPlata(x.vh.valor)}/h` : ''}</small></td>
+            <td><b>{x.nombre}</b><small className="mut tdesg">{x.n}{x.nTot > x.n ? ' de ' + x.nTot : ''} {x.nTot === 1 ? 'vez' : 'veces'}{quienes(x) ? ' · ' + quienes(x) : ''}{x.vh ? ` · ${fPlata(x.vh.valor)}/h` : ''}</small></td>
             <td>{x.hu != null ? <b>{pu(x.hu)}</b> : <span className="mut">sin promedio</span>}{multi ? <button type="button" className="lnk sm tdesg-b" aria-expanded={on} aria-label={`Ver los ${x.regs.length} registros de ${x.nombre}`} onClick={() => tog(x.k)}>{on ? '▾' : '▸'} {x.regs.length} registros</button> : <small className="mut"> · {x.regs[0].fecha ? fFecha(x.regs[0].fecha) : 'sin fecha'}</small>}</td>
             <td className="num">{x.usd != null ? fPlata(x.usd) : <span className="mut">—</span>}</td></tr>
             {(x.det || []).map(d => <tr key={'d' + d.c} className="tnom"><td>└ {d.nom || 'Sin nombre'}<small className="mut"> · {d.n} {d.n === 1 ? 'vez' : 'veces'}</small></td><td>{pu(d.prom)}</td><td className="num">{x.vh ? fPlata(d.prom * x.vh.valor) : '—'}</td></tr>)}

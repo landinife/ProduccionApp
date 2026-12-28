@@ -130,6 +130,13 @@ const conFrenadasDemo = S => {
   return { ...S, operarios: [...S.operarios, { id: 'o97', nombre: 'Demo Fresa', activo: true, op1: 'k3' }], tareas: [...S.tareas,
     { ...E.blankTask('rep'), id: 'rf-1', orden: 'Ov 5300-1', cliente: 'Demo', nombre: 'TPFD-005-202-1882 Módulo demo frenado (ejemplo)', cant: 36, operacionId: 'k3', ops: ['o97'], hh: 36, turno: 'normal', estado: 'en proceso', inicio: d2 + 'T06:12', crono: { acum: 0, desde: d2 + 'T06:12' }, frenoHist: hist, creada: d1 }] };
 };
+// Vista previa de planilla y app en la misma operación (28/12): un eje hecho una vez en la app con Torneado (150 u., 16,28 h) y una vez cargado de la planilla (30 u., 2,5 h de Mecanizado)
+const conPlanillaDemo = S => {
+  if (S.tareas.some(t => t.id === 'pl-1') || !S.operaciones.some(o => o.id === 'k3')) return S;
+  const nombre = 'TPFR-200-110-020-0700 Eje demo planilla y app';
+  return { ...S, tareas: [...S.tareas, { ...E.blankTask('rep'), id: 'pl-1', orden: 'Ov 5900-1', cliente: 'Demo', nombre, cant: 150, restan: 0, operacionId: 'k3', ops: ['o3'], hh: 12.5, hhReal: 16.28, estado: 'terminada', avance: 100, inicio: '2026-12-23T07:00', finReal: '2026-12-28T07:30' }],
+    historico: [...(S.historico || []), { id: 'pl-h', src: 'planilla', nombre, hh: 2.5, cant: 30, fecha: '2026-08-14', fila: 72, hhCat: { tf1: 2.5 }, opsTxt: 'Dylan' }] };
+};
 // Vista previa de Tiempos por proceso (22/12): dos piezas con Fresado hecho en Rectificado y Agujereado, varias veces
 const conProcDemo = S => {
   if (S.tareas.some(t => t.id === 'pn-1') || !S.operaciones.some(o => o.id === 'k4')) return S;
@@ -158,5 +165,5 @@ const conReducidaDemo = S => {
   const T = (id, nom, hh) => { const t = { ...E.blankTask('rep'), id, orden: 'Ov 6000-1', cliente: 'Demo', nombre: nom, cant: 1, operacionId: 'k3', ops: ['o92'], turno: 'normal', creada: E.today(), hh, inicio: c }; c = E.normStart(S, E.addWork(S, c, hh, 'normal', []).end, 'normal', []); return t; };
   return { ...S, operarios: [...S.operarios, { id: 'o92', nombre: 'Demo Media jornada', activo: true, op1: 'k3' }], tareas: [...S.tareas, T('jr-1', 'TPFR-200-110-020-0101 Eje de la mañana', 3), T('jr-2', 'TPFR-200-110-020-0102 Eje que no entra', 3), T('jr-3', 'TPFR-200-110-020-0103 Eje de la tarde', 3), T('jr-4', 'TPFR-200-110-020-0104 Eje del día siguiente', 4)] };
 };
-const db = { inicial: () => conReducidaDemo(conTallerDemo(conProcDemo(conFrenadasDemo(conHuecoDemo(conSupDemo(conLote7Demo(conLoteDemo(conSigDemo(conRecetas(conMaterial(loadState()))))))))))), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
+const db = { inicial: () => conPlanillaDemo(conReducidaDemo(conTallerDemo(conProcDemo(conFrenadasDemo(conHuecoDemo(conSupDemo(conLote7Demo(conLoteDemo(conSigDemo(conRecetas(conMaterial(loadState())))))))))))), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
 createRoot(document.getElementById('root')).render(<App db={db} />);
