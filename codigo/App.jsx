@@ -16,7 +16,7 @@ ponerTema(leerTema());
 const ACCENTS = ['#4fb0ff', '#5cc8c0', '#f08a4b', '#b08cf0', '#e37fa7', '#9bd05a'];
 export const loadState = () => { try { const r = JSON.parse(localStorage.getItem(KEY)); if (r && r.v === 1 && r.tareas) return { ...r, tareas: r.tareas.map(t => t.codigo ? { ...t, nombre: `${t.codigo} ${t.nombre}`.trim(), codigo: '' } : t).map(t => t.estado === 'en proceso' && !t.crono ? { ...t, crono: { acum: Number(t.hhReal) || 0, desde: E.nowDT() } } : t), usuarios: r.usuarios || E.usuariosEjemplo() }; } catch (e) { } return E.sample(); };
 const semOf = (h, cap) => h <= 0.01 ? 'n' : h > cap + 0.01 ? 'r' : h >= cap - 0.01 ? 'y' : 'g';
-const opName = (S, id) => (S.operarios.find(o => o.id === id) || {}).nombre || '¿?';
+const opName = (S, id) => { const o = S.operarios.find(o => o.id === id); return (o && nomApe(o)) || '¿?'; };
 // Iniciales del operario (las dos primeras palabras del nombre): "Lucas Domínguez" → "LD"
 const opIni = (S, id) => opName(S, id).split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0].toUpperCase()).join('') || '?';
 // Marca de planificación del Gantt: H horas, M material, F familia (verde = cargado, gris tachado = falta) y las iniciales de los operarios (en blanco si no hay)
@@ -248,7 +248,7 @@ const AYUDA = [
     ojo: ['Las piezas sin horas no frenan el plan: quedan afuera hasta que les cargues horas.', 'La familia y la ficha de material se guardan en el momento, aunque después canceles el plan; las horas se guardan al aplicar.', 'Si cambiás el operario de una pieza, el resto se recalcula.', '«Volver a lo que sugiere el plan» deshace los cambios hechos a mano.'] },
   // ----- Configuración -----
   { k: ['Operarios'], sirve: 'La lista de personas de planta. Las tareas se asignan a estos operarios.',
-    pasos: ['Tocá «+ Operario» y cargá Apellido y Nombre.', 'Elegí su operación Principal y, si hace otra, la Secundaria.', 'Dejá tildado «Activo» mientras trabaje; «Activo desde» indica desde qué día cuenta.', 'Si no viene todos los días, tildá «Ocasional» y cargá sus días en «Días que viene (ocasionales)».'],
+    pasos: ['Tocá «+ Operario» y cargá Apellido y Nombre.', 'Elegí su operación Principal y, si hace otras, la Secundaria y la Terciaria: la app las sugiere en ese orden.', 'Dejá tildado «Activo» mientras trabaje; «Activo desde» indica desde qué día cuenta.', 'Si no viene todos los días, tildá «Ocasional» y cargá sus días en «Días que viene (ocasionales)».'],
     ojo: ['Borrar un operario también borra sus ausencias y lo saca de las tareas donde figuraba.'] },
   { k: ['Días que viene (ocasionales)'], sirve: 'Para los operarios marcados como «Ocasional»: indicás los días en que sí viene.',
     pasos: ['Elegí el operario.', 'Tocá cada día en que viene (azul = viene). Tocalo de nuevo para sacarlo.', 'Cambiá de mes con ◀ ▶.'],
@@ -768,7 +768,7 @@ function ProcesoDlg({ id, onClose }) {
   const abierta = t.partes ? S.tareas.some(x => x.parentId === t.id && !x.corte && x.estado !== 'terminada' && Number(x.hh) > hh) : t.estado !== 'terminada' && Number(t.hh) > hh;
   const tog = o => setOps(p => p.includes(o) ? p.filter(x => x !== o) : [...p, o]);
   const vh = opId ? E.valorHora(S, t.nombre, opId) : null;
-  const opsDe = opId ? S.operarios.filter(o => o.activo && (o.op1 === opId || o.op2 === opId)) : [];
+  const opsDe = opId ? opsAZ(S).filter(o => o.activo && E.nivelOp(o, opId) > 0) : [];
   const ok = () => {
     if (!opId) { ui.toast('Elegí el proceso'); return; }
     if (!(hh > 0)) { ui.toast('Poné las horas de este proceso'); return; }
@@ -792,7 +792,7 @@ function ProcesoDlg({ id, onClose }) {
       {opId && <small className="hint">Se va a ver: {base} ({E.limpiaProc(nom) ? E.limpiaProc(nom) + ' · ' : ''}{opNom})</small>}</label>}
     {opId && !esCorte && <small className="hint">{vh ? `Tarifa: US$ ${fN(vh.valor)} por hora` : 'Este proceso no tiene tarifa cargada: el costo quedará incompleto.'}</small>}
     <div className="fld"><span>{hecho ? 'Quién lo hizo' : '¿Quién lo hace?'}{!hecho && <small className="mut"> (opcional)</small>}{opId && !opsDe.length && <small className="mut"> · ningún operario tiene este proceso cargado; se muestran todos</small>}</span>
-      <div className="togs">{(opsDe.length ? opsDe : S.operarios.filter(o => o.activo)).map(o => <button key={o.id} type="button" className={'togb' + (ops.includes(o.id) ? ' on' : '')} onClick={() => tog(o.id)}>{o.nombre}</button>)}<button type="button" className="btn sm" title="Mirar el calendario de los operarios: días y horas libres. Al tocar un día, lo usa como inicio de este proceso" onClick={() => setCalOp(true)}>📅 Ver calendario</button></div></div>
+      <div className="togs">{(opsDe.length ? opsDe : opsAZ(S).filter(o => o.activo)).map(o => <button key={o.id} type="button" className={'togb' + (ops.includes(o.id) ? ' on' : '')} onClick={() => tog(o.id)}>{o.nombre}</button>)}<button type="button" className="btn sm" title="Mirar el calendario de los operarios: días y horas libres. Al tocar un día, lo usa como inicio de este proceso" onClick={() => setCalOp(true)}>📅 Ver calendario</button></div></div>
     <div className="fld"><span>{hecho ? 'Horas reales de este proceso' : 'Horas planificadas de este proceso'}</span><HM value={hh} onChange={setHh} cant={cant} titulo="Horas de este proceso" /></div>
     <div className="fld"><span>¿Ya se hizo?</span><div className="seg"><button type="button" className={!hecho ? 'on' : ''} onClick={() => setHecho(false)}>Por hacer</button><button type="button" className={hecho ? 'on' : ''} onClick={() => setHecho(true)}>Ya se hizo</button></div></div>
     <label className="fld">{hecho ? 'Día' : 'Desde (opcional)'}<span className="row"><input type="date" value={dia} max={hecho ? E.today() : undefined} onChange={e => setDia(e.target.value)} /><input type="time" value={hora} aria-label="Hora" onChange={e => setHora(e.target.value)} /></span></label>
@@ -883,7 +883,7 @@ function RetomarDlg({ id, onClose }) {
   return createPortal(<Modal title={'Retomar · ' + t.nombre} onClose={onClose} foot={<><span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" onClick={ok}>{yaRetomo ? 'Retomar desde esa hora' : pisa ? 'Pausar y retomar ahora' : 'Retomar'}</button></>}>
     {t.frenada && <p className="note">⏸ {txtFreno(t)}{t.frenada.nota ? ` · ${t.frenada.nota}` : ''}</p>}
     <p className="mut">Faltan {fHM(t.hh)} (horas-hombre).</p>
-    <div className="fld"><span>¿Quiénes la retoman?</span><div className="togs">{S.operarios.filter(o => o.activo || ops.includes(o.id)).map(o => <button key={o.id} type="button" className={'togb' + (ops.includes(o.id) ? ' on' : '')} onClick={() => tog(o.id)}>{o.nombre}</button>)}</div></div>
+    <div className="fld"><span>¿Quiénes la retoman?</span><div className="togs">{opsAZ(S).filter(o => o.activo || ops.includes(o.id)).map(o => <button key={o.id} type="button" className={'togb' + (ops.includes(o.id) ? ' on' : '')} onClick={() => tog(o.id)}>{o.nombre}</button>)}</div></div>
     {otras.length > 0 && !yaRetomo && <div className="fld"><p className="note">⚠ {quien} ya está con {cuales} en curso.</p>
       <div className="seg"><button type="button" className={!pisar ? 'on' : ''} onClick={() => setPisar(false)}>Que siga con esa (esta va a la cola)</button><button type="button" className={pisar ? 'on' : ''} onClick={() => { setPisar(true); setDesde(hoyD); setHora(''); }}>Pausar esa y arrancar esta ahora</button></div>
       {pisa && <small className="hint">{otras.length === 1 ? 'La que está en curso se pausa' : 'Las que están en curso se pausan'}: lo hecho queda registrado y lo que falta sigue en la cola.</small>}</div>}
@@ -954,7 +954,7 @@ function CalPagina({ cab, cl = 'cal', children }) {
 }
 // Carga de las próximas 6 semanas por operario (normal + extra)
 function Capacidad({ w0, irA }) {
-  const { S, V } = useApp(); const sems = [0, 1, 2, 3, 4, 5].map(i => E.addDays(w0, i * 7)); const ops = S.operarios.filter(o => o.activo);
+  const { S, V } = useApp(); const sems = [0, 1, 2, 3, 4, 5].map(i => E.addDays(w0, i * 7)); const ops = opsAZ(S).filter(o => o.activo);
   const celda = (o, w) => { let c = 0, l = 0; for (let i = 0; i < 7; i++) { const d = E.addDays(w, i); c += E.capN(S, o.id, d) + E.extraDe(S, o.id, d); l += ((V.load[`${o.id}|${d}|normal`] || {}).h || 0) + ((V.load[`${o.id}|${d}|extra`] || {}).h || 0); } return { c, l }; };
   const tono = (l, c) => { const p = c ? l / c : (l > 0 ? 2 : 0); return p > 1.001 ? 'r' : p >= 0.85 ? 'y' : p > 0.01 ? 'g' : 'n'; };
   const caja = (x, k, onClick) => <td key={k} className={'cap-' + tono(x.l, x.c)} onClick={onClick} title={`${fN(x.l)} h ocupadas de ${fN(x.c)} h disponibles`}>
@@ -991,7 +991,7 @@ function HueFranjas({ l }) {
 const LG_HUE = <><i className="lg hfk pas" />sin asignar: faltó cargar <i className="lg hfk fut" />sin asignar: libre</>;
 const LG_SUP = <><i className="lg supk" />⚠ tareas superpuestas (mismo operario a la misma hora)</>;
 function CalGeneral() {
-  const { S, V, ui } = useApp(); const hoy = E.today(); const ops = S.operarios.filter(o => o.activo);
+  const { S, V, ui } = useApp(); const hoy = E.today(); const ops = opsAZ(S).filter(o => o.activo);
   const [modo, setModo] = useState(() => prefG('calgen-modo', 'mes')); const [mes, setMes] = useState(hoy.slice(0, 7)); const [dsel, setDsel] = useState(null);
   const cambiaModo = m => { setModo(m); guardaG('calgen-modo', m); };
   const movMes = n => { const [y, m] = mes.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); setMes(`${d.getFullYear()}-${E.pad(d.getMonth() + 1)}`); };
@@ -1133,7 +1133,7 @@ function Resumen() {
   const [w0, setW0] = useState(() => E.addDays(E.today(), -1));   // la semana arranca en ayer (29/12; antes, en hoy)
   const [fp, setFp] = useState(''); const [fo, setFo] = useState(''); const [vista, setVista] = useState('sem'); const [vp, setVp] = useVistaProc();
   const days = [0, 1, 2, 3, 4, 5, 6].map(i => E.addDays(w0, i)); const hoy = E.today(), ayer = E.addDays(hoy, -1);
-  const ops = S.operarios.filter(o => o.activo);
+  const ops = opsAZ(S).filter(o => o.activo);
   const setExtra = (op, d, v, modo) => up(s => E.setExtraDia(s, op, d, v, modo));
   const nuevaExtra = (op, d) => up(s => E.setExtraDia(s, op, d, 2, s.tareas.some(t => t.ops.includes(op) && t.turno === 'extra' && t.estado !== 'terminada') ? 'aparte' : 'sigue'));
   const drop = (e, op, d, turno) => { e.preventDefault(); e.currentTarget.classList.remove('over'); try { const x = JSON.parse(e.dataTransfer.getData('text/plain'));
@@ -1277,7 +1277,7 @@ function OpsCell({ t }) {
   const tog = o => up(s => { const cur = s.tareas.find(x => x.id === t.id); if (!cur) return s; if (cur.ops.includes(o)) return cur.ops.length === 1 ? E.unassign(s, t.id, o) : E.patchTask(s, t.id, { ops: cur.ops.filter(x => x !== o) }, true); return E.assignTo(s, t.id, o, null, cur.turno); });
   return <>
     <button className={'ci opsbtn' + (t.ops.length ? '' : ' mut')} onClick={e => { const r = e.currentTarget.getBoundingClientRect(); setPos(pos ? null : { x: Math.min(r.left, window.innerWidth - 190), y: r.bottom + 2 }); }}>{t.ops.length ? t.ops.map(o => opName(S, o)).join(', ') : 'Sin asignar'}</button>
-    {pos && <div className="opspop" style={{ left: pos.x, top: pos.y }}>{S.operarios.filter(o => o.activo || t.ops.includes(o.id)).map(o => <label key={o.id}><input type="checkbox" checked={t.ops.includes(o.id)} onChange={() => tog(o.id)} /> {o.nombre}</label>)}</div>}
+    {pos && <div className="opspop" style={{ left: pos.x, top: pos.y }}>{opsAZ(S).filter(o => o.activo || t.ops.includes(o.id)).map(o => <label key={o.id}><input type="checkbox" checked={t.ops.includes(o.id)} onChange={() => tog(o.id)} /> {o.nombre}</label>)}</div>}
   </>;
 }
 /* ================= Filtros tipo Excel en las tablas (Repuestos, Proyectos, Post Venta y Taller) =================
@@ -1574,7 +1574,7 @@ function TaskTable({ roots, tipo, vis, collapsed, toggle, orden, universo, conFi
     }
   };
   return <>{vivos.length > 0 && <div className="bulk"><b>{vivos.length} {vivos.length === 1 ? 'seleccionada' : 'seleccionadas'}</b>
-      <select value="" onChange={e => enBloque('op', e.target.value)} aria-label="Asignar operario"><option value="">Dar a operario…</option>{S.operarios.filter(o => o.activo).map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select>
+      <select value="" onChange={e => enBloque('op', e.target.value)} aria-label="Asignar operario"><option value="">Dar a operario…</option>{opsAZ(S).filter(o => o.activo).map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select>
       <button className="btn sm" title="Mirar el calendario de los operarios (días y horas libres) antes de asignar" onClick={() => ui.modal({ k: 'calop' })}>📅 Calendario</button>
       <select value="" onChange={e => enBloque('operacion', e.target.value)} aria-label="Operación"><option value="">Operación…</option>{S.operaciones.map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select>
       <select value="" onChange={e => enBloque('prioridad', e.target.value)} aria-label="Prioridad"><option value="">Prioridad…</option><option>alta</option><option>media</option><option>baja</option></select>
@@ -1672,7 +1672,7 @@ function Repuestos() {
       <div className="sec-h"><div className="row">
         {sel('e', [['activas', 'Sin las finalizadas'], ['pendiente', 'Pendiente'], ['proximo', 'Próximo a realizar'], ['en proceso', 'En proceso'], ['terminada', 'Finalizada']], 'Todo estado')}<button className="btn sm" onClick={() => { const todos = ['curso', 'pausa', 'proximo', 'pendiente', 'terminada'].every(k => plg[k]); const n = Object.fromEntries(['curso', 'pausa', 'proximo', 'pendiente', 'terminada'].map(k => [k, !todos])); setPlg(n); }}>{['curso', 'pausa', 'proximo', 'pendiente', 'terminada'].every(k => plg[k]) ? 'Abrir grupos' : 'Cerrar grupos'}</button>
         {sel('c', clientes.map(c => [c, c]), 'Todo cliente')}
-        {sel('o', S.operarios.map(o => [o.id, o.nombre]), 'Todo operario')}
+        {sel('o', opsAZ(S).map(o => [o.id, o.nombre]), 'Todo operario')}
         {sel('p', [['alta', 'Alta'], ['media', 'Media'], ['baja', 'Baja']], 'Toda prioridad')}
       </div><div className="row">
         <button className="btn" onClick={() => ui.tab('tiempos')}>Historial de tiempos →</button>
@@ -2064,7 +2064,7 @@ function SugSeguidas({ sug, onClose }) {
   </div>;
 }
 // Cartel «Seguir con…» (17/12): por cada operario de la tarea finalizada, su próxima tarea programada con «▶ Empezar ahora»;
-// si no tiene, sugerencias sin operario de su operación principal y después la secundaria, por Repuestos / Proyectos / Post Venta / Taller.
+// si no tiene, sugerencias sin operario de su operación principal y después la secundaria y la terciaria, por Repuestos / Proyectos / Post Venta / Taller.
 function SeguirCon({ sig, onClose }) {
   const { S, up, ui } = useApp(); const [mas, setMas] = useState({}); const [ab, setAb] = useState({});
   const [ops, setSigOps] = useState(sig.ops); useEffect(() => setSigOps(sig.ops), [sig]);
@@ -2089,9 +2089,9 @@ function SeguirCon({ sig, onClose }) {
         <p><b>{ops.filter(x => x.sigue && x.sigue.id === o.sigue.id).map(x => x.nombre).join(' y ')}</b>: seguir con</p><ul>{fila(o.sigue, o, 0)}</ul>
         {o.luego.length > 0 && <small className="mut sigc-luego">Después: {o.luego.map(x => x.nombre).join(' · ')}</small>}
       </> : <>
-        <p><b>{o.nombre}</b> no tiene más tareas asignadas.{o.sinOps ? ' No tiene operación principal ni secundaria (Configuración → Operarios).' : ' Tareas sin operario que puede hacer:'}</p>
+        <p><b>{o.nombre}</b> no tiene más tareas asignadas.{o.sinOps ? ' No tiene operaciones cargadas (Configuración → Operarios).' : ' Tareas sin operario que puede hacer:'}</p>
         {!o.sinOps && (o.sug.every(n => !n.clases.length) ? <p className="mut">No hay tareas pendientes sin operario de {o.sug.map(n => operName(S, n.operacionId)).join(' ni de ')}.</p>
-          : o.sug.map(n => <div key={n.nivel} className="sigc-niv"><h4>{n.nivel === 1 ? 'Principal' : 'Secundaria'}: {operName(S, n.operacionId)}</h4>
+          : o.sug.map(n => <div key={n.nivel} className="sigc-niv"><h4>{['', 'Principal', 'Secundaria', 'Terciaria'][n.nivel]}: {operName(S, n.operacionId)}</h4>
             {n.rep.length > 0 && <div className="sigc-rep"><h5>🔁 Se repiten: hacelas todas juntas</h5>
               <ul>{n.rep.map(r => { const vivas = r.l.filter(x => vigente(x.id)).length;
                 return <li key={r.k} className={'sigc-it sigc-rp' + (vivas ? '' : ' hecha')}><div className="sigc-tx"><b>{r.nombre}</b>
@@ -2496,12 +2496,12 @@ function TaskEditor({ id, draft, onClose }) {
         <label>Turno<select id="te-tur" value={t.turno} onChange={e => set('turno', e.target.value)}><option value="normal">Normal</option><option value="extra">Horas extra</option><option value="ambos">Normal + extra</option></select></label>
         {t.estado !== 'terminada' && <div className="g2 fld recs"><span>Recomendado para {t.operacionId ? operName(S, t.operacionId) : 'esta tarea'}</span>
           {!t.operacionId ? <small className="mut">Elegí la operación para ver a quién conviene dársela.</small>
-            : recs.length === 0 ? <small className="mut">Ningún operario tiene {operName(S, t.operacionId)} como operación principal o secundaria. Se carga en Configuración → Operarios.</small>
+            : recs.length === 0 ? <small className="mut">Ningún operario tiene {operName(S, t.operacionId)} como operación principal, secundaria o terciaria. Se carga en Configuración → Operarios.</small>
             : <div className="reclist">{recs.slice(0, 4).map((r, i) => <div key={r.op} className={'rec' + (t.ops.length === 1 && t.ops[0] === r.op ? ' on' : '') + (i === 0 ? ' top' : '')}>
-                <b>{r.nombre}</b><span className={'tag' + (r.nivel === 1 ? ' ok' : '')}>{r.nivel === 1 ? 'principal' : 'secundaria'}</span>
+                <b>{r.nombre}</b><span className={'tag' + (r.nivel === 1 ? ' ok' : '')}>{['', 'principal', 'secundaria', 'terciaria'][r.nivel]}</span>
                 <span className="mut">entra {fDT(r.ini)}{r.fin ? ` · termina ${fDT(r.fin)}` : ''}</span>
                 <button type="button" className="btn sm" onClick={() => setT(p => ({ ...p, ops: [r.op], inicio: r.ini }))}>{t.ops.length === 1 && t.ops[0] === r.op ? 'Elegido' : 'Dársela'}</button></div>)}</div>}</div>}
-        <div className="g2 fld"><span>Operarios</span><div className="togs">{S.operarios.filter(o => o.activo || t.ops.includes(o.id)).map(o => <button key={o.id} type="button" className={'togb' + (t.ops.includes(o.id) ? ' on' : '')} onClick={() => togOp(o.id)}>{o.nombre}</button>)}<button type="button" className="btn sm" title="Mirar el calendario de los operarios: días y horas libres. Al tocar un día, lo usa como inicio" onClick={() => setCalOp(true)}>📅 Ver calendario</button></div></div>
+        <div className="g2 fld"><span>Operarios</span><div className="togs">{opsAZ(S).filter(o => o.activo || t.ops.includes(o.id)).map(o => <button key={o.id} type="button" className={'togb' + (t.ops.includes(o.id) ? ' on' : '')} onClick={() => togOp(o.id)}>{o.nombre}</button>)}<button type="button" className="btn sm" title="Mirar el calendario de los operarios: días y horas libres. Al tocar un día, lo usa como inicio" onClick={() => setCalOp(true)}>📅 Ver calendario</button></div></div>
         <div className="g2 fila-ini"><label>{t.estado === 'terminada' ? 'Inicio (real)' : 'Inicio'}<span className="incalc ini-bts"><input id="te-ini" type="datetime-local" value={t.inicio || ''} onChange={e => set('inicio', e.target.value || null)} /><button type="button" className="btn sm" title="Poner la fecha y hora actual" onClick={() => set('inicio', E.nowDT())}>Ahora</button>{!parent && t.ops.length > 0 && <button type="button" className="btn sm" title="Ponerla en el primer hueco libre del operario donde entra entera, después de lo que está haciendo o de lo último que terminó (hasta 2 días hábiles atrás). No mueve lo ya planificado" onClick={() => { const pg = E.pegadoA(S, t.ops, t.turno, t.id, { ...t, hh }); if (!pg) return; set('inicio', pg.ini); ui.toast(pegTxt(pg)); }}>Pegar a la anterior</button>}</span>
           {!parent && t.estado !== 'terminada' && t.ops.length > 0 && (() => {
             if (!t.inicio) { const pg = E.pegadoA(S, t.ops, t.turno, t.id, { ...t, hh }); return <small className="hint">Sin inicio: va a empezar {pg.tras ? <>pegada a «{pg.tras.nombre}», </> : 'cuando se libere, '}en {fDT(pg.ini)}.</small>; }
@@ -2519,11 +2519,11 @@ function TaskEditor({ id, draft, onClose }) {
         {isNew && !parent && !t.corte && <div className="g2 fld nprocs"><span>Otros procesos de la pieza</span>
           {procs.length === 0 ? <small className="mut">Si la pieza lleva más de un proceso (por ejemplo tornería y después fresado), sumalos acá. Cada uno queda como una parte con su operario y sus horas, y arranca cuando termina el anterior.</small>
             : <><div className="nproc"><b className="mut">1.</b><span className="mut np1">Lo de arriba: {t.procNom && <b>{t.procNom} · </b>}{t.operacionId ? operName(S, t.operacionId) : 'Sin operación'} · {fN(hh)} HH</span></div>{procs.map((p, i) => { const setP = (k, v) => setProcs(l => l.map((y, j) => j === i ? { ...y, [k]: v } : y));
-              const aptos = p.operacionId ? S.operarios.filter(o => o.activo && (o.op1 === p.operacionId || o.op2 === p.operacionId)) : [];
+              const aptos = p.operacionId ? opsAZ(S).filter(o => o.activo && E.nivelOp(o, p.operacionId) > 0) : [];
               return <div key={i} className="nproc"><b className="mut">{i + 2}.</b>
                 <ProcNoms id={'dl-p' + i} op={p.operacionId} /><input list={'dl-p' + i} value={p.nom || ''} maxLength={60} placeholder="Nombre (opcional)" aria-label={'Nombre del proceso ' + (i + 2)} onChange={e => setP('nom', e.target.value)} />
                 <select value={p.operacionId} aria-label="Operación" onChange={e => setP('operacionId', e.target.value)}><option value="">Operación…</option>{S.operaciones.map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select>
-                <select value={p.op} aria-label="Operario" onChange={e => setP('op', e.target.value)}><option value="">Sin asignar</option>{aptos.length > 0 && <optgroup label="Hacen esta operación">{aptos.map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</optgroup>}<optgroup label="Todos">{S.operarios.filter(o => o.activo && !aptos.includes(o)).map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</optgroup></select>
+                <select value={p.op} aria-label="Operario" onChange={e => setP('op', e.target.value)}><option value="">Sin asignar</option>{aptos.length > 0 && <optgroup label="Hacen esta operación">{aptos.map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</optgroup>}<optgroup label="Todos">{opsAZ(S).filter(o => o.activo && !aptos.includes(o)).map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</optgroup></select>
                 <input type="number" min="0" step="0.5" value={p.hh} placeholder="HH" aria-label="Horas-hombre" onChange={e => setP('hh', e.target.value)} />
                 <button type="button" className="btn sm" title="Quitar este proceso" onClick={() => setProcs(l => l.filter((y, j) => j !== i))}>✕</button></div>; })}</>}
           <div><button type="button" className="btn sm" onClick={() => setProcs(l => [...l, { operacionId: '', nom: '', op: '', hh: '' }])}>+ Otro proceso</button> <button type="button" className="btn sm" title="Mirar el calendario de los operarios: días y horas libres" onClick={() => setCalOtro(true)}>📅 Ver calendario</button></div></div>}
@@ -2632,7 +2632,7 @@ function DarTareas({ op, grande }) {
   useEffect(() => { setSel(new Set()); }, [op]);
   const todas = S.tareas.filter(t => !t.ops.length && !V.D[t.id].parent && t.estado !== 'terminada');
   const rep = {}; todas.forEach(t => { const k = claveP(t); rep[k] = (rep[k] || 0) + 1; });
-  const suyas = [o.op1, o.op2].filter(Boolean);
+  const suyas = E.opsDeOp(o);
   const ql = q.trim().toLowerCase();
   const libres = todas.filter(t => (!fp || t.prioridad === fp) && (!fOp || (fOp === '*' ? suyas.includes(t.operacionId) : t.operacionId === fOp)) && (!ql || (nomP(V, t) + ' ' + E.chipOf(S, V, t).txt).toLowerCase().includes(ql)))
     .sort((a, b) => (E.esProximo(b) - E.esProximo(a)) || (E.esProximo(a) && a.proximo !== b.proximo ? (a.proximo < b.proximo ? -1 : 1) : 0) || PRI[a.prioridad] - PRI[b.prioridad] || ((a.inicio || a.creada || '') < (b.inicio || b.creada || '') ? -1 : 1));   // primero las marcadas como próximo a realizar
@@ -2760,7 +2760,7 @@ function LoteEditor({ ids: ids0, titulo, onClose }) {
       if (hayUn) Object.entries(f.un).forEach(([k, v]) => { if (v !== '') s = conFicha(s, k, { uniones: Math.max(0, Number(v) || 0) }); });   // uniones de cada pieza, a su ficha
       return s; });
     ui.toast(`${ts.length} piezas actualizadas en lote`); onClose(); };
-  const ops = S.operarios.filter(o => o.activo);
+  const ops = opsAZ(S).filter(o => o.activo);
   return <Modal title={'Editar en lote' + (titulo ? ' · ' + titulo : '')} onClose={onClose} wide foot={<><span className="mut">{ts.length} piezas · {fN(cantT)} unidades en total</span><span className="sp" /><button className="btn" title="Finalizar juntas estas piezas y repartir las horas reales" onClick={() => ui.modal({ k: 'cierreLote', ids: ts.map(t => t.id).filter(i => { const t = V.byId[i]; return t && (t.estado !== 'terminada' || t.sinFecha) && !t.tercerizada; }) })}>✔ Cerrar en lote…</button><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" disabled={!cambia} onClick={aplicar}>Aplicar a las {ts.length}</button></>}>
     <p className="mut">Lo que dejes vacío no se cambia. {usaFam ? 'Cada pieza recibe su tiempo estimado: si tiene familia, el de la familia (en las familias por unión, sus uniones × las horas por unión); si no, el promedio de las veces que ya se fabricó (horas por unidad × su cantidad).' : f.hhModo === 'total' ? 'Las horas totales se reparten entre las piezas según la cantidad que usa cada ensamblaje, así cada equipo lleva el tiempo que le corresponde.' : f.hhModo === 'pieza' ? 'Cada pieza recibe las horas que pongas (no se reparten).' : 'Cada pieza recibe las horas por unidad × su cantidad.'}</p>
     <div className="form lote">
@@ -2900,7 +2900,7 @@ function Picker({ op, d, turno, onClose }) {
 function Hoy({ onClose }) {
   const { S, V, ui } = useApp(); const [man, setMan] = useState(false);
   let d = E.today(); if (man) { let g = 0; do { d = E.addDays(d, 1); } while (!E.isWork(S, d) && g++ < 14); }
-  const data = S.operarios.filter(o => o.activo).map(o => ({ o, aus: E.ausenciaDe(S, o.id, d), n: (V.load[`${o.id}|${d}|normal`] || {}).items || [], e: (V.load[`${o.id}|${d}|extra`] || {}).items || [] }));
+  const data = opsAZ(S).filter(o => o.activo).map(o => ({ o, aus: E.ausenciaDe(S, o.id, d), n: (V.load[`${o.id}|${d}|normal`] || {}).items || [], e: (V.load[`${o.id}|${d}|extra`] || {}).items || [] }));
   const linea = it => { const t = V.byId[it.id]; return `[${E.chipOf(S, V, t).txt}] ${etiqueta(V, t)} (${fN(it.h)} h${it.sigue ? ', sigue lo del turno normal' : ''})`; };
   const texto = `PARTE DEL DÍA · ${fDia(d)}\n\n` + data.map(x => `${x.o.nombre.toUpperCase()}\n` + (x.aus ? `  Ausente: ${x.aus.motivo}\n` : (x.n.length ? x.n.map(i => '  ' + linea(i)).join('\n') + '\n' : '  Sin tareas\n') + (x.e.length ? x.e.map(i => '  Extra: ' + linea(i)).join('\n') + '\n' : ''))).join('\n');
   const copiar = () => { navigator.clipboard.writeText(texto).then(() => ui.toast('Copiado'), () => ui.toast('No se pudo copiar: seleccioná el texto a mano')); };
@@ -2952,7 +2952,7 @@ function TallerTask({ t }) {
 function Taller({ cab }) {
   const { S, V, ui, pm } = useApp(); useReloj();
   const [oid, setOid] = useState(() => { try { return localStorage.getItem(KEY + '-taller') || ''; } catch (e) { return ''; } });
-  const ops = S.operarios.filter(o => o.activo), o = ops.find(x => x.id === oid), hoy = E.today();
+  const ops = opsAZ(S).filter(o => o.activo), o = ops.find(x => x.id === oid), hoy = E.today();
   const elegir = id => { setOid(id); try { localStorage.setItem(KEY + '-taller', id); } catch (e) { } };
   useTopH(); const tref = useRef(null);
   useEffect(() => { const b = tref.current && tref.current.querySelector('.tq.on'); if (b && b.scrollIntoView) b.scrollIntoView({ block: 'nearest', inline: 'center' }); }, [oid]);
@@ -3027,7 +3027,7 @@ function TallerLista() {
       <div className="sec-h"><div className="row">
         {sel('e', [['activas', 'Sin las finalizadas'], ['pendiente', 'Pendiente'], ['proximo', 'Próximo a realizar'], ['en proceso', 'En proceso'], ['terminada', 'Finalizada']], 'Todo estado')}<button className="btn sm" onClick={() => setPlg(Object.fromEntries(ks.map(k => [k, !cerr])))}>{cerr ? 'Abrir grupos' : 'Cerrar grupos'}</button>
         {sel('c', [['_sva', 'Sin valor agregado'], ...casos.map(p => [p.id, p.nombre + (p.terminado ? ' (terminado)' : '')])], casos.length ? 'Todo caso' : 'Todo tipo')}
-        {sel('o', S.operarios.map(o => [o.id, o.nombre]), 'Todo operario')}
+        {sel('o', opsAZ(S).map(o => [o.id, o.nombre]), 'Todo operario')}
         {sel('p', [['alta', 'Alta'], ['media', 'Media'], ['baja', 'Baja']], 'Toda prioridad')}
       </div><div className="row">
         <VistaSel v={vp} set={setVp} /><button className="btn" onClick={() => ui.modal({ k: 'plan', alcance: 'tl' })}>Planificar taller</button>
@@ -3044,7 +3044,7 @@ function TallerLista() {
 
 /* ================= TAREAS PREARMADAS (23/12) ================= */
 const numH = v => Math.max(0, Number(String(v).replace(',', '.')) || 0);
-const BotOps = ({ S, sel, set, ocup }) => <div className="togs">{S.operarios.filter(o => o.activo || sel.includes(o.id)).map(o => <button key={o.id} type="button" className={'togb' + (sel.includes(o.id) ? ' on' : '')} aria-pressed={sel.includes(o.id)} title={ocup && ocup[o.id] ? 'Ocupado con ' + ocup[o.id].nombre : undefined} onClick={() => set(sel.includes(o.id) ? sel.filter(x => x !== o.id) : [...sel, o.id])}>{o.nombre}</button>)}</div>;
+const BotOps = ({ S, sel, set, ocup }) => <div className="togs">{opsAZ(S).filter(o => o.activo || sel.includes(o.id)).map(o => <button key={o.id} type="button" className={'togb' + (sel.includes(o.id) ? ' on' : '')} aria-pressed={sel.includes(o.id)} title={ocup && ocup[o.id] ? 'Ocupado con ' + ocup[o.id].nombre : undefined} onClick={() => set(sel.includes(o.id) ? sel.filter(x => x !== o.id) : [...sel, o.id])}>{o.nombre}</button>)}</div>;
 // Empezar una prearmada: una sola tarea para todos los operarios elegidos
 function PrearmDlg({ pre, onClose }) {
   const { S, up, ui, pm } = useApp(); const L = E.prearmadas(S);
@@ -3088,7 +3088,7 @@ const hhmm = dt => dt.slice(11, 16);
 function HuecosVista({ cab }) {
   const { S, ui } = useApp(); useReloj(); const hoy = E.today();
   const [r, setR] = useState(() => ({ desde: E.addDays(hoy, -7), hasta: E.addDays(hoy, 7) })); const [op, setOp] = useState(''); const [min, setMin] = useState(0.5); const [ver, setVer] = useState('todo'); const [ab, setAb] = useState({});
-  const ops = S.operarios.filter(o => o.activo !== false), dias = r.desde && r.hasta ? E.diffDays(r.desde, r.hasta) : -1, okR = dias >= 0 && dias <= 92;
+  const ops = opsAZ(S).filter(o => o.activo !== false), dias = r.desde && r.hasta ? E.diffDays(r.desde, r.hasta) : -1, okR = dias >= 0 && dias <= 92;
   const ahora = E.nowDT(), L = useMemo(() => okR ? E.huecos(S, { ops: ops.map(o => o.id), desde: r.desde, hasta: r.hasta, min }) : [], [S, r, min, ahora]);
   const l = L.filter(x => (!op || x.op === op) && (ver === 'todo' || (ver === 'fut') === x.fut)), sum = a => a.reduce((s, x) => s + x.h, 0);
   const pas = l.filter(x => !x.fut), fut = l.filter(x => x.fut);
@@ -3098,7 +3098,7 @@ function HuecosVista({ cab }) {
     <div className="hue-f">
       <label>Desde<input id="hu-d" type="date" value={r.desde} onChange={e => setR({ ...r, desde: e.target.value })} /></label>
       <label>Hasta<input id="hu-h" type="date" value={r.hasta} min={r.desde} onChange={e => setR({ ...r, hasta: e.target.value })} /></label>
-      <label>Operario<select id="hu-o" value={op} onChange={e => setOp(e.target.value)}><option value="">Todos</option>{ops.slice().sort(porApellido).map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select></label>
+      <label>Operario<select id="hu-o" value={op} onChange={e => setOp(e.target.value)}><option value="">Todos</option>{ops.map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select></label>
       <label>Huecos de<select id="hu-m" value={min} onChange={e => setMin(Number(e.target.value))}><option value={0.25}>15 min o más</option><option value={0.5}>30 min o más</option><option value={1}>1 h o más</option><option value={2}>2 h o más</option><option value={4}>4 h o más</option></select></label>
     </div>
     {!okR ? <p className="note bad">{dias > 92 ? 'Elegí un período de hasta 3 meses.' : 'Revisá las fechas: «Hasta» tiene que ser igual o posterior a «Desde».'}</p> : <>
@@ -3124,7 +3124,7 @@ function HuecoDlg({ h, onClose }) {
   const errH = !(largo > 0) ? 'El fin tiene que ser posterior al inicio.' : ini < h.ini || fin > h.fin ? `El horario tiene que quedar dentro del hueco (${hhmm(h.ini)} a ${hhmm(h.fin)}).` : '';
   const ocup = {}; if (modo === 'pre' && !errH) S.operarios.forEach(o => { if (o.activo && o.id !== h.op) { const t = E.ocupadoEn(S, o.id, ini, fin); if (t) ocup[o.id] = t; } });
   const malos = otros.filter(o => ocup[o] || E.ausenciaDe(S, o, h.d));
-  const o0 = S.operarios.find(o => o.id === h.op) || {}, niv = t => !t.operacionId ? 2 : t.operacionId === o0.op1 ? 0 : t.operacionId === o0.op2 ? 1 : 3;
+  const o0 = S.operarios.find(o => o.id === h.op) || {}, niv = t => !t.operacionId ? 3 : (E.nivelOp(o0, t.operacionId) || 5) - 1;   // 0 principal, 1 secundaria, 2 terciaria, 3 sin operación, 4 no la hace
   const candsT = useMemo(() => S.tareas.filter(t => E.esPend(t) && !t.tercerizada && !E.estaFrenada(t) && !E.deTerminado(S, t) && V.D[t.id] && !V.D[t.id].parent && t.ops.length < 2)
     .sort((a, b) => niv(a) - niv(b) || E.esProximo(b) - E.esProximo(a) || PRI[a.prioridad] - PRI[b.prioridad] || String(a.nombre).localeCompare(b.nombre)), [S, V]);
   const donde = t => { const r = V.rootOf(t), pr = S.proyectos.find(x => x.id === t.proyId); return t.tipo === 'rep' ? [r.orden || 'sin OV/OC', r.cliente].filter(Boolean).join(' · ') : pr ? pr.nombre : 'Proyecto'; };
@@ -3159,7 +3159,7 @@ function HuecoDlg({ h, onClose }) {
       <p className="mut hue-n">«Seguir con los datos» abre la carga de siempre, ya con {nom} y este horario{h.fut ? '' : ', como finalizada'}. Si la tarea ya estaba cargada, elegila acá:</p>
       <h4 className="oc-st">Pendientes de {nomClase} <span className="cnt">{cands.length}</span></h4></>}
     {modo !== 'pre' && (modo === 'pend' || cands.length > 0) && <><input type="search" className="hue-q" placeholder={modo === 'nueva' ? `Buscar en ${nomClase}` : 'Buscar pieza, OV/OC o proyecto'} aria-label="Buscar tarea pendiente" value={q} onChange={e => setQ(e.target.value)} />
-      <div className="hue-t">{lista.slice(0, 40).map(t => { const n = niv(t), hh = Number(t.hh) || 0; return <button key={t.id} type="button" className={'hue-it' + (t.id === tid ? ' on' : '')} aria-pressed={t.id === tid} onClick={() => setTid(modo === 'nueva' && t.id === tid ? null : t.id)}><b>{t.nombre || '(sin nombre)'}</b><small className="mut">{modo === 'nueva' && t.tipo !== 'rep' ? padre(t) || donde(t) : donde(t)} · {t.operacionId ? operName(S, t.operacionId) : 'sin operación'}{n === 0 ? ' (principal)' : n === 1 ? ' (secundaria)' : ''} · {hh ? fHM(hh) : 'sin horas'}{deOtro(t) ? <span className="c-warn"> · la tiene {opName(S, t.ops[0])}</span> : t.ops.length ? ` · ya es de ${nom}${t.inicio ? ', ' + fDT(t.inicio) : ''}` : ''}{h.fut && hh > largo + 0.01 ? <span className="c-warn"> · no entra entera</span> : ''}</small></button>; })}
+      <div className="hue-t">{lista.slice(0, 40).map(t => { const n = niv(t), hh = Number(t.hh) || 0; return <button key={t.id} type="button" className={'hue-it' + (t.id === tid ? ' on' : '')} aria-pressed={t.id === tid} onClick={() => setTid(modo === 'nueva' && t.id === tid ? null : t.id)}><b>{t.nombre || '(sin nombre)'}</b><small className="mut">{modo === 'nueva' && t.tipo !== 'rep' ? padre(t) || donde(t) : donde(t)} · {t.operacionId ? operName(S, t.operacionId) : 'sin operación'}{n === 0 ? ' (principal)' : n === 1 ? ' (secundaria)' : n === 2 ? ' (terciaria)' : ''} · {hh ? fHM(hh) : 'sin horas'}{deOtro(t) ? <span className="c-warn"> · la tiene {opName(S, t.ops[0])}</span> : t.ops.length ? ` · ya es de ${nom}${t.inicio ? ', ' + fDT(t.inicio) : ''}` : ''}{h.fut && hh > largo + 0.01 ? <span className="c-warn"> · no entra entera</span> : ''}</small></button>; })}
         {!lista.length && <p className="mut pad">{modo === 'nueva' ? 'No hay pendientes con esa búsqueda.' : 'No hay tareas pendientes sin operario con esa búsqueda.'}</p>}{lista.length > 40 && <p className="mut pad">Se muestran 40 de {lista.length}: buscá para achicar la lista.</p>}</div>
       {ts && deOtro(ts) && <p className="note">Está asignada a {opName(S, ts.ops[0])}: al cargarla acá pasa a {nom}.</p>}
       {ts && h.fut && hT > largo + 0.01 && <p className="note">Lleva {fHM(hT)} y el hueco tiene {fHM(largo)}: lo que {nom} tenga planificado después se corre.</p>}
@@ -3174,7 +3174,7 @@ function HuecoDlg({ h, onClose }) {
 function ProgramarOpDlg({ onClose }) {
   const { S, up, ui } = useApp();
   const [opIds, setOpIds] = useState([]); const [cal, setCal] = useState(false); const [sel, setSel] = useState([]); const [hs, setHs] = useState({}); const [turno, setTurno] = useState('normal');
-  const ops = S.operarios.filter(o => o.activo);
+  const ops = opsAZ(S).filter(o => o.activo);
   const cands = useMemo(() => S.tareas.filter(t => E.isLeaf(S, t.id) && E.esPend(t) && !t.tercerizada && !E.estaFrenada(t)).sort((a, b) => String(a.nombre || '').localeCompare(String(b.nombre || ''))), [S.tareas]);
   const hhOf = t => hs[t.id] !== undefined && String(hs[t.id]).trim() !== '' ? (Number(String(hs[t.id]).replace(',', '.')) || 0) : (Number(t.hh) || 0);
   const aplicarHs = t => hs[t.id] !== undefined && String(hs[t.id]).trim() !== '' ? { ...t, hh: hhOf(t) } : t;
@@ -3224,7 +3224,7 @@ function diaOp(S, CD, op, d, hoy, PD = {}) {
 // Con S/V/opFija/mesIni (27/11) se usa dentro del diálogo Planificar: muestra el estado planificado de un operario, sin la barra de operarios
 function CalOperarios({ cab, S: S0, V: V0, opFija, mesIni, compacto, opIni, onElegir, soloCal, asignados }) {   // opIni / onElegir / soloCal (2/12): calendario al asignar un operario (días y horas libres; tocar un día lo usa como inicio)
   const ctx = useApp(); const S = S0 || ctx.S, V = V0 || ctx.V, { ui, pm } = ctx; const hoy = E.today();
-  const ops = S.operarios.filter(o => o.activo !== false);
+  const ops = opsAZ(S).filter(o => o.activo !== false);
   const [oid, setOid] = useState(() => { if (opIni) return opIni; try { return localStorage.getItem(KEY + '-calop') || ''; } catch (e) { return ''; } });
   const [mes, setMes] = useState((mesIni || hoy).slice(0, 7)); const [sel, setSel] = useState(null);
   const btnRef = useRef(null); useEffect(() => { if (sel && onElegir && btnRef.current) btnRef.current.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); }, [sel]);
@@ -3343,7 +3343,7 @@ function AsigDlg({ id, opId, desde, hasta, onClose }) {
   return <Modal title={prev ? 'Editar carga global' : 'Carga global de horas'} onClose={onClose} foot={<>{prev && <button className="btn danger" onClick={borrar}>Borrar</button>}<span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" disabled={!ok} onClick={guardar}>Guardar</button></>}>
     <p className="mut">Para cuando no se cargaron las tareas puntuales (viajes, vacaciones): indicás a qué se dedicó el operario en esas fechas y cuántas horas. Suma en Estadísticas y en el calendario del operario. No crea tareas ni cambia el Gantt ni Tiempos.</p>
     <div className="form">
-      <label>Operario<select value={f.opId} onChange={e => set('opId', e.target.value)}><option value="">Elegí…</option>{S.operarios.slice().sort(porApellido).map(x => <option key={x.id} value={x.id}>{x.nombre}{x.activo === false ? ' (inactivo)' : ''}</option>)}</select></label>
+      <label>Operario<select value={f.opId} onChange={e => set('opId', e.target.value)}><option value="">Elegí…</option>{opsAZ(S).map(x => <option key={x.id} value={x.id}>{x.nombre}{x.activo === false ? ' (inactivo)' : ''}</option>)}</select></label>
       <label>A qué se dedicó<select value={f.destino} onChange={e => set('destino', e.target.value)}><option value="">Elegí…</option>
         <option value="rep">Repuestos (en general)</option>{grupo('proy', 'Proyectos')}
         <option value="pv">Post Venta (en general)</option>{grupo('pv', 'Casos de Post Venta')}
@@ -3405,7 +3405,7 @@ function RetiroDlg({ opId, onClose }) {
   return <Modal title="Retiro antes o salida parcial" onClose={onClose} foot={<><span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" disabled={!ok} onClick={guardar}>Guardar</button></>}>
     <div className="seg">{TIPOS_RET.map(x => <button key={x.k} className={f.tipo === x.k ? 'on' : ''} onClick={() => set('tipo', x.k)}>{x.l}</button>)}</div>
     <div className="form">
-      <label>Operario<select value={f.opId} onChange={e => set('opId', e.target.value)}><option value="">Elegí…</option>{S.operarios.filter(o => o.activo !== false || o.id === f.opId).slice().sort(porApellido).map(x => <option key={x.id} value={x.id}>{nomApe(x)}</option>)}</select></label>
+      <label>Operario<select value={f.opId} onChange={e => set('opId', e.target.value)}><option value="">Elegí…</option>{opsAZ(S).filter(o => o.activo !== false || o.id === f.opId).map(x => <option key={x.id} value={x.id}>{nomApe(x)}</option>)}</select></label>
       <label>Día<input type="date" value={f.d} onChange={e => set('d', e.target.value)} /></label>
       {usaSale && <label>Sale a las<input type="time" value={f.sale} onChange={e => set('sale', e.target.value)} /></label>}
       {usaVuelve && <label>{f.tipo === 'tarde' ? 'Llega a las' : 'Vuelve a las'}<input type="time" value={f.vuelve} onChange={e => set('vuelve', e.target.value)} /></label>}
@@ -3446,7 +3446,7 @@ function SalidaDlg({ id, proyId, opId, onClose }) {
   return <Modal title={prev ? 'Editar salida a Post Venta' : 'Salida de operario a Post Venta'} onClose={onClose} foot={<>{prev && <button className="btn danger" onClick={borrar}>Borrar</button>}<span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" disabled={!ok} onClick={guardar}>Guardar</button></>}>
     <p className="mut">Mientras el operario está afuera sus tareas no avanzan (se corren) y el tiempo fuera cuenta como horas suyas en Post Venta, sin seguimiento fino. Si no ponés hora, se toman días enteros. Al volver, retomá su tarea con Retomar y la hora de regreso.</p>
     <div className="form">
-      <label>Operario<select value={f.opId} onChange={e => set('opId', e.target.value)}><option value="">Elegí…</option>{S.operarios.filter(o => o.activo !== false || o.id === f.opId).slice().sort(porApellido).map(x => <option key={x.id} value={x.id}>{nomApe(x)}</option>)}</select></label>
+      <label>Operario<select value={f.opId} onChange={e => set('opId', e.target.value)}><option value="">Elegí…</option>{opsAZ(S).filter(o => o.activo !== false || o.id === f.opId).map(x => <option key={x.id} value={x.id}>{nomApe(x)}</option>)}</select></label>
       <label>Caso de Post Venta<select value={f.destino} onChange={e => set('destino', e.target.value)}><option value="pv">Post Venta (en general)</option>{casos.length > 0 && <optgroup label="Casos">{casos.map(c => <option key={c.id} value={'p:' + c.id}>{c.nombre}{c.terminado ? ' (terminado)' : ''}</option>)}</optgroup>}</select></label>
       <label>Sale el<input type="date" value={f.desde} onChange={e => setF(x => ({ ...x, desde: e.target.value, hasta: e.target.value > x.hasta ? e.target.value : x.hasta }))} /></label>
       <label>Hora de salida (opcional)<input type="time" value={f.desdeHora} onChange={e => set('desdeHora', e.target.value)} /></label>
@@ -3662,7 +3662,15 @@ function Importer({ mode, proyId, onClose }) {
 // Operario: nombre y apellido por separado. Si un operario viejo solo tiene "nombre", se parte: primera palabra = nombre, el resto = apellido.
 const partesOp = o => (o.apellido !== undefined || o.nom !== undefined) ? { nom: o.nom || '', ape: o.apellido || '' } : (w => ({ nom: w[0] || '', ape: w.slice(1).join(' ') }))(String(o.nombre || '').trim().split(/\s+/));
 const porApellido = (a, b) => { const x = partesOp(a), y = partesOp(b); return x.ape.localeCompare(y.ape, 'es') || x.nom.localeCompare(y.nom, 'es'); };
-const nomApe = o => { const p = partesOp(o); return p.ape ? `${p.ape}, ${p.nom}` : p.nom; };
+// Operarios siempre en orden alfabético por apellido, en todas las pantallas (29/12). No cambia el orden guardado: el color de cada uno sale de su lugar en S.operarios.
+const opsAZ = S => (S.operarios || []).slice().sort(porApellido);
+const nomApe = o => { const p = partesOp(o); return `${p.ape} ${p.nom}`.trim(); };
+// Apellido primero en toda la app (29/12): la pantalla usa una vista de los datos con el nombre dado vuelta; lo guardado no cambia (las copias de seguridad usan Sg).
+const conApe = ops => (ops || []).map(o => { const p = partesOp(o); return { ...o, nom: p.nom, apellido: p.ape, nombre: nomApe(o) }; });
+// Los filtros por operario guardados en el navegador van por nombre: se pasan una vez al formato nuevo
+const filtrosApe = ops => { try { const M = new Map((ops || []).filter(o => o.nombre !== nomApe(o)).map(o => [o.nombre, nomApe(o)])); if (!M.size) return;
+  Object.keys(localStorage).forEach(k => { let v = null; try { v = JSON.parse(localStorage.getItem(k)); } catch (e) { } if (!v || !v.f || !Array.isArray(v.f.ops) || !v.f.ops.some(x => M.has(x))) return;
+    v.f.ops = v.f.ops.map(x => M.get(x) || x); localStorage.setItem(k, JSON.stringify(v)); delete FSTORE[k]; }); } catch (e) { } };
 const fDM = d => d.slice(8) + '/' + d.slice(5, 7);
 const MES_L = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const mesMas = (mes, n) => { const [y, m] = mes.split('-').map(Number); const d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${E.pad(d.getMonth() + 1)}`; };
@@ -3695,7 +3703,7 @@ function AusPicker({ S, onAdd }) {
   const clic = d => { if (!ini || fin) { setIni(d); setFin(''); } else if (d < ini) setIni(d); else setFin(d); };
   const hasta = fin || ini;
   const choca = !!(op && ini && (S.ausencias || []).some(a => a.opId === op && a.desde <= hasta && ini <= a.hasta));
-  const ops = S.operarios.filter(o => o.activo).slice().sort(porApellido);
+  const ops = opsAZ(S).filter(o => o.activo);
   const agregar = () => { if (!op || !ini) return; onAdd({ id: E.uid(), opId: op, desde: ini, hasta, motivo: motivo.trim() || 'Ausencia' }); setIni(''); setFin(''); };
   return <div className="ausp">
     <div className="row"><select aria-label="Operario" value={op} onChange={e => setOp(e.target.value)}><option value="">Elegí el operario</option>{ops.map(o => <option key={o.id} value={o.id}>{nomApe(o)}</option>)}</select>
@@ -3714,7 +3722,7 @@ function AusPicker({ S, onAdd }) {
 function DiasPicker({ S, onSet }) {
   const hoy = E.today();
   const [op, setOpId] = useState(''); const [mes, setMes] = useState(hoy.slice(0, 7));
-  const ocas = S.operarios.filter(o => o.activo && o.ocasional).slice().sort(porApellido);
+  const ocas = opsAZ(S).filter(o => o.activo && o.ocasional);
   const o = ocas.find(x => x.id === op), dias = (o && o.dias) || [];
   const [y, m] = mes.split('-').map(Number), nd = new Date(y, m, 0).getDate(), lead = (E.dow(`${mes}-01`) + 6) % 7;
   const celdas = [...Array(lead).fill(null), ...Array.from({ length: nd }, (_, i) => `${mes}-${E.pad(i + 1)}`)];
@@ -3736,7 +3744,7 @@ function AusResumen({ S }) {
   const [desde, setDesde] = useState(() => { const f = (S.ausencias || []).filter(a => a.hasta >= hoy).map(a => a.desde).sort()[0]; return (f && f > hoy ? f : hoy).slice(0, 7); });
   const [n, setN] = useState(2);
   const dias = []; for (let k = 0; k < n; k++) { const mm = mesMas(desde, k), nd = new Date(+mm.slice(0, 4), +mm.slice(5), 0).getDate(); for (let i = 1; i <= nd; i++) dias.push(`${mm}-${E.pad(i)}`); }
-  const ops = S.operarios.filter(o => o.activo).slice().sort(porApellido);
+  const ops = opsAZ(S).filter(o => o.activo);
   const cuenta = d => ops.filter(o => E.ausenciaReal(S, o.id, d)).length;
   const cls = d => (E.isWork(S, d) ? '' : 'off ') + (d === hoy ? 'hoy' : '');
   return <div className="ausr-w">
@@ -3919,7 +3927,7 @@ function Atajos() {
     <p className="mut">En la Mac, Alt es la tecla Opción (Option).</p></section>;
 }
 function Config() {
-  const { S, V, up, ui, ses, tema, cambiarTema } = useApp(); const [conf, setConf] = useState(false); const [prueba, setPrueba] = useState(''); const tempAct = E.seasonNow(S), horAct = S.cfg.horarios[tempAct];
+  const { S, Sg, V, up, ui, ses, tema, cambiarTema } = useApp(); const [conf, setConf] = useState(false); const [prueba, setPrueba] = useState(''); const tempAct = E.seasonNow(S), horAct = S.cfg.horarios[tempAct];
   const [ab, setAb] = useState([]);   // 15/12: al entrar, todas las secciones arrancan cerradas
   const PL = { c: t => ab.includes(t) ? ' plg on' : ' plg', h: t => <><button className="plg-t" aria-expanded={ab.includes(t)} onClick={() => setAb(p => p.includes(t) ? p.filter(x => x !== t) : [...p, t])}><span className="car">{ab.includes(t) ? '▾' : '▸'}</span>{t}</button>{ayudaDe(t) && <AyudaBtn a={ayudaDe(t)} titulo={t} />}</> };
   const aplicarCod = () => { let n = 0; up(s => ({ ...s, tareas: s.tareas.map(t => { if (s.tareas.some(x => x.parentId === t.id) || t.estado === 'terminada') return t; const a = E.autoCompletar(s, t, false); if (a.operacionId && a.operacionId !== t.operacionId) { n++; return { ...t, ...a }; } return t; }) })); ui.toast(n ? `Operación asignada a ${n} ${n === 1 ? 'pieza' : 'piezas'}` : 'No había piezas sin operación con código reconocido'); }; const [lq, setLq] = useState(''); const [ln, setLn] = useState(40);
@@ -3959,9 +3967,9 @@ function Config() {
   // 15/12: cada sección por su título; se muestran agrupadas por tipo (CFG_GRUPOS), en orden alfabético
   const SEC = {
     "Atajos de teclado": <Atajos />,
-    "Operarios": <ListEdit title="Operarios" items={S.operarios.slice().sort(porApellido)} addLabel="+ Operario" onAdd={() => up(s => ({ ...s, operarios: [...s.operarios, { id: E.uid(), nom: 'Nuevo', apellido: 'operario', nombre: 'Nuevo operario', activo: true }] }))}
+    "Operarios": <ListEdit title="Operarios" items={opsAZ(S)} addLabel="+ Operario" onAdd={() => up(s => ({ ...s, operarios: [...s.operarios, { id: E.uid(), nom: 'Nuevo', apellido: 'operario', nombre: 'Nuevo operario', activo: true }] }))}
       onDel={o => up(s => ({ ...s, operarios: s.operarios.filter(x => x.id !== o.id), ausencias: s.ausencias.filter(a => a.opId !== o.id), tareas: s.tareas.map(t => t.ops.includes(o.id) ? { ...t, ops: t.ops.filter(x => x !== o.id) } : t) }))}
-      render={o => <><input aria-label="Apellido" placeholder="Apellido" key={'ap' + o.id + partesOp(o).ape} defaultValue={partesOp(o).ape} onBlur={e => e.target.value !== partesOp(o).ape && setOp(o, { ape: e.target.value.trim() })} /><input aria-label="Nombre" placeholder="Nombre" key={'no' + o.id + partesOp(o).nom} defaultValue={partesOp(o).nom} onBlur={e => e.target.value !== partesOp(o).nom && setOp(o, { nom: e.target.value.trim() })} /><label className="inl">Principal<select value={o.op1 || ''} onChange={e => setL('operarios', o.id, { op1: e.target.value })}><option value="">—</option>{S.operaciones.map(x => <option key={x.id} value={x.id}>{x.nombre}</option>)}</select></label><label className="inl">Secundaria<select value={o.op2 || ''} onChange={e => setL('operarios', o.id, { op2: e.target.value })}><option value="">—</option>{S.operaciones.map(x => <option key={x.id} value={x.id}>{x.nombre}</option>)}</select></label><label className="chk"><input type="checkbox" checked={o.activo} onChange={e => setL('operarios', o.id, { activo: e.target.checked })} /> Activo</label><label className="inl">Activo desde<input type="date" aria-label="Activo desde" value={o.desde || ''} onChange={e => setDisp(o, { desde: e.target.value })} /></label><label className="chk"><input type="checkbox" checked={!!o.ocasional} onChange={e => setDisp(o, { ocasional: e.target.checked })} /> Ocasional</label>{o.ocasional && <span className="mut">{(o.dias || []).filter(d => d >= E.today()).length} días próximos cargados</span>}</>} />,
+      render={o => <><input aria-label="Apellido" placeholder="Apellido" key={'ap' + o.id + partesOp(o).ape} defaultValue={partesOp(o).ape} onBlur={e => e.target.value !== partesOp(o).ape && setOp(o, { ape: e.target.value.trim() })} /><input aria-label="Nombre" placeholder="Nombre" key={'no' + o.id + partesOp(o).nom} defaultValue={partesOp(o).nom} onBlur={e => e.target.value !== partesOp(o).nom && setOp(o, { nom: e.target.value.trim() })} /><label className="inl">Principal<select value={o.op1 || ''} onChange={e => setL('operarios', o.id, { op1: e.target.value })}><option value="">—</option>{S.operaciones.map(x => <option key={x.id} value={x.id}>{x.nombre}</option>)}</select></label><label className="inl">Secundaria<select value={o.op2 || ''} onChange={e => setL('operarios', o.id, { op2: e.target.value })}><option value="">—</option>{S.operaciones.map(x => <option key={x.id} value={x.id}>{x.nombre}</option>)}</select></label><label className="inl">Terciaria<select value={o.op3 || ''} onChange={e => setL('operarios', o.id, { op3: e.target.value })}><option value="">—</option>{S.operaciones.map(x => <option key={x.id} value={x.id}>{x.nombre}</option>)}</select></label><label className="chk"><input type="checkbox" checked={o.activo} onChange={e => setL('operarios', o.id, { activo: e.target.checked })} /> Activo</label><label className="inl">Activo desde<input type="date" aria-label="Activo desde" value={o.desde || ''} onChange={e => setDisp(o, { desde: e.target.value })} /></label><label className="chk"><input type="checkbox" checked={!!o.ocasional} onChange={e => setDisp(o, { ocasional: e.target.checked })} /> Ocasional</label>{o.ocasional && <span className="mut">{(o.dias || []).filter(d => d >= E.today()).length} días próximos cargados</span>}</>} />,
     "Días que viene (ocasionales)": <section className={'card' + PL.c('Días que viene (ocasionales)')}><div className="sec-h"><h2>{PL.h('Días que viene (ocasionales)')}</h2></div><DiasPicker S={S} onSet={setDisp} /></section>,
     "Cargar ausencias (calendario)": <section className={'card' + PL.c('Cargar ausencias (calendario)')}><div className="sec-h"><h2>{PL.h('Cargar ausencias (calendario)')}</h2></div><AusPicker S={S} onAdd={addAus} /></section>,
     "Calendario de ausencias": <section className={'card full' + PL.c('Calendario de ausencias')}><div className="sec-h"><h2>{PL.h('Calendario de ausencias')}</h2></div><AusResumen S={S} /></section>,
@@ -3969,7 +3977,7 @@ function Config() {
     // Ausencias: los días en que falta un operario sus tareas no avanzan (se corren y ese día no suma horas). La fila nueva no tiene operario hasta que se elige.
     "Ausencias": <ListEdit title="Ausencias" items={S.ausencias} addLabel="+ Ausencia" onAdd={() => up(s => ({ ...s, ausencias: [...s.ausencias, { id: E.uid(), opId: '', desde: E.today(), hasta: E.today(), motivo: 'Falta' }] }))}
       onDel={a => up(s => E.setAusencias(s, s.ausencias.filter(x => x.id !== a.id)))}
-      render={a => <><select aria-label="Operario" value={a.opId} onChange={e => setAus(a.id, { opId: e.target.value })}><option value="">Elegí el operario</option>{S.operarios.map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select>
+      render={a => <><select aria-label="Operario" value={a.opId} onChange={e => setAus(a.id, { opId: e.target.value })}><option value="">Elegí el operario</option>{opsAZ(S).map(o => <option key={o.id} value={o.id}>{o.nombre}</option>)}</select>
         <input aria-label="Desde" type="date" value={a.desde} onChange={e => e.target.value && setAus(a.id, { desde: e.target.value, hasta: e.target.value > a.hasta ? e.target.value : a.hasta })} /><input aria-label="Hasta" type="date" value={a.hasta} min={a.desde} onChange={e => e.target.value && setAus(a.id, { hasta: e.target.value })} />
         <label className="inl" title="Opcional: hora en que se va el primer día (vacío = día entero)">Sale a las<input aria-label="Sale a las" type="time" value={a.desdeHora || ''} onChange={e => setAusH(a.id, 'desdeHora', e.target.value)} /></label><label className="inl" title="Opcional: hora en que llega o vuelve el último día (vacío = día entero)">Vuelve a las<input aria-label="Vuelve a las" type="time" value={a.hastaHora || ''} onChange={e => setAusH(a.id, 'hastaHora', e.target.value)} /></label>
         <select aria-label="Motivo" value={a.motivo} onChange={e => setL('ausencias', a.id, { motivo: e.target.value })}>{!E.motivosAus(S).some(m => m.nombre === a.motivo) && <option value={a.motivo}>{a.motivo}</option>}{E.motivosAus(S).map(m => <option key={m.id} value={m.nombre}>{m.nombre}</option>)}</select><span className="mot-sw" style={E.ausStyle(S, a)} />
@@ -4029,7 +4037,7 @@ function Config() {
         <label className="inl">Otro<input id="cfg-acc" type="color" value={S.cfg.accent} onChange={e => up(s => ({ ...s, cfg: { ...s.cfg, accent: e.target.value } }))} /></label></div></section>,
     "Datos": <section className={'card' + PL.c('Datos')}><div className="sec-h"><h2>{PL.h('Datos')}</h2></div>
       <div className="row"><button className="btn" onClick={exportar}>Exportar repuestos y proyectos a .xlsx</button>
-        <button className="btn" onClick={() => saveFile(`produccionapp-copia-${E.today()}.json`, JSON.stringify(S), ui.toast)}>Guardar copia de seguridad</button>
+        <button className="btn" onClick={() => saveFile(`produccionapp-copia-${E.today()}.json`, JSON.stringify(Sg), ui.toast)}>Guardar copia de seguridad</button>
         <label className="btn filebtn">Restaurar una copia<input id="cfg-rest" type="file" accept=".json" onChange={restaurar} /></label>
         <label className="btn filebtn" title="Planilla de revisión con las hojas Importar, Tarifas y Materiales">Importar historial de tiempos (.xlsx)<input id="cfg-hist" type="file" accept=".xlsx,.xls" onChange={leerHist} /></label>
         {!ses && <button className="btn danger" onClick={() => { up(() => E.sample()); ui.toast('Datos de ejemplo restablecidos'); }}>Restablecer datos de ejemplo</button>}</div>
@@ -4043,7 +4051,7 @@ function Config() {
         : <><button className="btn pri-b" onClick={() => setConf(true)}>Empezar en blanco con mis datos</button><span className="mut">Saca los datos de ejemplo para que cargues los tuyos.</span></>}</div>
       {(S.historico || []).length > 0 && <p className="mut">Historial importado: {S.historico.length} fabricaciones. Se ven en la pestaña Tiempos y Costos con origen "planilla".</p>}
       {imp && <ImportHist d={imp} onClose={() => setImp(null)} />}
-      {ses && ses.dueno && <DriveCopia S={S} ses={ses} ui={ui} />}
+      {ses && ses.dueno && <DriveCopia S={Sg} ses={ses} ui={ui} />}
       <p className="mut">{ses ? 'Los datos se guardan en la nube y se comparten con todos los usuarios. Bajá una copia de seguridad cada tanto.' : 'En esta vista previa los cambios se guardan solo en este navegador.'}</p></section>,
     "Registro de cambios": <section className={'card full' + PL.c('Registro de cambios')}><div className="sec-h"><h2>{PL.h('Registro de cambios')}</h2>
         <select id="log-q" value={lq} onChange={e => setLq(e.target.value)} aria-label="Usuario"><option value="">Todos los usuarios</option>{S.usuarios.map(u => <option key={u.id} value={u.id}>{u.nombre}</option>)}</select></div>
@@ -4551,7 +4559,7 @@ function CostoUnidad({ g, origen, cu }) {
   const tog = k => setAb(a => a.includes(k) ? a.filter(x => x !== k) : [...a, k]);
   const dif = cu != null && D.total > 0 && Math.abs(D.total - cu) / cu > 0.02;
   // operarios de la app y, si en la misma fila hay veces cargadas de la planilla, también los que figuran ahí (28/12)
-  const quienes = x => { const l = x.ops.map(o => opName(S, o)); x.regs.forEach(y => { const n = !y.ops.length && y.r.opsTxt; if (n && (y.cuenta || !l.length) && !l.some(z => z.toLowerCase().startsWith(n.toLowerCase()))) l.push(n); }); return l.join(', '); };
+  const quienes = x => { const l = x.ops.map(o => opName(S, o)); x.regs.forEach(y => { const n = !y.ops.length && y.r.opsTxt; if (n && (y.cuenta || !l.length) && !x.ops.some(o => { const p = partesOp(S.operarios.find(z => z.id === o) || {}), m = n.toLowerCase(); return [`${p.nom} ${p.ape}`, `${p.ape} ${p.nom}`].some(z => z.trim().toLowerCase().startsWith(m)); })) l.push(n); }); return l.join(', '); };
   return <div className="tproc"><b>Costo por unidad</b> <small className="mut">· promedio de las veces fabricadas, con los precios y tarifas de hoy</small>
     <div className="scroll"><table className="tt tprt"><thead><tr><th>Concepto</th><th>Cantidad / tiempo</th><th className="num">Costo</th></tr></thead>
       <tbody>
@@ -5084,13 +5092,13 @@ function PlanMenuDlg({ onClose }) {
         <button className="btn ok-b" onClick={() => abre({ alcance: 'sel', sel: { rep: false, proyIds: lista.map(p => p.id) } })}>Planificar todos los activos ({lista.length})</button>
         <div role="listbox" aria-label={titulo} style={{ marginTop: 10 }}>{lista.map(p => <div key={p.id} role="option" aria-selected={false} tabIndex={0} onDoubleClick={() => abre(itemDe(p))} onKeyDown={e => { if (e.key === 'Enter') abre(itemDe(p)); }} className="row" style={{ justifyContent: 'space-between', padding: '6px 8px', borderBottom: '1px solid rgba(255,255,255,.08)' }}>
           <span>🔧 {p.nombre}</span><button className="btn" onClick={() => abre(itemDe(p))}>Planificar</button></div>)}</div></>}</>; }
-    if (nodo === 'ops') { const ops = S.operarios.filter(o => o.activo);
+    if (nodo === 'ops') { const ops = opsAZ(S).filter(o => o.activo);
       return <><h3>Operarios</h3>{ops.length === 0 ? <p className="mut">No hay operarios activos.</p> : <>
         <p className="mut">Elegí un operario: se planifican las piezas pendientes que puede hacer.</p>
         <div role="listbox" aria-label="Operarios" style={{ marginTop: 10 }}>{ops.map(o => <div key={o.id} role="option" aria-selected={false} tabIndex={0} onDoubleClick={() => abre({ alcance: 'todo', opsIni: [o.id] })} className="row" style={{ justifyContent: 'space-between', padding: '6px 8px', borderBottom: '1px solid rgba(255,255,255,.08)' }}>
           <span>👷 {o.nombre}</span><button className="btn" onClick={() => abre({ alcance: 'todo', opsIni: [o.id] })}>Planificar</button></div>)}</div></>}</>; }
     if (nodo.startsWith('op:')) { const o = S.operarios.find(x => x.id === nodo.slice(3));
-      return o ? <><h3>{o.nombre}</h3><p className="mut">Operaciones: {[o.op1, o.op2].filter(Boolean).map(id => operName(S, id)).join(' · ') || 'sin operación cargada'}</p><button className="btn ok-b" onClick={() => abre({ alcance: 'todo', opsIni: [o.id] })}>Planificar para {o.nombre}</button></> : null; }
+      return o ? <><h3>{o.nombre}</h3><p className="mut">Operaciones: {E.opsDeOp(o).map(id => operName(S, id)).join(' · ') || 'sin operación cargada'}</p><button className="btn ok-b" onClick={() => abre({ alcance: 'todo', opsIni: [o.id] })}>Planificar para {o.nombre}</button></> : null; }
     if (pSel) return <><h3>{pSel.nombre}</h3><p className="mut">{pSel.pv ? 'Post Venta' : 'Proyecto'} · planifica solo las piezas de este caso.</p><button className="btn ok-b" onClick={() => abre(itemDe(pSel))}>Planificar este {pSel.pv ? 'caso' : 'proyecto'}</button></>;
     return null; };
   const opN = nodo.startsWith('op:') ? S.operarios.find(x => x.id === nodo.slice(3)) : null;
@@ -5101,7 +5109,7 @@ function PlanMenuDlg({ onClose }) {
         <Fila k="rep" icono="📦" texto="Repuestos" onDoble={() => abre({ alcance: 'rep' })} />
         {carpeta('proy', 'Proyectos', proy)}
         {carpeta('pv', 'Post Venta', pvs)}
-        {(() => { const ab = abiertos.ops; const f = () => setAbiertos({ ...abiertos, ops: !ab }); f.abierto = ab; const ops = S.operarios.filter(o => o.activo);
+        {(() => { const ab = abiertos.ops; const f = () => setAbiertos({ ...abiertos, ops: !ab }); f.abierto = ab; const ops = opsAZ(S).filter(o => o.activo);
           return <><Fila k="ops" icono={ab ? '📂' : '📁'} texto="Operarios" cuenta={ops.length} onFlecha={f} onDoble={() => setNodo('ops')} />
             {ab && ops.map(o => <Fila key={o.id} k={'op:' + o.id} nivel={1} icono="👷" texto={o.nombre} onDoble={() => abre({ alcance: 'todo', opsIni: [o.id] })} />)}</>; })()}
         <Fila k="todo" icono="⚡" texto="Todo" onDoble={() => abre({ alcance: 'todo' })} />
@@ -5135,7 +5143,7 @@ function PlanificarDlg({ proyId, alcance, onClose, sel, opsIni }) {
     return f.noMat ? ['No consume material', true] : f.chapa ? ['Sale de chapa', true] : f.stockId ? [it ? nomIt(it) : 'Ítem de StockApp', true] : ['Sin material', false]; };
   const donde = t => { const pa = t.parentId && S.tareas.find(x => x.id === t.parentId), pr = t.tipo !== 'rep' && S.proyectos.find(x => x.id === t.proyId);
     return [t.tipo === 'rep' ? 'Repuesto' + (t.orden ? ' · ' + t.orden : '') : pr ? pr.nombre : '', pa ? pa.nombre : ''].filter(Boolean).join(' › '); };
-  const lista = x => S.operarios.filter(o => o.activo).map(o => ({ o, n: o.op1 === x.opId ? 1 : o.op2 === x.opId ? 2 : 3 })).sort((a, b) => a.n - b.n || a.o.nombre.localeCompare(b.o.nombre));
+  const lista = x => opsAZ(S).filter(o => o.activo).map(o => ({ o, n: E.nivelOp(o, x.opId) || 4 })).sort((a, b) => a.n - b.n || porApellido(a.o, b.o));
   const orig = { cargada: 'cargada ahora', manual: 'cargada', promedio: 'promedio' };
   // calendario a la derecha: el operario elegido (o el primero del plan), con su estado planificado en vivo
   const Vplan = useMemo(() => E.derive(r.S), [r]);
@@ -5167,7 +5175,7 @@ function PlanificarDlg({ proyId, alcance, onClose, sel, opsIni }) {
           <div className="plan3-lista">{r.plan.map(x => <div key={x.id} className={'plan3-p' + (x.op === calOp ? ' on' : '')} onClick={() => setCalSel(x.op)}>
             <div className="plan3-pn" title={x.nombre}><input type="checkbox" checked aria-label={'Incluir ' + x.nombre} onClick={e => e.stopPropagation()} onChange={() => tildar(x.id, false)} /> {x.nombre}</div>
             <div className="plan3-pd">
-              <select value={x.op} onClick={e => e.stopPropagation()} onChange={e => setForz({ ...forz, [x.id]: e.target.value })} aria-label={'Operario de ' + x.nombre}>{lista(x).map(({ o, n }) => <option key={o.id} value={o.id}>{o.nombre}{n === 2 ? ' (sec.)' : n === 3 ? ' · sin esa operación' : ''}</option>)}</select>{forz[x.id] && <small className="mut">a mano</small>}
+              <select value={x.op} onClick={e => e.stopPropagation()} onChange={e => setForz({ ...forz, [x.id]: e.target.value })} aria-label={'Operario de ' + x.nombre}>{lista(x).map(({ o, n }) => <option key={o.id} value={o.id}>{o.nombre}{n === 2 ? ' (sec.)' : n === 3 ? ' (terc.)' : n === 4 ? ' · sin esa operación' : ''}</option>)}</select>{forz[x.id] && <small className="mut">a mano</small>}
               <span className="plan3-f">{fDT(x.ini)} → {fDT(x.fin)}</span>
               <b className="plan3-h">{fN(x.hh)} h <small className="mut">{orig[x.origen]}</small></b></div></div>)}</div></>}
         {r.excluidas.length > 0 && <details className="plan3-exc"><summary><b>No incluidas</b> <span className="cnt">{r.excluidas.length}</span> <span className="mut">las destildaste: no se planifican</span></summary>
@@ -5177,7 +5185,7 @@ function PlanificarDlg({ proyId, alcance, onClose, sel, opsIni }) {
       {/* 2) Operarios: filtro (casilla) y resumen del plan de cada uno; tocar el nombre muestra su calendario */}
       <section className="plan3-c plan3-ops"><h3>Operarios</h3>
         <p className="mut">Tildá para usar solo esos operarios (sin tildar, van todos). Tocá un nombre para ver su calendario.</p>
-        {S.operarios.filter(o => o.activo).map(o => { const mios = r.plan.filter(x => x.op === o.id), h = mios.reduce((a, x) => a + (Number(x.hh) || 0), 0), f = mios.reduce((a, x) => x.fin > a ? x.fin : a, '');
+        {opsAZ(S).filter(o => o.activo).map(o => { const mios = r.plan.filter(x => x.op === o.id), h = mios.reduce((a, x) => a + (Number(x.hh) || 0), 0), f = mios.reduce((a, x) => x.fin > a ? x.fin : a, '');
           return <div key={o.id} className={'plan3-o' + (o.id === calOp ? ' on' : '') + (mios.length ? '' : ' vacio')}>
             <input type="checkbox" checked={opsSel.includes(o.id)} onChange={() => setOpsSel(opsSel.includes(o.id) ? opsSel.filter(x => x !== o.id) : [...opsSel, o.id])} aria-label={'Usar a ' + o.nombre} />
             <button type="button" className="plan3-on" onClick={() => setCalSel(o.id)}><b>{o.nombre}</b><small className="mut">{mios.length ? `${mios.length} ${mios.length === 1 ? 'pieza' : 'piezas'} · ${fN(h)} h · hasta ${fDT(f)}` : 'sin piezas en este plan'}</small></button></div>; })}
@@ -5201,7 +5209,7 @@ function EstOperarios({ R, ms }) {
   const Z = { rep: 0, proy: 0, pv: 0, tl: 0, total: 0, disp: 0, sinCargar: 0, exceso: 0 }; const LS = [...TE, 'sin'];
   const hv = (d, k) => k === 'sin' ? d.sinCargar : d[k], base = d => d.total + d.sinCargar, pc = (d, k) => base(d) > 0 ? hv(d, k) / base(d) * 100 : null;
   const sumar = l => l.reduce((a, d) => { const r = {}; Object.keys(Z).forEach(x => { r[x] = a[x] + d[x]; }); return r; }, { ...Z });
-  const ops = (S.operarios || []).map(o => { const pm = ms.map(k => ({ k, ...Z, ...((R.opMes || {})[o.id] || {})[k] })); return { o, pm, per: sumar(pm) }; }).filter(x => x.per.total > 0.005 || x.per.disp > 0.005);
+  const ops = opsAZ(S).map(o => { const pm = ms.map(k => ({ k, ...Z, ...((R.opMes || {})[o.id] || {})[k] })); return { o, pm, per: sumar(pm) }; }).filter(x => x.per.total > 0.005 || x.per.disp > 0.005);
   const uno = ops.find(x => x.o.id === sel); const ver = id => { setSel(id); setAbierta(null); setHov(null); };
   const filas = uno ? [...uno.pm.map(d => ({ ...d, id: d.k, nom: labMes(d.k) })), ...(uno.pm.length > 1 ? [{ ...uno.per, id: 'per', nom: 'Período', tot: true }] : [])] : [...ops.map(x => ({ ...x.per, id: x.o.id, nom: x.o.nombre, ir: true })), ...(ops.length > 1 ? [{ ...sumar(ops.map(x => x.per)), id: 'tot', nom: 'Todos', tot: true }] : [])];
   const color = k => k === 'sin' ? undefined : COL_EST[k];
@@ -5358,7 +5366,10 @@ function Estadisticas() {
   </div>;
 }
 export function App({ db, ses, S0 }) {
-  const [S, setS] = useState(() => S0 || db.inicial()); const ref = useRef(S); const hist = useRef([]); const fut = useRef([]); const local = useRef(false); const malas = useRef(null); const prevT = useRef(null); const [nh, setNh] = useState(0); const [nf, setNf] = useState(0);
+  const [Sg, setS] = useState(() => S0 || db.inicial()); const ref = useRef(Sg);   // Sg = datos como se guardan
+  const opsV = useMemo(() => { filtrosApe(Sg.operarios); return conApe(Sg.operarios); }, [Sg.operarios]), S = useMemo(() => ({ ...Sg, operarios: opsV }), [Sg, opsV]);   // S = lo que se muestra: apellido primero
+  const opsVR = useRef(opsV); opsVR.current = opsV;
+  const hist = useRef([]); const fut = useRef([]); const local = useRef(false); const malas = useRef(null); const prevT = useRef(null); const [nh, setNh] = useState(0); const [nf, setNf] = useState(0);
   const [tab, setTab] = useState(() => { let h = (location.hash || '').slice(1); if (h === 'taller') h = 'operarios'; /* la pestaña Taller de antes ahora es Operarios */ return TABS.some(t => t[0] === h) ? h : 'resumen'; });
   const [modal, setModal] = useState(null); const [toast, setToast] = useState(null); const [aviso, setAviso] = useState(null); const [sugSeg, setSugSeg] = useState(null); const prevSeg = useRef(null); const [sig, setSig] = useState(null); const prevSig = useRef(null);
   const [uid, setUid] = useState(() => { try { return localStorage.getItem(KEY + '-uid') || 'u1'; } catch (e) { return 'u1'; } });
@@ -5368,7 +5379,7 @@ export function App({ db, ses, S0 }) {
   const pm = { admin: !!yo.admin, rep: !!yo.admin || yo.rep === 'editar', proy: !!yo.admin || yo.proy === 'editar' }; const pmRef = useRef(pm); pmRef.current = pm; const yoRef = useRef(yo); yoRef.current = yo;
   const [tk, setTk] = useState(0); useEffect(() => { const i = setInterval(() => setTk(x => x + 1), 60000); return () => clearInterval(i); }, []);
   const V = useMemo(() => E.derive(S), [S, tk]);   // tk: al pasar el tiempo, "sigue en proceso" se recalcula
-  useCopiaDrive(S, ses, tk, setToast);   // copia diaria a Drive (solo el dueño y si la activó en Configuración → Datos)
+  useCopiaDrive(Sg, ses, tk, setToast);   // copia diaria a Drive (solo el dueño y si la activó en Configuración → Datos)
   // una pieza en proceso que se pasó de hora sigue ocupando el día: corre lo que viene detrás (solo el admin; no entra al deshacer)
   useEffect(() => { if (!pmRef.current.admin) return; const p = ref.current, r = E.sostener(p); if (!r.n) return; ref.current = r.S; setS(r.S); db.escribir(p, r.S, setToast); }, [S, tk]);
   // al poner una pieza "en proceso" o "próximo a realizar" (cambio propio), sugiere hacer seguidas las que tienen el mismo código en otro lugar
@@ -5376,7 +5387,7 @@ export function App({ db, ses, S0 }) {
     const antes = new Map(tp.map(t => [t.id, t])), cam = S.tareas.filter(t => { const o = antes.get(t.id); return o && t.estado !== 'terminada' && ((t.estado === 'en proceso' && o.estado !== 'en proceso') || (E.esProximo(t) && !E.esProximo(o))); });
     if (!cam.length || cam.length > 3) return; const sg = E.seguidasDe(S, cam[0]); if (sg) setSugSeg(sg); }, [S.tareas]);
   // Seguir con… (17/12): al finalizar una tarea (cambio propio, de a una hasta 3), muestra con qué sigue cada operario que la hacía
-  // o, si no tiene más, sugiere tareas sin operario de su operación principal y secundaria. Al pausar o frenar (se crea una parte nueva) no aparece.
+  // o, si no tiene más, sugiere tareas sin operario de su operación principal, secundaria y terciaria. Al pausar o frenar (se crea una parte nueva) no aparece.
   useEffect(() => { const tp = prevSig.current; prevSig.current = S.tareas; if (!tp || tp === S.tareas || !local.current) return;
     const antes = new Map(tp.map(t => [t.id, t])); if (S.tareas.some(t => !antes.has(t.id))) return;
     const fin = S.tareas.filter(t => { const o = antes.get(t.id); return o && t.estado === 'terminada' && o.estado !== 'terminada' && !t.tercerizada && (t.ops || []).length; });
@@ -5393,7 +5404,7 @@ export function App({ db, ses, S0 }) {
     const antes = malas.current; malas.current = ahora; const tp = prevT.current; prevT.current = S.tareas; if (!antes || !local.current) { local.current = false; return; } local.current = false;
     if (tp) { const vie = new Set(tp); if (S.tareas.filter(t => !vie.has(t)).length > 30) return; } /* cambios masivos (restaurar, importar): no se pregunta */
     const nuevas = [...ahora].filter(i => !antes.has(i)); if (nuevas.length && nuevas.length <= 8) setAviso(nuevas); /* muchas de golpe (restaurar una copia, importar): se ven con la marca !h */ }, [V]);
-  const up = useCallback(fn => { const p = ref.current, n = fn(p); if (n === p) return; const err = permiso(p, n, pmRef.current); if (err) { setToast(err); return; } const d = describir(p, n); let n2 = n.log === p.log ? n : { ...n, log: p.log };
+  const up = useCallback(fn => { const p = ref.current; let n = fn(p); if (n === p) return; if (n.operarios === opsVR.current) n = { ...n, operarios: p.operarios }; /* lo calculado sobre la vista (Planificar) no cambia los operarios guardados */ const err = permiso(p, n, pmRef.current); if (err) { setToast(err); return; } const d = describir(p, n); let n2 = n.log === p.log ? n : { ...n, log: p.log };
     if (d) { const yo = yoRef.current, now = Date.now(), log = p.log || [], junta = log[0] && log[0].uid === yo.id && log[0].k === d.k && now - log[0].ts < 90000, e = { id: junta ? log[0].id : now + '-' + E.uid(), ts: now, uid: yo.id, email: yo.email || '', quien: yo.nombre, k: d.k, txt: d.txt }; n2 = { ...n2, log: junta ? [e, ...log.slice(1)] : [e, ...log].slice(0, 300) }; }
     local.current = true; hist.current = [...hist.current.slice(-39), { s: p, txt: d ? d.txt : 'último cambio' }]; fut.current = []; setNf(0); ref.current = n2; setS(n2); setNh(hist.current.length); db.escribir(p, n2, setToast); }, []);
   const undo = useCallback(() => { const h = hist.current.pop(); if (!h) return; const p = ref.current; fut.current.push({ s: p, txt: h.txt }); ref.current = h.s; setS(h.s); setNh(hist.current.length); setNf(fut.current.length); db.escribir(p, h.s, setToast); setToast('Deshecho: ' + h.txt.slice(0, 120)); }, []);
@@ -5429,7 +5440,7 @@ export function App({ db, ses, S0 }) {
   const NE = useMemo(() => stock && stock.items ? E.necesidades(S, stock.items) : null, [S.tareas, S.fichas, S.proyectos, S.cfg, stock]);
   const STK = useMemo(() => E.stkIdx(stock), [stock]);   // ítems de StockApp con su precio y el dólar, para el costo de material
   const fijas = TABS_TEL.filter(k => tabs.some(t => t[0] === k)).slice(0, 4); const irA = k => { setMas(false); setTab(k); try { history.replaceState(null, '', '#' + k); } catch (e) { } };
-  return <Ctx.Provider value={{ S, V, up, ui, ses, pm, tema, cambiarTema, stock, NE, STK }}>
+  return <Ctx.Provider value={{ S, Sg, V, up, ui, ses, pm, tema, cambiarTema, stock, NE, STK }}>
     <div className="app" style={{ '--accent': S.cfg.accent }}>
       <header className="top">
         <h1><Logo />Producción<span>App</span></h1>

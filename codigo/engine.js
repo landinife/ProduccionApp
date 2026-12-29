@@ -1239,7 +1239,7 @@ export function seguidasDe(S, t) {
   return { k, nombre: nomBase(t.nombre), cant: cantDe(base), otras: lista, total: lista.reduce((a, x) => a + x.cant, 0) + cantDe(base), rep: t.tipo === 'rep' };
 }
 // Seguir con… (17/12): al finalizar una tarea, por cada operario que la hacía: su próxima tarea programada (la de inicio más temprano)
-// o, si no tiene ninguna, sugerencias de tareas SIN operario de su operación principal (nivel 1) y después de la secundaria (nivel 2),
+// o, si no tiene ninguna, sugerencias de tareas SIN operario de su operación principal (nivel 1), después de la secundaria (nivel 2) y de la terciaria (nivel 3),
 // separadas en Repuestos / Proyectos / Post Venta / Taller. Quedan afuera: grupos, tercerizadas, frenadas, de proyectos terminados
 // y las que esperan a otra pieza sin terminar.
 export const CLASES_SIG = [['rep', 'Repuestos'], ['proy', 'Proyectos'], ['pv', 'Post Venta'], ['tl', 'Taller']];
@@ -1284,12 +1284,12 @@ export function siguienteDe(S, tId) {
     const prox = mias.filter(x => !x.frenada).sort((a, b) => (a.inicio || '9') < (b.inicio || '9') ? -1 : (a.inicio || '9') > (b.inicio || '9') ? 1 : 0);
     if (prox.length) return { op, nombre: o.nombre, sigue: item(prox[0]), luego: prox.slice(1, 3).map(item), sug: null };
     const sinOp = S.tareas.filter(x => !(x.ops || []).length && esPend(x) && x.operacionId && libre(x));
-    const sug = [o.op1, o.op2 && o.op2 !== o.op1 ? o.op2 : null].map((opId, i) => { if (!opId) return null;
+    const sug = opsDeOp(o).map(opId => {
       const todas = sinOp.filter(x => x.operacionId === opId).map(item), rep = repetidas(todas), veces = {}; rep.forEach(r => { veces[r.k] = r.l.length; });
       todas.forEach(it => { it.veces = veces[it.k] || 0; });
-      return { nivel: i + 1, operacionId: opId, rep,
+      return { nivel: nivelOp(o, opId), operacionId: opId, rep,
         clases: CLASES_SIG.map(([k, nom]) => { const l = todas.filter(x => x.clase === k).sort(ord); return { k, nom, n: l.length, l, grupos: agrupar(l) }; }).filter(c => c.l.length) }; }).filter(Boolean);
-    return { op, nombre: o.nombre, sigue: null, luego: [], sug, sinOps: !o.op1 && !o.op2 };
+    return { op, nombre: o.nombre, sigue: null, luego: [], sug, sinOps: !opsDeOp(o).length };
   }).filter(Boolean);
   return res.length ? { tId: t.id, tNombre: nomBase(t.nombre), fin: t.finReal || null, ops: res } : null;
 }
@@ -1791,12 +1791,15 @@ export function autoCompletar(S, t, conHoras) {
   }
   return r;
 }
-// a quién darle la tarea: operarios con esa operación como principal o secundaria, y desde cuándo podrían
+// 29/12: cada operario puede tener hasta tres operaciones: Principal (op1), Secundaria (op2) y Terciaria (op3)
+export const opsDeOp = o => [...new Set([o.op1, o.op2, o.op3].filter(Boolean))];
+export const nivelOp = (o, opId) => !opId ? 0 : o.op1 === opId ? 1 : o.op2 === opId ? 2 : o.op3 === opId ? 3 : 0;   // 0 = no la hace
+// a quién darle la tarea: operarios con esa operación como principal, secundaria o terciaria, y desde cuándo podrían
 export function recomendar(S, t) {
   if (!t.operacionId) return [];
   const sin = { ...S, tareas: S.tareas.filter(x => x.id !== t.id) }, tu = t.turno || 'normal', out = [];
   S.operarios.filter(o => o.activo).forEach(o => {
-    const nivel = o.op1 === t.operacionId ? 1 : o.op2 === t.operacionId ? 2 : 0; if (!nivel) return;
+    const nivel = nivelOp(o, t.operacionId); if (!nivel) return;
     const ini = primerLibre(sin, [o.id], tu, t); const w = addWork(S, ini, Number(t.hh) || 0, tu, [o.id]);
     out.push({ op: o.id, nombre: o.nombre, nivel, ini, fin: w.ok ? w.end : null });
   });
@@ -1853,7 +1856,7 @@ export function predHojas(S, t) {
 const finPreds = (S, ids) => ids.reduce((a, p) => { const pt = S.tareas.find(x => x.id === p); if (!pt) return a; const f = pt.estado !== 'terminada' ? (pt.inicio ? finOf(S, pt) : null) : finTerc(pt); return f && (!a || f > a) ? f : a; }, null);
 // ---- Planificar un proyecto completo ----
 // Toma las piezas pendientes del proyecto, respeta las dependencias (preds, etapas y piezas hijas) y le da cada una
-// al operario (con esa operación como principal o secundaria) que la termine antes, detrás de lo que ya tiene en marcha.
+// al operario (con esa operación como principal, secundaria o terciaria) que la termine antes, detrás de lo que ya tiene en marcha.
 // Horas: las cargadas en la ventana o las de la pieza; si no tiene, no la planifica y la pide en "faltan" (el resto se planifica igual).
 // horas = { idTarea: horas } con lo que el usuario cargó para las piezas nuevas.
 // Por defecto solo planifica las pendientes que todavía no tienen día ni operario (las ya planificadas quedan donde están);
@@ -1869,8 +1872,8 @@ export function planificarGrupo(S, filtro, horas = {}, opts = {}) {
   const c = idx(S), nomOp = id => (S.operaciones.find(o => o.id === id) || {}).nombre || '?';
   const opDeT = t => t.operacionId || autoCompletar(S, t, false).operacionId || '';
   // opts.op: si viene una operación, solo se planifican las piezas de esa operación (las demás no estorban)
-  // opts.operarios (27/11): solo entran las piezas que alguno de los operarios elegidos puede hacer (su operación principal o secundaria)
-  const capaz = t => !(opts.operarios && opts.operarios.length) || S.operarios.some(o => opts.operarios.includes(o.id) && o.activo && (o.op1 === opDeT(t) || o.op2 === opDeT(t)));
+  // opts.operarios (27/11): solo entran las piezas que alguno de los operarios elegidos puede hacer (su operación principal, secundaria o terciaria)
+  const capaz = t => !(opts.operarios && opts.operarios.length) || S.operarios.some(o => opts.operarios.includes(o.id) && o.activo && nivelOp(o, opDeT(t)) > 0);
   const pend = S.tareas.filter(t => filtro(t) && isLeaf(S, t.id) && esPend(t) && !t.tercerizada && !estaFrenada(t) && !t.sinFecha && (opts.todas || !t.inicio || !t.ops.length) && (!opts.op || opDeT(t) === opts.op) && capaz(t));
   const faltan = [], noPudo = [], hhDe = {}, opDe = {}, origen = {}, elig = {};
   // 15/12: opts.excluir = piezas que el usuario destildó: no se planifican (quedan en "excluidas" para volver a tildarlas)
@@ -1882,10 +1885,10 @@ export function planificarGrupo(S, filtro, horas = {}, opts = {}) {
     hhDe[t.id] = h;
     const op = t.operacionId || autoCompletar(S, t, false).operacionId || '';
     opDe[t.id] = op;
-    elig[t.id] = op ? S.operarios.filter(o => o.activo && (o.op1 === op || o.op2 === op)).map(o => ({ o, nivel: o.op1 === op ? 1 : 2 })) : [];
+    elig[t.id] = op ? S.operarios.filter(o => o.activo && nivelOp(o, op) > 0).map(o => ({ o, nivel: nivelOp(o, op) })) : [];
     // opts.forzar: { idPieza: idOperario } fija el operario elegido a mano (aunque no tenga esa operación); el resto se recalcula alrededor
     const fz = opts.forzar && opts.forzar[t.id], of = fz && S.operarios.find(o => o.id === fz && o.activo);
-    if (of) elig[t.id] = [{ o: of, nivel: of.op1 === op ? 1 : of.op2 === op ? 2 : 3 }];
+    if (of) elig[t.id] = [{ o: of, nivel: nivelOp(of, op) || 4 }];
     // opts.operarios (27/11): solo se usan los operarios elegidos (si no hay un operario forzado a mano)
     if (opts.operarios && opts.operarios.length && !of) elig[t.id] = elig[t.id].filter(e => opts.operarios.includes(e.o.id));
     if (!elig[t.id].length) noPudo.push({ id: t.id, nombre: t.nombre, motivo: op ? `nadie tiene "${nomOp(op)}" como operación` : 'no tiene operación' });
