@@ -1130,9 +1130,9 @@ function LotesDlg({ onClose }) {
 }
 function Resumen() {
   const { S, V, up, ui } = useApp();
-  const [w0, setW0] = useState(() => E.today());   // la semana arranca siempre en hoy (primera columna)
+  const [w0, setW0] = useState(() => E.addDays(E.today(), -1));   // la semana arranca en ayer (29/12; antes, en hoy)
   const [fp, setFp] = useState(''); const [fo, setFo] = useState(''); const [vista, setVista] = useState('sem'); const [vp, setVp] = useVistaProc();
-  const days = [0, 1, 2, 3, 4, 5, 6].map(i => E.addDays(w0, i)); const hoy = E.today();
+  const days = [0, 1, 2, 3, 4, 5, 6].map(i => E.addDays(w0, i)); const hoy = E.today(), ayer = E.addDays(hoy, -1);
   const ops = S.operarios.filter(o => o.activo);
   const setExtra = (op, d, v, modo) => up(s => E.setExtraDia(s, op, d, v, modo));
   const nuevaExtra = (op, d) => up(s => E.setExtraDia(s, op, d, 2, s.tareas.some(t => t.ops.includes(op) && t.turno === 'extra' && t.estado !== 'terminada') ? 'aparte' : 'sigue'));
@@ -1215,7 +1215,7 @@ function Resumen() {
         <div className="row">
           {vista !== 'cal' && <><button className="btn" onClick={() => setW0(E.addDays(w0, -7))} aria-label="Semana anterior" title="Semana anterior">«</button>
           {vista === 'sem' && <button className="btn" onClick={() => setW0(E.addDays(w0, -1))} aria-label="Día anterior" title="Día anterior">‹</button>}
-          <button className={'btn' + (w0 === hoy ? ' pri-b' : '')} onClick={() => setW0(hoy)}>Hoy</button>
+          <button className={'btn' + (w0 === ayer ? ' pri-b' : '')} title="Volver a la vista de siempre: ayer es el primer día" onClick={() => setW0(ayer)}>Hoy</button>
           {vista === 'sem' && <input type="date" value={w0} title="Ir a una fecha" aria-label="Ir a una fecha" onChange={e => e.target.value && setW0(e.target.value)} />}
           {vista === 'sem' && <button className="btn" onClick={() => setW0(E.addDays(w0, 1))} aria-label="Día siguiente" title="Día siguiente">›</button>}
           <button className="btn" onClick={() => setW0(E.addDays(w0, 7))} aria-label="Semana siguiente" title="Semana siguiente">»</button></>}
@@ -1245,7 +1245,7 @@ function Resumen() {
           {days.map(d => cell(o, d))}</tr>)}</tbody>
       </CalPagina>
       <p className="legend"><i className="lg g" />con lugar <i className="lg y" />completo <i className="lg r" />sobrecargado {LG_HUE} (tocalo para llenarlo) · N turno normal · E horas extra (sigue: continúa lo del turno normal ese día; aparte: otro trabajo) · arrastrá una tarea para moverla de día o de operario · si la pasás de extra a normal (o al revés) en el mismo operario, lo anterior queda y sigue desde ese día; también con el + de la celda</p>
-      </> : vista === 'cap' ? <Capacidad w0={w0} irA={d => { setW0(d); setVista('sem'); }} /> : <CalGeneral />}
+      </> : vista === 'cap' ? <Capacidad w0={w0 === ayer ? hoy : w0} irA={d => { setW0(d); setVista('sem'); }} /> : <CalGeneral />}
     </section>
     <MaterialCard />
     {(() => { const repA = new Set(S.tareas.filter(t => t.tipo === 'rep' && !t.parentId && V.D[t.id].estado !== 'terminada').map(t => t.id)), proyA = new Set(S.proyectos.filter(x => !x.terminado).map(x => x.id));
