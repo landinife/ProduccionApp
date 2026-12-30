@@ -489,7 +489,8 @@ export function nextFree(S, op, turno, ops, tarea) {   // tarea (opcional): si e
 // Devuelve { ini, tras: la tarea que queda justo antes, chico: { ini, h } = el hueco más grande salteado porque no entraba entera (o null),
 // sig: la tarea planificada que queda después (o null: va al final), viejo: fin de la última finalizada si quedó fuera de los 2 días (o null) }.
 // desdeAhora (23/12): para recomendar o asignar algo que todavía no se hizo; no busca hacia atrás.
-export function pegadoA(S, ops, turno, sinId, tarea, desdeAhora = false) {
+// desde (30/12): fecha y hora desde donde buscar, ya calculada (base de una llamada anterior): la usa pegarLote.
+export function pegadoA(S, ops, turno, sinId, tarea, desdeAhora = false, desde = null) {
   const los = (ops || []).filter(Boolean); if (!los.length) return null;
   const tar = tarea || S.tareas.find(x => x.id === sinId), now = nowDT();
   const S2 = sinId ? { ...S, tareas: S.tareas.filter(x => x.id !== sinId) } : S;
@@ -501,6 +502,8 @@ export function pegadoA(S, ops, turno, sinId, tarea, desdeAhora = false) {
   if (marcha.size) base = nextFree({ ...S2, tareas: S2.tareas.filter(t => marcha.has(t.id) || !t.ops.some(o => los.includes(o))) }, los[0], turno, los, tar);
   else if (hechas.length) { const f = hechas.reduce((a, x) => x.fin > a ? x.fin : a, ''); if (f < lim + 'T00:00') viejo = f; else base = abiertas.length && f > now ? now : f; }
   if (desdeAhora && base < now) base = now;
+  if (desde) base = desde;
+  const base0 = base;
   const fp = tar ? finPreds(S2, predHojas(S2, tar)) : null; if (fp && fp > base) base = fp;
   const dur = (Number(tar && tar.hh) || 0) / los.length; let cur = normStart(S2, base, turno, los), chico = null;
   for (let g = 0; g <= abiertas.length; g++) {
@@ -509,7 +512,32 @@ export function pegadoA(S, ops, turno, sinId, tarea, desdeAhora = false) {
     const ni = normStart(S2, p.reduce((a, x) => x.fin < a ? x.fin : a, p[0].fin), turno, los); if (ni > cur) cur = ni; else { const m = normStart(S2, p.reduce((a, x) => x.fin > a ? x.fin : a, cur), turno, los); if (m <= cur) break; cur = m; }
   }
   const antes = mias.filter(x => x.fin <= cur), desp = abiertas.filter(x => x.ini >= cur);
-  return { ini: cur, tras: antes.length ? antes.reduce((a, x) => x.fin > a.fin ? x : a).t : null, chico, viejo, sig: desp.length ? desp.reduce((a, x) => x.ini < a.ini ? x : a).t : null };
+  return { ini: cur, base: base0, tras: antes.length ? antes.reduce((a, x) => x.fin > a.fin ? x : a).t : null, chico, viejo, sig: desp.length ? desp.reduce((a, x) => x.ini < a.ini ? x : a).t : null };
+}
+// «Pegar a la anterior» para varias tareas juntas (30/12, Editar en lote). Cada grupo de tareas con los mismos operarios y turno va por su lado:
+// seguidas = todo el grupo junto, una detrás de la otra, en el primer hueco donde entra completo; si no, cada tarea al primer hueco donde entra ella.
+// Solo ubica tareas sin empezar, con operario y no frenadas; las del lote entre sí respetan sus predecesoras. No mueve lo ya planificado.
+// Devuelve { S, ids: las que ubicó, pegs: [{ ops, n, ini, fin, tras, sig, chico, viejo }] }, un dato por grupo.
+export function pegarLote(S, ids, seguidas = true) {
+  const ts = ids.map(id => S.tareas.find(t => t.id === id)).filter(t => t && t.ops.length && esPend(t) && !estaFrenada(t) && isLeaf(S, t.id));
+  if (!ts.length) return { S, ids: [], pegs: [] };
+  const del = new Set(ts.map(t => t.id)); let S2 = { ...S, tareas: S.tareas.map(t => del.has(t.id) ? { ...t, inicio: null, empuje: null } : t) };
+  const pr = {}; ts.forEach(t => { pr[t.id] = predHojas(S2, t); });
+  const orden = [], puestas = new Set(); let faltan = ts.slice();   // en el orden recibido, pero nunca antes que una predecesora del mismo lote
+  while (faltan.length) { const t = faltan.find(x => !pr[x.id].some(p => del.has(p) && !puestas.has(p))) || faltan[0]; orden.push(t); puestas.add(t.id); faltan = faltan.filter(x => x !== t); }
+  const gs = new Map(); orden.forEach(t => { const k = [...t.ops].sort().join('+') + '|' + (t.turno || 'normal'); if (!gs.has(k)) gs.set(k, []); gs.get(k).push(t); });
+  const bloque = l => ({ id: '__lote', ops: l[0].ops, turno: l[0].turno, hh: l.reduce((a, t) => a + (Number(t.hh) || 0), 0), operacionId: new Set(l.map(t => t.operacionId)).size === 1 ? l[0].operacionId : '',
+    preds: [...new Set(l.flatMap(t => pr[t.id]))].filter(p => !l.some(t => t.id === p)) });
+  const G = [...gs.values()].map(l => ({ l, b: pegadoA(S2, l[0].ops, l[0].turno, null, { ...bloque(l), preds: [] }) })), pegs = [];   // desde dónde buscar: se calcula antes de ubicar nada
+  G.forEach(({ l, b }) => {
+    const { ops, turno } = l[0], poner = (t, ini) => { S2 = patchTask(S2, t.id, { inicio: ini }, true); return S2.tareas.find(x => x.id === t.id); };
+    let pg = null;
+    if (seguidas) { pg = pegadoA(S2, ops, turno, null, bloque(l), false, b.base); let cur = pg.ini; l.forEach(t => { cur = finOf(S2, poner(t, cur)) || cur; }); }
+    else l.forEach(t => { const p = pegadoA(S2, ops, turno, null, { ...bloque([t]), id: t.id }, false, b.base); if (!pg || p.ini < pg.ini) pg = p; poner(t, p.ini); });
+    const fin = l.map(t => S2.tareas.find(x => x.id === t.id)), ini = fin.reduce((a, t) => !a || t.inicio < a ? t.inicio : a, null);
+    pegs.push({ ...pg, ops, n: l.length, ini, fin: fin.reduce((a, t) => { const f = finOf(S2, t); return f && f > a ? f : a; }, ''), viejo: b.viejo });
+  });
+  return { S: S2, ids: orden.map(t => t.id), pegs };
 }
 // Primer hueco libre desde ahora en que la tarea entra entera (23/12): lo usan los recomendados, «Dar a operario…» y la columna Operarios.
 // Sin horas cargadas no se sabe si entra: va al final de la cola, como antes.

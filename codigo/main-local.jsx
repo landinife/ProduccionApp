@@ -119,7 +119,8 @@ const conHuecoDemo = S => {
   const T = (id, nom, hh, d) => ({ ...E.blankTask('rep'), id, orden: 'Ov 5800-1', cliente: 'Demo', nombre: nom, cant: 1, operacionId: 'k3', ops: ['o94'], turno: 'normal', creada: E.today(), hh, inicio: d ? E.normStart(S, d + 'T00:00', 'normal', []) : null });
   return { ...S, operarios: [...S.operarios, { id: 'o94', nombre: 'Demo Hueco', activo: true, op1: 'k3' }], tareas: [...S.tareas,
     { ...T('hu-0', 'TPFR-200-110-020-0089 Pieza en curso hoy', 8.5, E.today()), estado: 'en proceso', crono: { acum: 0, desde: E.normStart(S, E.today() + 'T00:00', 'normal', []) } },
-    T('hu-1', 'TPFR-200-110-020-0090 Tapa demo', 0.63, d1), T('hu-2', 'TPFR-200-110-020-0091 Eje demo planificado', 2.5, d2), T('hu-3', 'TPFR-200-110-020-0092 Pieza para el hueco', 2), T('hu-4', 'TPFR-200-110-020-0093 Pieza larga', 12)] };
+    T('hu-1', 'TPFR-200-110-020-0090 Tapa demo', 0.63, d1), T('hu-2', 'TPFR-200-110-020-0091 Eje demo planificado', 2.5, d2), T('hu-3', 'TPFR-200-110-020-0092 Pieza para el hueco', 2), T('hu-4', 'TPFR-200-110-020-0093 Pieza larga', 12),
+    ...[1, 2, 3].map(i => ({ ...T('hu-l' + i, `TPFR-200-110-020-01${i}5 Pieza de lote ${i} (ejemplo)`, i), ops: [] }))] };   // 30/12: para «Pegar a la anterior» en Editar en lote
 };
 // Vista previa de Rearmar tramos (21/12): operario «Demo Fresa» con una pieza frenada 3 veces que no quedó partida (como antes del arreglo)
 const conFrenadasDemo = S => {

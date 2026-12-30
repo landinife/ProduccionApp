@@ -2099,3 +2099,7 @@ button.hf { cursor: pointer; } button.hf:not(:disabled):hover, button.hf:focus-v
 /* 30/12: Gantt, padre con piezas en proceso adentro: tramo naranja y cantidad en la fila contraída (el nombre usa .enproc-row) */
 .g-ep { position: absolute; top: 11px; height: 8px; border-radius: 2px; background: var(--enproc); pointer-events: none; }
 .g-lab .g-epn { color: var(--enproc); font-weight: 600; }
+
+/* 30/12: «Pegar a la anterior» en Editar en lote */
+.lote-ini .ini-bts { flex-wrap: wrap; }
+.lote-peg .hint { margin-top: 0; }
