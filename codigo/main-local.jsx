@@ -186,5 +186,11 @@ const conSeccDemo = S => {
 };
 // Vista previa del 30/12 (tercera parte): fecha de venta en los repuestos de ejemplo (algunos quedan sin fecha)
 const conVentaDemo = S => ({ ...S, tareas: S.tareas.map((t, i) => t.tipo === 'rep' && !t.parentId && t.fechaVenta === undefined && i % 4 ? { ...t, fechaVenta: E.addDays(t.creada || E.today(), -(2 + i % 9)) } : t) });
-const db = { inicial: () => conVentaDemo(conApellidos(conSeccDemo(conEnProcDemo(conPlanillaDemo(conReducidaDemo(conTallerDemo(conProcDemo(conFrenadasDemo(conHuecoDemo(conSupDemo(conLote7Demo(conLoteDemo(conSigDemo(conRecetas(conMaterial(loadState())))))))))))))))), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
+// 30/12: repuestos repetidos, como los casos reales (cambió la forma de la descripción, o la planilla trajo un 0 adelante)
+const conRepeDemo = S => S.tareas.some(t => t.id === 'rpd1') ? S : { ...S, tareas: [...S.tareas, ...[
+  ['rpd1', 'Ov 4686-1', 'Cliente Demo B', 'TPFR-004-401-0499 - Buje de Pateador (090100379 / 15273)', 50, ''], ['rpd2', 'Ov 4686-1', 'Cliente Demo B', 'TPFR-004-401-0499 (090100379 / 15273) Buje de Pateador', 50, '2026-12-03'],
+  ['rpd3', 'OV-2', 'Avícola Demo', '0 Rectificado par de ejes arrastradores', 1, ''], ['rpd4', 'OV-2', 'Avícola Demo', 'Rectificado par de ejes arrastradores', 1, '2026-06-23'],
+  ['rpd5', 'Ov 4725-10', 'Ávila Demo', 'TPFR-004-003-0253 (3961619) Rolo Evisceradora', 24, '2026-12-17'], ['rpd6', 'Ov 4725-2', 'Ávila Demo', 'TPFR-004-003-0253 (3961619) Rolo Evisceradora', 25, '2026-12-01']
+].map(([id, orden, cliente, nombre, cant, fechaVenta]) => ({ ...E.blankTask('rep'), id, orden, cliente, nombre, cant, fechaVenta }))] };
+const db = { inicial: () => conRepeDemo(conVentaDemo(conApellidos(conSeccDemo(conEnProcDemo(conPlanillaDemo(conReducidaDemo(conTallerDemo(conProcDemo(conFrenadasDemo(conHuecoDemo(conSupDemo(conLote7Demo(conLoteDemo(conSigDemo(conRecetas(conMaterial(loadState()))))))))))))))))), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
 createRoot(document.getElementById('root')).render(<App db={db} />);

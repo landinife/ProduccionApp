@@ -2653,3 +2653,26 @@ export function llenarHueco(S, id, op, modo, ini, fin) {
   const S1 = con({ estado: 'en proceso', avance: 0, crono: { acum: 0, desde: ini } });
   return partir(S1, id, { corte: fin, desde: primerLibre(S1, [op], 'ambos', { ...t, hh: falta }) });
 }
+
+// ---- Repuestos repetidos (30/12) ----
+// OV/OC sin distinguir mayúsculas, espacios ni «OV-2» de «OV 2»
+export const claveOrden = o => String(o || '').toLowerCase().replace(/[\s.º°]+/g, '').replace(/^(ov|oc)[-:]+/, '$1');
+// La pieza de un repuesto: su código TPF, o el nombre sin acentos, signos ni el «0» que trae la planilla cuando no hay código
+export const clavePieza = nombre => { const k = claveCod(nombre); return /^TPF/.test(k) ? k : k.replace(/^-+\s*/, '').replace(/^0\s+/, '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); };
+const repArriba = S => S.tareas.filter(t => t.tipo === 'rep' && !t.parentId && !t.entParcial && clavePieza(t.nombre));   // las entregas parciales son parte de la misma orden, no una repetida
+// Ya hay una carga de esta misma pieza en esta misma OV/OC (abierta o finalizada)
+export const yaCargado = (S, t) => { const o = claveOrden(t.orden), k = clavePieza(t.nombre); return o && k ? repArriba(S).find(x => x.id !== t.id && claveOrden(x.orden) === o && clavePieza(x.nombre) === k) || null : null; };
+// dobles: la misma pieza cargada más de una vez en la misma OV/OC, con alguna abierta. otras: la misma pieza abierta en distintas OV/OC. Solo mira: no cambia nada.
+export function repetidosRep(S) {
+  const hijos = id => descendants(S, id).map(i => S.tareas.find(x => x.id === i)).filter(Boolean);
+  const fila = t => { const l = [t, ...hijos(t.id)], hh = l.reduce((a, x) => a + (Number(x.hhReal) || 0) + (x.estado === 'en proceso' && x.crono ? Number(x.crono.acum) || 0 : 0), 0);
+    const hecha = l.some(x => x.estado === 'terminada' || x.estado === 'en proceso' || x.frenada) || hh > 0;
+    return { id: t.id, t, hecha, puntos: (t.estado === 'terminada' ? 1000 : 0) + (hecha ? 500 : 0) + (l.length > 1 ? 50 : 0) + (t.ops.length ? 20 : 0) + (t.inicio ? 10 : 0) + (t.fechaVenta ? 5 : 0) + (t.cliente ? 2 : 0) }; };
+  const juntar = (l, kk) => { const m = new Map(); l.forEach(t => { const k = kk(t); if (!m.has(k)) m.set(k, []); m.get(k).push(t); }); return [...m.entries()]; };
+  const todos = repArriba(S), abierta = t => t.estado !== 'terminada';
+  const dobles = juntar(todos.filter(t => claveOrden(t.orden)), t => claveOrden(t.orden) + '|' + clavePieza(t.nombre)).filter(([, l]) => l.length > 1 && l.some(abierta))
+    .map(([k, l]) => { const filas = l.map(fila).sort((a, b) => b.puntos - a.puntos); return { k, filas, distinta: new Set(l.map(t => Number(t.cant) || 0)).size > 1 }; });   // la primera es la más avanzada o la más completa
+  const otras = juntar(todos.filter(abierta), t => clavePieza(t.nombre)).filter(([, l]) => new Set(l.map(t => claveOrden(t.orden) || t.id)).size > 1)
+    .map(([k, l]) => ({ k, filas: l.map(fila), total: l.reduce((a, t) => a + (restanDe(t) || 0), 0) })).sort((a, b) => b.filas.length - a.filas.length);
+  return { dobles, otras };
+}

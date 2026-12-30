@@ -164,6 +164,9 @@ const AYUDA = [
   { k: ['Lotes planificados'], sirve: 'Muestra los lotes armados en «Editar en lote» que todavía tienen piezas sin cerrar, con cada pieza: código, cantidad, inicio, fin, de dónde viene (proyecto, OV/OC, caso de Post Venta o taller), operario y estado.',
     pasos: ['Tocá el nombre de un lote para abrir o cerrar su lista de piezas.', 'Tocá el código de una pieza para abrir su editor.', '«✔ Cerrar lote» abre la ventana para finalizarlas juntas; «Deshacer lote» solo saca la marca de lote.'],
     ojo: ['Un lote se arma al aplicar «Editar en lote» con fecha de inicio y 2 o más piezas.', 'Al finalizar la última pieza el lote se cierra solo y desaparece de esta lista.', 'Las piezas finalizadas del lote figuran atenuadas.'] },
+  { k: ['Repuestos repetidos'], sirve: 'Encuentra repuestos cargados dos veces, para no fabricarlos de más, y piezas iguales pedidas en varias OV/OC, para fabricarlas juntas.',
+    pasos: ['En «Cargados dos veces» revisá cada grupo: arriba queda la más avanzada o la más completa.', 'Tildá las que sobran, o tocá «Tildar las que sobran».', 'Tocá «Borrar las elegidas» y confirmá.', 'En «Misma pieza en otras OV/OC» podés tocar «Editar en lote» para planificarlas juntas.'],
+    ojo: ['Compara el código TPF; si la pieza no tiene código, el nombre.', 'Las empezadas o finalizadas no se borran desde acá: abrilas con ✎.', 'Si las cantidades son distintas no se tilda sola: puede ser un pedido aparte.', 'Solo compara la pieza de arriba de cada OV/OC, no las piezas de adentro.'] },
   { k: ['Tareas por revisar'], sirve: 'Muestra las piezas que siguen abiertas y que probablemente deberían estar cerradas, con el proyecto, caso, taller u OV/OC al que pertenecen, para cerrarlas o borrarlas de una vez.',
     pasos: ['Arriba elegí «Deberían estar cerradas» (las que el sistema marca) o «Todas las abiertas». Podés filtrar por tipo o buscar por nombre.', 'La columna «Motivo» dice por qué aparece: proyecto terminado o borrado, pieza padre borrada, «Restan 0», sin operario, sin fecha…', 'Tildá las que quieras y tocá «Cerrar las elegidas» (quedan finalizadas, sin día puntual) o «Borrar las elegidas».', 'El lápiz ✎ abre la pieza para revisarla antes de decidir.'],
     ojo: ['Las que se cierran sin haberse fabricado (sin horas reales) no se costean ni entran a ningún promedio.', 'Borrar no está disponible para piezas con hijas: abrilas y borralas desde su editor.', 'Lo abierto de un proyecto terminado no ocupa operarios ni se reprograma, pero sigue figurando acá hasta que lo cierres.', 'Se deshace con ↶ (Deshacer).'] },
@@ -567,6 +570,39 @@ function AbiertasDlg({ onClose }) {
           <td style={{ whiteSpace: 'normal' }}>{x.inicio ? fDT(x.inicio) : <span className="mut">sin fecha</span>}<small className="mut" style={{ display: 'block' }}>creada {x.creada ? x.creada.slice(0, 10).split('-').reverse().join('/') : '—'}</small></td>
           <td style={{ whiteSpace: 'normal', minWidth: 150 }}>{x.motivos.length ? x.motivos.map((m, i) => <span key={i} className={'tag ' + (m.c ? 'bad' : '')} style={{ marginRight: 4, display: 'inline-block', marginBottom: 2 }}>{m.t}</span>) : <span className="mut">—</span>}</td>
           <td><button className="btn sm" title="Abrir la pieza para revisarla" onClick={() => ui.modal({ k: 'task', id: x.id })}>✎</button></td></tr>)}</tbody></table></div>}
+  </Modal>, document.body);
+}
+/* Repuestos repetidos (30/12): la misma pieza cargada dos veces en una OV/OC, y la misma pieza pedida en varias OV/OC */
+function RepetidosDlg({ onClose }) {
+  const { S, V, up, ui } = useApp();
+  const R = useMemo(() => E.repetidosRep(S), [S.tareas]);
+  const [ver, setVer] = useState(() => R.dobles.length || !R.otras.length ? 'dobles' : 'otras'); const [q, setQ] = useState(''); const [sel, setSel] = useState(() => new Set());
+  const ql = q.trim().toLowerCase(), pasa = g => !ql || g.filas.some(x => `${x.t.orden} ${x.t.cliente} ${x.t.nombre}`.toLowerCase().includes(ql));
+  const lista = R[ver].filter(pasa), eleg = R.dobles.flatMap(g => g.filas).filter(x => sel.has(x.id) && !x.hecha);
+  const tog = id => setSel(a => { const b = new Set(a); b.has(id) ? b.delete(id) : b.add(id); return b; });
+  const sobran = R.dobles.filter(g => !g.distinta && pasa(g)).flatMap(g => g.filas.slice(1)).filter(x => !x.hecha);
+  const borrar = () => { const ids = eleg.map(x => x.id), sin = R.dobles.filter(g => g.filas.every(x => ids.includes(x.id)));
+    if (sin.length) { ui.toast(`Dejá al menos una de ${sin[0].filas[0].t.orden}: tildaste todas`); return; }
+    ui.confirmar({ titulo: `¿Borrar ${ids.length} ${ids.length === 1 ? 'repuesto repetido' : 'repuestos repetidos'}?`, si: 'Sí, borrar', peligro: true,
+      texto: `${eleg.slice(0, 6).map(x => x.t.orden + ' ' + x.t.nombre).join(' · ')}${eleg.length > 6 ? ` y ${eleg.length - 6} más` : ''}. La otra carga de cada uno queda. Podés deshacerlo con ↶.`,
+      onSi: () => { up(s => E.borrarAbiertas(s, ids)); setSel(new Set()); ui.toast(`${ids.length} ${ids.length === 1 ? 'repetido borrado' : 'repetidos borrados'}. Podés deshacerlo arriba.`); } }); };
+  const doble = ver === 'dobles';
+  return createPortal(<Modal title="Repuestos repetidos" wide onClose={onClose} foot={doble ? <><button className="btn" disabled={!sobran.length} title="Tilda las que sobran sin empezar y deja la más avanzada o completa de cada una" onClick={() => setSel(new Set(sobran.map(x => x.id)))}>Tildar las que sobran ({sobran.length})</button><span className="sp" /><button className="btn danger" disabled={!eleg.length} onClick={borrar}>Borrar las elegidas{eleg.length ? ` (${eleg.length})` : ''}</button></> : <><span className="sp" /><button className="btn" onClick={onClose}>Listo</button></>}>
+    <div className="row" style={{ flexWrap: 'wrap', gap: 8 }}>
+      <div className="seg"><button className={doble ? 'on' : ''} onClick={() => setVer('dobles')}>Cargados dos veces ({R.dobles.length})</button><button className={doble ? '' : 'on'} onClick={() => setVer('otras')}>Misma pieza en otras OV/OC ({R.otras.length})</button></div>
+      <input id="rpt-q" type="search" placeholder="Buscar pieza, cliente u OV/OC…" value={q} onChange={e => setQ(e.target.value)} style={{ minWidth: 200 }} /></div>
+    <p className="mut">{doble ? 'La misma pieza más de una vez en la misma OV/OC: lo más probable es que sobre una. Las empezadas o finalizadas no se pueden borrar desde acá.' : 'La misma pieza pendiente en órdenes distintas: son pedidos separados, pero conviene fabricarlos juntos.'}</p>
+    {!lista.length ? <p className="mut">{ql ? 'Nada coincide con la búsqueda.' : doble ? 'No hay repuestos cargados dos veces.' : 'No hay piezas repetidas entre las OV/OC abiertas.'}</p> :
+      lista.map(g => <div className="rptg" key={g.k}>
+        <div className="rptg-t"><b>{g.filas[0].t.nombre}</b>{doble ? g.distinta && <span className="tag warn">cantidades distintas: revisar</span> : <><span className="tag">{fN(g.total)} u. en {g.filas.length} órdenes</span><button className="btn sm" onClick={() => { const ids = g.filas.map(x => x.id).filter(id => !V.D[id].parent); if (!ids.length) { ui.toast('Son productos armados: planificá sus piezas'); return; } ui.modal({ k: 'lote', ids }); }}>✎ Editar en lote</button></>}</div>
+        <div className="scroll"><table className="tt"><thead><tr>{doble && <th />}<th /><th>OV/OC</th><th>Cliente</th><th>Pieza</th><th className="num">Cant.</th><th>Fecha de venta</th><th>Estado</th><th>Operario</th><th>Cargada</th></tr></thead>
+          <tbody>{g.filas.map((x, i) => { const d = V.D[x.id] || {}; return <tr key={x.id}>
+            {doble && <td>{x.hecha ? <span className="mut" title="Ya se empezó o se finalizó">🔒</span> : <input type="checkbox" className="selc" aria-label={'Elegir ' + x.t.orden + ' ' + x.t.nombre} checked={sel.has(x.id)} onChange={() => tog(x.id)} />}</td>}
+            <td><button className="btn sm" title="Abrir el repuesto" aria-label="Abrir el repuesto" onClick={() => ui.modal({ k: 'task', id: x.id })}>✎</button></td><td><b>{x.t.orden || 'Sin OV/OC'}</b></td><td>{x.t.cliente || '—'}</td>
+            <td style={{ whiteSpace: 'normal', minWidth: 200 }}>{x.t.nombre}{doble && i === 0 && <span className="tag ok" style={{ marginLeft: 6 }}>{x.hecha ? 'la más avanzada' : 'conviene dejar esta'}</span>}</td>
+            <td className="num">{x.t.cant}</td><td>{x.t.fechaVenta ? fFecha(x.t.fechaVenta) : '—'}</td><td>{estTxt(d.estado || x.t.estado)}</td>
+            <td style={{ whiteSpace: 'normal' }}>{(d.ops && d.ops.length ? d.ops : x.t.ops).map(o => opName(S, o)).join(', ') || '—'}</td><td>{x.t.creada ? fFecha(x.t.creada.slice(0, 10)) : '—'}</td>
+</tr>; })}</tbody></table></div></div>)}
   </Modal>, document.body);
 }
 function FechaFinDlg({ ids, sin, onClose }) {
@@ -1329,11 +1365,16 @@ const ordV = (S, V, k, t) => { const r = V.D[t.id] || {};
     case 'real': return r.hhReal || 0;
     case 'avance': return r.avance || 0;
     case 'prioridad': return PRI[t.prioridad] ?? 9;
-    case 'venta': return (V.rootOf(t) || t).fechaVenta || '9999';
-    case 'inicio': return r.inicio || '9999';
-    case 'fin': return r.fin || '9999';
-    default: return valF(S, V, k, t)[0].toLowerCase();
+    case 'venta': return (V.rootOf(t) || t).fechaVenta || null;
+    case 'inicio': return r.inicio || null;
+    case 'fin': return r.fin || null;
+    default: { const v = valF(S, V, k, t)[0]; return v === VACIO ? null : v; }
   } };
+// Comparar dos valores como en Excel (30/12): alfabético sin distinguir mayúsculas ni acentos, «Ov 4725-2» antes que «Ov 4725-10», y las vacías siempre al final
+const COLA = new Intl.Collator('es', { numeric: true, sensitivity: 'base' });
+const cmpOrd = (a, b, d) => a === b ? 0 : a === null ? 1 : b === null ? -1 : d * (typeof a === 'number' && typeof b === 'number' ? a - b : COLA.compare(a, b));
+// Elegir una columna para ordenar: la anterior queda como segundo criterio (Fecha de Venta y después Cliente = por cliente y, dentro de cada uno, por fecha)
+const ponOrden = (p, k, d) => { const s = p.s; return { ...p, s: d ? { k, d, ...(s && s.k !== k ? { k2: s.k, d2: s.d } : s && s.k2 ? { k2: s.k2, d2: s.d2 } : {}) } : s && s.k2 && s.k2 !== k ? { k: s.k2, d: s.d2 } : null }; };
 // Orden de la lista de valores: números y fechas en orden natural, "(vacías)" al final
 const cmpVal = k => (a, b) => { if (a === VACIO) return 1; if (b === VACIO) return -1;
   if (k === 'inicio' || k === 'fin' || k === 'venta') { const d = x => x.split('/').reverse().join(''); return d(a) < d(b) ? -1 : 1; }
@@ -1434,7 +1475,8 @@ function TaskTable({ roots, tipo, vis, collapsed, toggle, orden, universo, conFi
       if (r && activos.some(k => k !== sin)) r = pasa(t, sin) || (V.kids[t.id] || []).some(ok); memo.set(t.id, r); return r; }; return ok; };
   const visF = activos.length ? visCon(null) : vis;
   const so = FL.s && cols.some(c => c[0] === FL.s.k) ? FL.s : null;
-  const ordenF = so ? l => (orden || (x => x))(l).map((t, i) => [t, ordV(S, V, so.k, t), i]).sort((a, b) => (a[1] < b[1] ? -so.d : a[1] > b[1] ? so.d : 0) || a[2] - b[2]).map(x => x[0]) : orden;
+  const so2 = !!(so && so.k2 && cols.some(c => c[0] === so.k2));
+  const ordenF = so ? l => (orden || (x => x))(l).map((t, i) => [t, ordV(S, V, so.k, t), i, so2 ? ordV(S, V, so.k2, t) : 0]).sort((a, b) => cmpOrd(a[1], b[1], so.d) || (so2 ? cmpOrd(a[3], b[3], so.d2) : 0) || a[2] - b[2]).map(x => x[0]) : orden;
   const rows = flatten(roots, V, col, visF, ordenF);
   const verIds = new Set(rows.map(r => r.t.id));
   // Lista de valores de una columna: lo que queda visible con los demás filtros (como en Excel).
@@ -1595,15 +1637,15 @@ function TaskTable({ roots, tipo, vis, collapsed, toggle, orden, universo, conFi
       <span className="sp" /><button className="btn sm danger" onClick={() => ui.confirmar({ titulo: '¿Borrar las tareas seleccionadas?', texto: `Se borran ${vivos.length} tarea${vivos.length === 1 ? '' : 's'}. Podés deshacerlo arriba.`, si: 'Sí, borrar', peligro: true, onSi: borrarSel })}>Borrar</button><button className="btn sm" onClick={() => setSel(new Set())}>Quitar selección</button></div>}
     {(activos.length > 0 || so) && <div className="fbar"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12l-4.6 5.4V13l-2.8 1.4V8.4z" /></svg>
       {activos.map(k => { const c = cols.find(x => x[0] === k); const l = FL.f[k]; return <span key={k} className="fchip"><b>{c[1]}:</b> {l.length <= 2 ? l.join(', ') : `${l.slice(0, 2).join(', ')} y ${l.length - 2} más`}<button title="Quitar este filtro" aria-label={'Quitar filtro de ' + c[1]} onClick={() => ponerF(k, null)}>✕</button></span>; })}
-      {so && <span className="fchip"><b>Orden:</b> {cols.find(x => x[0] === so.k)[1]} {so.d === 1 ? '↑' : '↓'}<button title="Volver al orden normal" aria-label="Quitar orden" onClick={() => setFL(p => ({ ...p, s: null }))}>✕</button></span>}
+      {so && <span className="fchip"><b>Orden:</b> {cols.find(x => x[0] === so.k)[1]} {so.d === 1 ? '↑' : '↓'}{so2 && <> · después {cols.find(x => x[0] === so.k2)[1]} {so.d2 === 1 ? '↑' : '↓'}</>}<button title="Volver al orden normal" aria-label="Quitar orden" onClick={() => setFL(p => ({ ...p, s: null }))}>✕</button></span>}
       <span className="mut">{rows.length} {rows.length === 1 ? 'fila' : 'filas'} a la vista</span><span className="sp" />
       <button className="btn sm" onClick={borrarTodo}>Borrar filtros y orden</button></div>}
     {menu && V.byId[menu.id] && <FilaMenu pos={menu} items={accionesDe(V.byId[menu.id], V.D[menu.id])} onClose={() => setMenu(null)} />}
     {fpop && <FiltroPop key={fpop.k} k={fpop.k} titulo={fpop.titulo} pos={fpop} valores={valoresDe(fpop.k)} elegidos={FL.f[fpop.k] || null} orden={so && so.k === fpop.k ? so.d : 0}
-      onOk={v => { ponerF(fpop.k, v); setFpop(null); }} onOrden={d => { setFL(p => ({ ...p, s: d ? { k: fpop.k, d } : null })); setFpop(null); }} onClose={() => setFpop(null)} />}
+      onOk={v => { ponerF(fpop.k, v); setFpop(null); }} onOrden={d => { setFL(p => ponOrden(p, fpop.k, d)); setFpop(null); }} onClose={() => setFpop(null)} />}
     <div className="scroll xlw"><table className="tt xl" onKeyDown={nav} style={{ width: cols.reduce((a, c) => a + W[c[0]], 0) }}>
     <colgroup>{cols.map(c => <col key={c[0]} style={{ width: W[c[0]] }} />)}</colgroup>
-    <thead><tr>{cols.map((c, i) => <th key={c[0]} className={COL_IZQ.has(c[0]) ? undefined : 'cc'}>{i === 0 && <input type="checkbox" className="selc" aria-label="Seleccionar todas" checked={todos} onChange={() => setSel(todos ? new Set() : new Set(rows.map(r => r.t.id)))} />}<span>{c[1]}</span>{FILTRABLES.has(c[0]) && <button className={'fbtn' + (FL.f[c[0]] ? ' on' : '') + (so && so.k === c[0] ? ' ord' : '')} title={FL.f[c[0]] ? `Filtrado: ${FL.f[c[0]].length} ${FL.f[c[0]].length === 1 ? 'valor' : 'valores'}. Tocá para cambiarlo.` : 'Filtrar u ordenar esta columna'} aria-label={'Filtrar ' + c[1]} onClick={e => abrirF(e, c)}>{so && so.k === c[0] ? (so.d === 1 ? '↑' : '↓') : ''}{FL.f[c[0]] ? <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12l-4.6 5.4V13l-2.8 1.4V8.4z" /></svg> : '▾'}</button>}<i className="rz" title="Arrastrá para ajustar el ancho. Doble clic para volver al ancho original." onPointerDown={e => resize(e, c[0])} onDoubleClick={() => setW(p => ({ ...p, [c[0]]: c[2] }))} /></th>)}</tr></thead>
+    <thead><tr>{cols.map((c, i) => <th key={c[0]} className={COL_IZQ.has(c[0]) ? undefined : 'cc'}>{i === 0 && <input type="checkbox" className="selc" aria-label="Seleccionar todas" checked={todos} onChange={() => setSel(todos ? new Set() : new Set(rows.map(r => r.t.id)))} />}{FILTRABLES.has(c[0]) ? <button className={'thord' + (so && so.k === c[0] ? ' on' : '')} title={'Ordenar por ' + c[1] + (so && so.k === c[0] ? (so.d === 1 ? ' al revés' : ': quitar el orden') : '')} onClick={() => setFL(p => ponOrden(p, c[0], p.s && p.s.k === c[0] ? (p.s.d === 1 ? -1 : 0) : 1))}>{c[1]}</button> : <span>{c[1]}</span>}{FILTRABLES.has(c[0]) && <button className={'fbtn' + (FL.f[c[0]] ? ' on' : '') + (so && so.k === c[0] ? ' ord' : '')} title={FL.f[c[0]] ? `Filtrado: ${FL.f[c[0]].length} ${FL.f[c[0]].length === 1 ? 'valor' : 'valores'}. Tocá para cambiarlo.` : 'Filtrar u ordenar esta columna'} aria-label={'Filtrar ' + c[1]} onClick={e => abrirF(e, c)}>{so && so.k === c[0] ? (so.d === 1 ? '↑' : '↓') : ''}{FL.f[c[0]] ? <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3h12l-4.6 5.4V13l-2.8 1.4V8.4z" /></svg> : '▾'}</button>}<i className="rz" title="Arrastrá para ajustar el ancho. Doble clic para volver al ancho original." onPointerDown={e => resize(e, c[0])} onDoubleClick={() => setW(p => ({ ...p, [c[0]]: c[2] }))} /></th>)}</tr></thead>
     <tbody>
       {rows.length === 0 && <tr><td colSpan={cols.length} className="mut pad">{activos.length ? <>Ninguna tarea cumple los filtros. <button className="lnk sm" onClick={borrarTodo}>Borrar filtros</button></> : 'No hay tareas para mostrar. Cargá una a mano o importá una planilla.'}</td></tr>}
       {rows.map(({ t, depth, hasKids }) => { const r = V.D[t.id]; const oc = tipo === 'rep' && !t.parentId ? E.chipOf(S, V, t).color : null;
@@ -1645,7 +1687,7 @@ function Repuestos() {
   const { S, V, ui } = useApp(); useTopH();   // useTopH: el buscador fijo se pega debajo del encabezado
   const [mes, setMes] = useState(E.today().slice(0, 7)); const [f, setF] = useState({ e: '', c: '', o: '', p: '', q: '' });
   const [vp, setVp] = useVistaProc(); const [plg, togG, setPlg] = usePlegados('rep-grupos', { terminada: true });
-  const roots = S.tareas.filter(t => t.tipo === 'rep' && !t.parentId);
+  const roots = S.tareas.filter(t => t.tipo === 'rep' && !t.parentId); const nDob = useMemo(() => E.repetidosRep(S).dobles.length, [S.tareas]);
   const ord = {}; roots.forEach(r => { (ord[r.orden || 'S/N'] = ord[r.orden || 'S/N'] || []).push(r); });
   const C = { OV: { p: 0, e: 0, t: 0 }, OC: { p: 0, e: 0, t: 0 } };
   Object.entries(ord).forEach(([o, rs]) => { const c = C[/^\s*OC/i.test(o) ? 'OC' : 'OV'], es = rs.map(r => V.D[r.id].estado);
@@ -1684,7 +1726,7 @@ function Repuestos() {
         {sel('p', [['alta', 'Alta'], ['media', 'Media'], ['baja', 'Baja']], 'Toda prioridad')}
       </div><div className="row">
         <button className="btn" onClick={() => ui.tab('tiempos')}>Historial de tiempos →</button>
-        <VistaSel v={vp} set={setVp} /><button className="btn" onClick={() => ui.modal({ k: 'imp', mode: 'rep' })}>Importar .xlsx</button><button className="btn" onClick={() => ui.modal({ k: 'plan', alcance: 'rep' })}>Planificar repuestos</button>
+        <VistaSel v={vp} set={setVp} /><button className="btn" onClick={() => ui.modal({ k: 'imp', mode: 'rep' })}>Importar .xlsx</button><button className="btn" onClick={() => ui.modal({ k: 'plan', alcance: 'rep' })}>Planificar repuestos</button><button className={'btn' + (nDob ? ' rptb' : '')} title={nDob ? `${nDob} ${nDob === 1 ? 'pieza cargada' : 'piezas cargadas'} más de una vez en la misma OV/OC` : 'Buscar repuestos cargados dos veces o pedidos en varias OV/OC'} onClick={() => ui.modal({ k: 'repetidos' })}>Buscar repetidos{nDob ? ` (${nDob})` : ''}</button>
         <button className="btn pri-b" onClick={() => ui.modal({ k: 'task', draft: E.blankTask('rep') })}>+ Repuesto</button>
       </div></div>
       {(() => { const corre = id => E.corriendo(V.byId[id]) || (V.kids[id] || []).some(c => corre(c.id));
@@ -2436,8 +2478,11 @@ function TaskEditor({ id, draft, onClose }) {
         setProcs(l => fo.slice(1).map((o, i) => ({ operacionId: o.operacionId, nom: o.nom || (l[i] || {}).nom || '', op: (l[i] || {}).op || '', hh: hu(o) || (l[i] || {}).hh || '' }))); if (!procsF) ui.toast(`La ficha tiene ${fo.length} operaciones: se cargaron como procesos de la pieza`); setProcsF(true); }
       else if (hu(fo[0]) && !hhTocado && !(a.hh > 0)) a.hh = hu(fo[0]); }
     if (Object.keys(a).length) setT(p => ({ ...p, ...a })); };
+  const dupOk = useRef(false);   // ya confirmó que quiere cargarlo repetido
   const save = (conf, meter, aus) => {   // aus: { sin: [operarios a sacar] } o { ok: true } (respuesta al aviso de operario ausente); meter: true = pausar lo que estaba en curso a la hora de inicio, false = guardar sin pausar (sin dato: pregunta)
     if (!t.nombre.trim()) { ui.toast(esTl ? 'Poné el nombre de la tarea' : 'Poné el nombre de la pieza'); return; }
+    const dup = isNew && !parent && t.tipo === 'rep' && !dupOk.current ? E.yaCargado(S, t) : null;   // 30/12: no cargar dos veces el mismo repuesto
+    if (dup) { ui.confirmar({ titulo: 'Este repuesto ya está cargado', texto: `${dup.orden}${dup.cliente ? ' · ' + dup.cliente : ''}: "${dup.nombre}", ${dup.cant} u., ${estTxt(dup.estado)}. ¿Lo cargás otra vez?`, si: 'Sí, cargarlo igual', onSi: () => { dupOk.current = true; save(conf, meter, aus); } }); return; }
     const pVal = isNew && !parent ? procs.filter(p => p.operacionId) : []; if (pVal.some(p => !(Number(p.hh) > 0))) { ui.toast('Poné las horas de cada proceso'); return; }
     if (pVal.length && !t.operacionId) { ui.toast('Elegí la operación del primer proceso'); return; }
     const pisa = t.estado === 'en proceso' && (isNew || orig.estado !== 'en proceso') && !t.frenada && t.ops.length ? E.enCurso(S, t.ops, t.id, t) : [];   // arranca ahora: avisa si el operario ya tiene otra en curso (las solapables de otra operación no cuentan)
@@ -3544,7 +3589,8 @@ function Importer({ mode, proyId, onClose }) {
      No distingue mayúsculas, espacios, el prefijo "------ " ni el "(parte N)" de las tareas frenadas. */
   const [saltar, setSaltar] = useState(true);
   const limpia = s => String(s || '').replace(/^-+\s*/, '').replace(/\s*\(parte \d+\)\s*$/i, '').toLowerCase().replace(/\s+/g, ' ').trim();
-  const clave = (ctx, nombre) => limpia(ctx) + '|' + limpia(nombre);
+  /* 30/12: en repuestos la pieza se reconoce por su código (o el nombre sin signos): si cambiaba la descripción de la planilla se cargaba de nuevo. */
+  const clave = (ctx, nombre) => mode === 'rep' ? E.claveOrden(ctx) + '|' + E.clavePieza(limpia(nombre)) : limpia(ctx) + '|' + limpia(nombre);
   /* Ruta del árbol: nombres de todos los ancestros, del primer nivel hasta el padre inmediato ("equipo > sección"). */
   const rutaDe = (t, porId) => { const o = []; for (let p = porId.get(t.parentId), g = 0; p && g < 30; p = porId.get(p.parentId), g++) o.unshift(limpia(p.nombre)); return o.join(' > '); };
   /* La misma ruta sin los grupos armados a mano en el Gantt («＋ Grupo», agrupa), que no vienen en la LDM (16/12): una pieza movida a un grupo sigue contando como cargada.
@@ -5529,6 +5575,7 @@ export function App({ db, ses, S0 }) {
       {modal && modal.k === 'tercerizar' && <TercerizarDlg id={modal.id} ids={modal.ids} onClose={close} />}
       {modal && modal.k === 'cierreLote' && <CierreLoteDlg ids={modal.ids} onClose={close} />}
       {modal && modal.k === 'abiertas' && <AbiertasDlg onClose={close} />}
+      {modal && modal.k === 'repetidos' && <RepetidosDlg onClose={close} />}
       {modal && modal.k === 'lotes' && <LotesDlg onClose={close} />}
       {modal && modal.k === 'fechaFin' && <FechaFinDlg ids={modal.ids} sin={modal.sin} onClose={close} />}
       {modal && modal.k === 'retomar' && <RetomarDlg id={modal.id} onClose={close} />}

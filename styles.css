@@ -2103,3 +2103,11 @@ button.hf { cursor: pointer; } button.hf:not(:disabled):hover, button.hf:focus-v
 /* 30/12: «Pegar a la anterior» en Editar en lote */
 .lote-ini .ini-bts { flex-wrap: wrap; }
 .lote-peg .hint { margin-top: 0; }
+
+/* 30/12: ordenar tocando el título de la columna, y ventana de repuestos repetidos */
+.thord { all: unset; cursor: pointer; font: inherit; color: inherit; letter-spacing: inherit; text-transform: inherit; }
+.thord:hover, .thord.on { color: var(--accent); } .thord:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 3px; }
+.btn.rptb { border-color: var(--warn, var(--accent)); color: var(--warn, var(--accent)); }
+.rptg { border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-top: 10px; }
+.rptg-t { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+:root[data-theme="glass"] .fbtn:is(.on, .ord) { background: var(--accent); }
