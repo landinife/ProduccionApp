@@ -168,5 +168,14 @@ const conReducidaDemo = S => {
 // Vista previa del 29/12: apellidos inventados para los operarios de ejemplo (los «Demo …» quedan sin apellido) y una tarea terciaria para Raúl
 const APES = ['Molina', 'Acosta', 'Zapata', 'Benítez', 'Quiroga', 'Ferreyra', 'Ibarra', 'Domínguez', 'Vera', 'Luna'];
 const conApellidos = S => ({ ...S, operarios: S.operarios.map((o, i) => o.nom !== undefined ? o : /^Demo /.test(o.nombre) ? { ...o, nom: o.nombre, apellido: '' } : APES[i] ? { ...o, nom: o.nombre, apellido: APES[i], nombre: `${o.nombre} ${APES[i]}`, ...(i === 0 ? { op3: 'k3' } : {}) } : o) });
-const db = { inicial: () => conApellidos(conPlanillaDemo(conReducidaDemo(conTallerDemo(conProcDemo(conFrenadasDemo(conHuecoDemo(conSupDemo(conLote7Demo(conLoteDemo(conSigDemo(conRecetas(conMaterial(loadState()))))))))))))), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
+// Vista previa del 30/12: «ESC-950» con piezas en proceso a dos niveles (una sin fecha) y una pieza partida con la parte 2 pendiente (no debe verse en proceso)
+const conEnProcDemo = S => {
+  const b0 = S.tareas.find(t => /^ESC-120/.test(t.nombre)); if (!b0 || S.tareas.some(t => t.id === 'ep-0')) return S;
+  const T = (id, nombre, parentId, mas) => ({ ...E.blankTask('proy', b0.proyId), id, nombre, parentId, creada: E.today(), operacionId: b0.operacionId, ...mas });
+  const ini = E.normStart(S, E.today() + 'T00:00', 'normal', []);
+  return { ...S, tareas: [...S.tareas, T('ep-0', 'ESC-950 Varios niveles (ejemplo)', null, { hh: 0, operacionId: '' }), T('ep-1', 'Mecanizado', 'ep-0', { agrupa: true, hh: 0, operacionId: '' }),
+    T('ep-2', 'ESC-951 Eje en proceso', 'ep-1', { estado: 'en proceso', hh: 12, inicio: ini, ops: b0.ops }), T('ep-3', 'ESC-952 Eje pendiente', 'ep-1', { hh: 30, inicio: ini }), T('ep-4', 'ESC-953 En proceso sin fecha', 'ep-0', { estado: 'en proceso', hh: 4 }),
+    T('ep-5', 'ESC-960 Partida, resto pendiente (ejemplo)', null, { estado: 'en proceso', partes: true, hh: 8, inicio: ini }), T('ep-6', 'ESC-960 (parte 1)', 'ep-5', { estado: 'terminada', parte: true, hh: 3, hhReal: 3, inicio: ini }), T('ep-7', 'ESC-960 (parte 2)', 'ep-5', { parte: true, hh: 5, inicio: ini })] };
+};
+const db = { inicial: () => conApellidos(conEnProcDemo(conPlanillaDemo(conReducidaDemo(conTallerDemo(conProcDemo(conFrenadasDemo(conHuecoDemo(conSupDemo(conLote7Demo(conLoteDemo(conSigDemo(conRecetas(conMaterial(loadState())))))))))))))), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
 createRoot(document.getElementById('root')).render(<App db={db} />);

@@ -2095,3 +2095,7 @@ button.hf { cursor: pointer; } button.hf:not(:disabled):hover, button.hf:focus-v
 .hf-det { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin-bottom: 10px; } .hf-det .hue-r:first-child { border-top: 0; }
 @media (max-width: 760px) { .hf-t { display: none; } button.hf { min-height: 30px; } }
 .hue-n { margin: 8px 0 4px; }
+
+/* 30/12: Gantt, padre con piezas en proceso adentro: tramo naranja y cantidad en la fila contraída (el nombre usa .enproc-row) */
+.g-ep { position: absolute; top: 11px; height: 8px; border-radius: 2px; background: var(--enproc); pointer-events: none; }
+.g-lab .g-epn { color: var(--enproc); font-weight: 600; }
