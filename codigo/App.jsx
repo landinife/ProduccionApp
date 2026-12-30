@@ -219,7 +219,7 @@ const AYUDA = [
     pasos: ['Elegí el Operario y el Caso de Post Venta (o «Post Venta (en general)»).', 'Cargá «Sale el» y, si querés, la hora de salida; después «Vuelve el» y la hora de regreso.', 'Agregá una nota (opcional) y guardá.'], ojo: [] },
   { k: ['Importar repuestos', 'Importar árbol de piezas'], sirve: 'Carga muchas piezas de una vez desde una planilla de Excel: repuestos con su OV/OC, o el árbol de piezas de un equipo.',
     pasos: ['Elegí el archivo .xlsx o pegá las celdas copiadas desde Excel y tocá «Usar lo pegado».', 'Indicá a qué campo corresponde cada columna de tu planilla («No usar» para las que sobran).', 'Marcá si la primera fila tiene los títulos y poné la fecha de carga de las órdenes.', 'Revisá la tabla: cada fila dice si es Nueva, Repetida o Ya cargada. Tildá o destildá las que querés (Todas / Ninguna).', 'Tocá «Importar».'],
-    ojo: ['Árbol: las secciones Mecanizado, Soldado y Corte Manual se cargan como «solo grupo» (sin trabajo propio).', 'Una pieza se considera repetida solo si coincide su ruta completa (equipo > sección > pieza). Al reimportar con «Saltear» se cargan solo las que faltan.', 'Para cargar también las fichas de material, tildá la casilla correspondiente (hoja Fichas del mismo archivo).', 'Árbol: abajo se listan las piezas del proyecto que no vienen en la LDM (obsoletas por un rediseño o de otro equipo). Para cada una elegís Dejar, Cerrar sin fabricar o Borrar (con sus hijas); se aplica al importar y se deshace con ↶. Las ya empezadas o finalizadas se eligen una por una.'] },
+    ojo: ['Repuestos: la columna «Fecha de venta» también completa la de los repuestos ya cargados, si dejás tildada esa casilla. La «Fecha de carga» es otra cosa: el día en que los pasás a la app.', 'Árbol: las secciones Mecanizado, Soldado y Corte Manual se cargan como «solo grupo» (sin trabajo propio).', 'Una pieza se considera repetida solo si coincide su ruta completa (equipo > sección > pieza). Al reimportar con «Saltear» se cargan solo las que faltan.', 'Para cargar también las fichas de material, tildá la casilla correspondiente (hoja Fichas del mismo archivo).', 'Árbol: abajo se listan las piezas del proyecto que no vienen en la LDM (obsoletas por un rediseño o de otro equipo). Para cada una elegís Dejar, Cerrar sin fabricar o Borrar (con sus hijas); se aplica al importar y se deshace con ↶. Las ya empezadas o finalizadas se eligen una por una.'] },
   { k: ['Importar historial de tiempos'], sirve: 'Carga desde una planilla las fabricaciones pasadas (piezas y horas) para que Tiempos y Costos tenga promedios desde el primer día.',
     pasos: ['Revisá el resumen: fabricaciones, piezas (códigos distintos) y horas en total, de las filas con Estado = Importar.', 'Tocá «Importar».'],
     ojo: ['La planilla tiene las hojas Importar, Tarifas y Materiales. Se elige en Configuración → Datos.'] },
@@ -399,7 +399,7 @@ function permiso(p, n, pm) {
   if (proyProg && !pm.rep && !pm.proy) return 'Este usuario es solo de consulta.';
   return null;
 }
-const CAMPOS = { nombre: 'pieza', cant: 'cantidad', restan: 'lo que resta', material: 'material', peso: 'peso', tiempoFuera: 'descartada del promedio', prioridad: 'prioridad', estado: 'estado', operacionId: 'operación', ops: 'operarios', turno: 'turno', inicio: 'inicio', hh: 'duración', hhReal: 'horas reales', avance: 'avance', entrega: 'entrega', orden: 'OV/OC', cliente: 'cliente', creada: 'fecha de carga', parentId: 'grupo', frenada: 'freno', despachar: 'pieza para despachar', origen: 'origen', motivo: 'motivo', cantEnv: 'cantidad enviada', fechaEnvio: 'fecha de envío', remito: 'N° de remito', destinatario: 'destinatario', remitoOk: 'remito verificado' };
+const CAMPOS = { nombre: 'pieza', cant: 'cantidad', restan: 'lo que resta', material: 'material', peso: 'peso', tiempoFuera: 'descartada del promedio', prioridad: 'prioridad', estado: 'estado', operacionId: 'operación', ops: 'operarios', turno: 'turno', inicio: 'inicio', hh: 'duración', hhReal: 'horas reales', avance: 'avance', entrega: 'entrega', orden: 'OV/OC', cliente: 'cliente', creada: 'fecha de carga', fechaVenta: 'fecha de venta', parentId: 'grupo', frenada: 'freno', despachar: 'pieza para despachar', origen: 'origen', motivo: 'motivo', cantEnv: 'cantidad enviada', fechaEnvio: 'fecha de envío', remito: 'N° de remito', destinatario: 'destinatario', remitoOk: 'remito verificado' };
 const FER2026 = [['01-01', 'Año Nuevo'], ['02-16', 'Carnaval'], ['02-17', 'Carnaval'], ['03-24', 'Día de la Memoria'], ['04-02', 'Veteranos y Caídos en Malvinas'], ['04-03', 'Viernes Santo'], ['05-01', 'Día del Trabajador'], ['05-25', 'Revolución de Mayo'], ['06-15', 'Paso a la Inmortalidad de Güemes'], ['06-20', 'Paso a la Inmortalidad de Belgrano'], ['07-09', 'Día de la Independencia'], ['08-17', 'Paso a la Inmortalidad de San Martín'], ['10-12', 'Respeto a la Diversidad Cultural'], ['11-23', 'Soberanía Nacional'], ['12-08', 'Inmaculada Concepción'], ['12-25', 'Navidad']];
 const NOLAB2026 = [['03-23', 'Día no laborable'], ['07-10', 'Día no laborable'], ['12-07', 'Día no laborable']];
 function describir(p, n) {
@@ -1298,13 +1298,14 @@ function useFiltros(k) {
   const set = fn => { FSTORE[k] = fn(leerF(k)); try { localStorage.setItem(k, JSON.stringify(FSTORE[k])); } catch (e) { } FLIS.forEach(l => l()); };
   return [leerF(k), set];
 }
-const FILTRABLES = new Set(['orden', 'cliente', 'nombre', 'caso', 'cant', 'restan', 'prioridad', 'estado', 'operacion', 'ops', 'turno', 'inicio', 'fin', 'real', 'avance']);
+const FILTRABLES = new Set(['orden', 'cliente', 'venta', 'nombre', 'caso', 'cant', 'restan', 'prioridad', 'estado', 'operacion', 'ops', 'turno', 'inicio', 'fin', 'real', 'avance']);
 const TURNOS = { normal: 'Normal', extra: 'Extra', ambos: 'Normal + extra' };
 // Valores de una fila para el filtro (texto que se ve en la lista). Operarios devuelve uno por operario.
 const valF = (S, V, k, t) => { const r = V.D[t.id] || {}; const rt = V.rootOf(t) || t;
   switch (k) {
     case 'orden': return [rt.orden || VACIO];
     case 'cliente': return [rt.cliente || VACIO];
+    case 'venta': return [rt.fechaVenta ? fFecha(rt.fechaVenta) : VACIO];
     case 'nombre': return [t.nombre || VACIO];
     case 'caso': return [casoDe(S, t) || VACIO];
     case 'cant': return [t.cant === '' || t.cant == null ? VACIO : String(t.cant)];
@@ -1328,13 +1329,14 @@ const ordV = (S, V, k, t) => { const r = V.D[t.id] || {};
     case 'real': return r.hhReal || 0;
     case 'avance': return r.avance || 0;
     case 'prioridad': return PRI[t.prioridad] ?? 9;
+    case 'venta': return (V.rootOf(t) || t).fechaVenta || '9999';
     case 'inicio': return r.inicio || '9999';
     case 'fin': return r.fin || '9999';
     default: return valF(S, V, k, t)[0].toLowerCase();
   } };
 // Orden de la lista de valores: números y fechas en orden natural, "(vacías)" al final
 const cmpVal = k => (a, b) => { if (a === VACIO) return 1; if (b === VACIO) return -1;
-  if (k === 'inicio' || k === 'fin') { const d = x => x.split('/').reverse().join(''); return d(a) < d(b) ? -1 : 1; }
+  if (k === 'inicio' || k === 'fin' || k === 'venta') { const d = x => x.split('/').reverse().join(''); return d(a) < d(b) ? -1 : 1; }
   const na = parseFloat(String(a).replace(',', '.')), nb = parseFloat(String(b).replace(',', '.'));
   if (!isNaN(na) && !isNaN(nb) && /^[\d.,\s%]+$/.test(a + b)) return na - nb;
   return String(a).localeCompare(String(b), 'es', { numeric: true }); };
@@ -1353,7 +1355,7 @@ function FiltroPop({ titulo, k, valores, elegidos, orden, pos, onOk, onOrden, on
   // Como en Excel: si hay texto en el buscador, "Aceptar" deja solo lo que coincide y está tildado
   const aceptar = () => { const elig = (ql ? vis.filter(v => m.has(v.v)) : valores.filter(v => m.has(v.v))).map(v => v.v);
     onOk(elig.length === valores.length ? null : elig); };
-  const az = k === 'cant' || k === 'restan' || k === 'real' || k === 'avance' ? ['Ordenar de menor a mayor', 'Ordenar de mayor a menor'] : k === 'inicio' || k === 'fin' ? ['Ordenar de más antigua a más nueva', 'Ordenar de más nueva a más antigua'] : k === 'prioridad' ? ['Ordenar de alta a baja', 'Ordenar de baja a alta'] : ['Ordenar de A a Z', 'Ordenar de Z a A'];
+  const az = k === 'cant' || k === 'restan' || k === 'real' || k === 'avance' ? ['Ordenar de menor a mayor', 'Ordenar de mayor a menor'] : k === 'inicio' || k === 'fin' || k === 'venta' ? ['Ordenar de más antigua a más nueva', 'Ordenar de más nueva a más antigua'] : k === 'prioridad' ? ['Ordenar de alta a baja', 'Ordenar de baja a alta'] : ['Ordenar de A a Z', 'Ordenar de Z a A'];
   const H = Math.min(450, window.innerHeight - 16), x = Math.max(8, Math.min(pos.x, window.innerWidth - 290)), y = Math.max(8, Math.min(pos.y, window.innerHeight - H - 8));   // que entre siempre en la pantalla
   return createPortal(<div className="fpop" ref={ref} style={{ left: x, top: y, maxHeight: H }} role="dialog" aria-label={'Filtro de ' + titulo}>
     <div className="fpop-t">{titulo}</div>
@@ -1395,7 +1397,7 @@ const GJ_PAL = ['#2F9E9E', '#C17D11', '#7A6FCB', '#D4589A', '#6A9F2E', '#C9A227'
 // Alineación (25/11): estas columnas a la izquierda; el resto de los datos centrados en la celda
 const FIN_ST = { color: 'var(--ok)', fontWeight: 600 };   // la fecha de Fin se escribe en verde en las finalizadas (solo la letra, sin fondo)
 const COL_IZQ = new Set(['orden', 'cliente', 'nombre', 'inicio', 'fin', 'ops']);
-const colsDe = (tipo, S) => [...(tipo === 'rep' ? [['orden', 'OV/OC', 148], ['cliente', 'Cliente', 160]] : []), ['nombre', tipo === 'tl' ? 'Tarea' : 'Pieza', 300], ...(tipo === 'tl' && S && S.proyectos.some(p => p.tl && !p.general) ? [['caso', 'Caso', 150]] : []), ['cant', 'Cant.', 66], ...(tipo === 'rep' ? [['restan', 'Restan', 84]] : []), ['prioridad', 'Prioridad', 108], ['estado', 'Estado', 118], ['operacion', 'Operación', 130], ['ops', 'Operarios', 150], ['turno', 'Turno', 92], ['hh', 'Duración', 132], ['inicio', 'Inicio', 190], ['fin', 'Fin', 190], ['real', 'HH real', 80], ['tot', 'Hijos plan / real', 160], ['avance', 'Avance %', 86]];
+const colsDe = (tipo, S) => [...(tipo === 'rep' ? [['orden', 'OV/OC', 148], ['cliente', 'Cliente', 160], ['venta', 'Fecha de Venta', 168]] : []), ['nombre', tipo === 'tl' ? 'Tarea' : 'Pieza', 300], ...(tipo === 'tl' && S && S.proyectos.some(p => p.tl && !p.general) ? [['caso', 'Caso', 150]] : []), ['cant', 'Cant.', 66], ...(tipo === 'rep' ? [['restan', 'Restan', 84]] : []), ['prioridad', 'Prioridad', 108], ['estado', 'Estado', 118], ['operacion', 'Operación', 130], ['ops', 'Operarios', 150], ['turno', 'Turno', 92], ['hh', 'Duración', 132], ['inicio', 'Inicio', 190], ['fin', 'Fin', 190], ['real', 'HH real', 80], ['tot', 'Hijos plan / real', 160], ['avance', 'Avance %', 86]];
 // Suma de los hijos de un padre (plan y real de todo lo que tiene adentro), sin el trabajo propio del padre
 // ---- Restan (25/11): lo que falta fabricar de un repuesto (entregas parciales) ----
 const conRest = t => E.conRestan(t);
@@ -1555,6 +1557,7 @@ function TaskTable({ roots, tipo, vis, collapsed, toggle, orden, universo, conFi
     switch (k) {
       case 'orden': return !t.parentId ? <EdIn value={t.orden} placeholder="OV-0000" onCommit={v => set(t, { orden: v.trim() })} /> : null;
       case 'cliente': return !t.parentId ? <EdIn value={t.cliente} onCommit={v => set(t, { cliente: v.trim() })} /> : null;
+      case 'venta': return !t.parentId ? <EdIn type="date" title="Fecha de venta (columna Fecha de la planilla)" value={t.fechaVenta || ''} onCommit={v => set(t, { fechaVenta: v || '' })} /> : null;
       case 'nombre': return <div className="tname" style={{ paddingLeft: depth * 14 }}>{conector(t, depth, hasKids)}{hasKids ? <button className="tog" onClick={() => tog(t.id)} aria-label="Desplegar">{col.has(t.id) ? '▸' : '▾'}</button> : <span className="tog" />}<EdIn value={t.nombre} placeholder="(sin nombre)" onCommit={v => set(t, { nombre: v, ...(r.parent ? {} : E.autoCompletar(S, { ...t, nombre: v }, false)) })} />{marcaJunta(t)}</div>;
       case 'caso': return <span className="ro" title={casoDe(S, t)}>{casoDe(S, t) || '—'}</span>;
       case 'cant': return <EdIn className="num" type="number" min="0" value={t.cant} onCommit={v => conRest(t) ? aplicarRestan(S, up, ui, t.id, t.restan, { cant: num(v) }) : set(t, { cant: num(v) })} />;
@@ -2495,6 +2498,7 @@ function TaskEditor({ id, draft, onClose }) {
       {t.tipo === 'rep' && <label title="Lo que falta fabricar (entregas parciales). Vacío = toda la cantidad.">Restan<input id="te-rest" type="number" min="0" value={t.restan ?? ''} placeholder={String(Number(t.cant) || 0)} onChange={e => set('restan', e.target.value === '' ? null : e.target.value)} /></label>}
       {t.tipo === 'rep' && root && <><label>N° de OV/OC<input id="te-ord" value={t.orden} placeholder="OV-0000" onChange={e => set('orden', e.target.value)} /></label>
         <label>Cliente<input id="te-cli" value={t.cliente} onChange={e => set('cliente', e.target.value)} /></label>
+        <label>Fecha de venta<input id="te-fven" type="date" value={t.fechaVenta || ''} onChange={e => set('fechaVenta', e.target.value)} /></label>
         <label>Entrega comprometida<input id="te-ent" type="date" value={t.entrega || ''} onChange={e => set('entrega', e.target.value)} /></label>
         <label>Fecha de carga de la orden<input id="te-cre" type="date" value={t.creada || ''} max={E.today()} onChange={e => set('creada', e.target.value)} /></label></>}
       <label>Prioridad<select id="te-pri" value={t.prioridad} onChange={e => set('prioridad', e.target.value)}><option>alta</option><option>media</option><option>baja</option></select></label>
@@ -3490,9 +3494,15 @@ function SalidasPV({ p }) {
 }
 
 /* ================= IMPORTADOR ================= */
+/* Fecha de una celda (30/12): número de serie de Excel, AAAA-MM-DD o día/mes/año. Devuelve AAAA-MM-DD, '' si está vacía o null si no se entiende. */
+const fechaCelda = x => { const v = String(x == null ? '' : x).trim(); if (!v) return ''; let y, m, d;
+  if (/^\d{5}([.,]\d+)?$/.test(v)) { const f = new Date(Date.UTC(1899, 11, 30) + Math.floor(Number(v.replace(',', '.'))) * 864e5); return f.toISOString().slice(0, 10); }
+  let g = v.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(\D|$)/); if (g) [y, m, d] = [g[1], g[2], g[3]].map(Number);
+  else { g = v.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})(\D|$)/); if (!g) return null; [d, m, y] = [g[1], g[2], g[3]].map(Number); if (y < 100) y += 2000; }
+  const f = new Date(Date.UTC(y, m - 1, d)); return f.getUTCMonth() === m - 1 && f.getUTCDate() === d && y > 1999 && y < 2100 ? f.toISOString().slice(0, 10) : null; };
 function Importer({ mode, proyId, onClose }) {
   const { S, V, up, ui, pm } = useApp();
-  const campos = mode === 'rep' ? [['orden', 'OV/OC'], ['codigo', 'Código (opcional)'], ['nombre', 'Descripción'], ['cant', 'Cantidad'], ['restan', 'Restan (opcional)'], ['cliente', 'Cliente']] : [['n', 'N° (1, 1.1, 1.2…)'], ['codigo', 'Código'], ['cant', 'Cantidad'], ['nombre', 'Descripción (opcional)']];
+  const campos = mode === 'rep' ? [['orden', 'OV/OC'], ['codigo', 'Código (opcional)'], ['nombre', 'Descripción'], ['cant', 'Cantidad'], ['restan', 'Restan (opcional)'], ['cliente', 'Cliente'], ['venta', 'Fecha de venta (opcional)']] : [['n', 'N° (1, 1.1, 1.2…)'], ['codigo', 'Código'], ['cant', 'Cantidad'], ['nombre', 'Descripción (opcional)']];
   const { stock } = useApp(); const [fichasH, setFichasH] = useState(null); const [conFichas, setConFichas] = useState(true);   // hoja Fichas del mismo archivo (la arma la skill de importación)
   const [rows, setRows] = useState(null); const [fecha, setFecha] = useState(E.today()); const [head, setHead] = useState(true); const [map, setMap] = useState({}); const [txt, setTxt] = useState('');
   /* Elegir qué filas nuevas se importan (04/12): quit = filas (índice en data) que se destildaron; noDesp = Post Venta: filas que no se despachan.
@@ -3501,8 +3511,8 @@ function Importer({ mode, proyId, onClose }) {
   const pvImp = mode !== 'rep' && !!(S.proyectos.find(p => p.id === proyId) || {}).pv;   // el árbol se importa a un caso de Post Venta
   const cargar = rs => { setQuit(new Set()); setNoDesp(new Set()); rs = rs.filter(r => r && r.some(c => String(c == null ? '' : c).trim() !== '')); if (!rs.length) { ui.toast('La planilla está vacía'); return; }
     const h = rs[0].map(c => String(c == null ? '' : c).toLowerCase()); const m = {};
-    const pista = { orden: ['ov', 'oc', 'orden'], nombre: ['prod', 'desc', 'nombre'], cant: ['cant'], restan: ['rest', 'pend', 'falt'], cliente: ['client'], codigo: ['cod', 'cód'], n: ['n°', 'nº', 'nro', 'item', 'ítem', 'n'] };
-    campos.forEach(([k], i) => { const j = h.findIndex(c => pista[k].some(p => k === 'n' && p === 'n' ? c.trim() === 'n' : c.includes(p))); m[k] = j >= 0 ? j : (i < rs[0].length && !k.match(/codigo|restan/) ? i : ''); });
+    const pista = { orden: ['ov', 'oc', 'orden'], nombre: ['prod', 'desc', 'nombre'], cant: ['cant'], restan: ['rest', 'pend', 'falt'], cliente: ['client'], venta: ['venta'], codigo: ['cod', 'cód'], n: ['n°', 'nº', 'nro', 'item', 'ítem', 'n'] };
+    campos.forEach(([k], i) => { const j = h.findIndex(c => pista[k].some(p => k === 'n' && p === 'n' ? c.trim() === 'n' : c.includes(p) || (k === 'venta' && c.trim() === 'fecha'))); m[k] = j >= 0 ? j : (i < rs[0].length && !k.match(/codigo|restan|venta/) ? i : ''); });
     setRows(rs); setMap(m); };
   const file = e => { const f = e.target.files[0]; if (!f) return; if (!window.XLSX) { ui.toast('No se pudo cargar el lector de Excel. Probá pegando las celdas.'); return; }
     const fr = new FileReader(); fr.onload = () => { try { const wb = window.XLSX.read(fr.result, { type: 'array' }); const hf = mode !== 'rep' && wb.SheetNames.find(n => n.trim().toLowerCase() === 'fichas'); setFichasH(hf ? window.XLSX.utils.sheet_to_json(wb.Sheets[hf], { defval: '' }) : null); cargar(window.XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: '' })); } catch (err) { ui.toast('No se pudo leer el archivo. Tiene que ser .xlsx, .xls o .csv'); } }; fr.readAsArrayBuffer(f); };
@@ -3556,6 +3566,16 @@ function Importer({ mode, proyId, onClose }) {
       if (c !== (Number(t.cant) || 0) || rq !== E.restanDe(t)) out.push({ id: t.id, orden: t.orden, nombre: t.nombre, cant0: Number(t.cant) || 0, rest0: E.restanDe(t), cant: c, restan: rN == null ? null : rN }); });
     return out; }, [conR, rows, head, map, S.tareas, V]);
   const nCR = actR ? cambiosR.length : 0;
+  /* Fecha de venta (30/12): columna opcional. También completa o corrige la de los repuestos ya cargados (incluso finalizados); una celda vacía o que no se entiende no toca nada. */
+  const conV = mode === 'rep' && map.venta !== '' && map.venta != null;
+  const ventaF = r => conV ? fechaCelda(val(r, 'venta')) : '';
+  const malasV = conV ? data.filter(r => nomFila(r) && ventaF(r) === null).length : 0;
+  const [actV, setActV] = useState(true);
+  const cambiosV = useMemo(() => { if (!conV || !rows) return [];
+    const m = new Map(); data.forEach(r => { const v = ventaF(r); if (!v || !val(r, 'orden') || !nomFila(r)) return; const k = clave(val(r, 'orden'), nomFila(r)); if (!m.has(k)) m.set(k, v); });
+    return S.tareas.filter(t => t.tipo === 'rep' && !t.parentId && limpia(t.orden)).map(t => ({ id: t.id, orden: t.orden, nombre: t.nombre, v0: t.fechaVenta || '', v: m.get(clave(t.orden, t.nombre)) })).filter(x => x.v && x.v !== x.v0); }, [conV, rows, head, map, S.tareas]);
+  const nCV = actV ? cambiosV.length : 0;
+  const aplicarCV = st => { if (!nCV) return st; const m = new Map(cambiosV.map(x => [x.id, x.v])); return { ...st, tareas: st.tareas.map(t => m.has(t.id) ? { ...t, fechaVenta: m.get(t.id) } : t) }; };
   const aplicarCR = st => !nCR ? st : cambiosR.reduce((a, x) => { if (!a.tareas.some(y => y.id === x.id)) return a; const r = E.ponerRestan(a, x.id, x.restan, { cant: x.cant }).S; return x.restan === 0 ? finRestan(r, x.id) : r; }, st);
   const aImportar = data.filter(entra).length;
   /* Repuestos que están en la app sin finalizar pero no en la planilla (24/11). La planilla trae todos los pendientes de entrega
@@ -3602,7 +3622,7 @@ function Importer({ mode, proyId, onClose }) {
   const ponFichas = st => nF ? RF.ok.reduce((a, x) => conFicha(a, x.k, x.patch), st) : st;
   const importar = () => {
     let nuevos;
-    if (mode === 'rep') nuevos = data.filter(entra).map(r => { const c = Number(val(r, 'cant')) || 1, rN = restF(r); return { ...E.blankTask('rep'), orden: val(r, 'orden'), nombre: nomFila(r), cant: c, restan: rN != null && rN < c ? rN : null, cliente: val(r, 'cliente'), creada: fecha || E.today() }; }).filter(t => t.nombre);
+    if (mode === 'rep') nuevos = data.filter(entra).map(r => { const c = Number(val(r, 'cant')) || 1, rN = restF(r); return { ...E.blankTask('rep'), orden: val(r, 'orden'), nombre: nomFila(r), cant: c, restan: rN != null && rN < c ? rN : null, cliente: val(r, 'cliente'), fechaVenta: ventaF(r) || '', creada: fecha || E.today() }; }).filter(t => t.nombre);
     else { const ids = {}, nomPorN = {}; data.forEach(r => { const n = val(r, 'n'); if (n) nomPorN[n] = nomFila(r); });
       const porClave = new Map(yaEstan);
       nuevos = data.map((r, i) => { const n = val(r, 'n'), k = clave(ctxFila(r, nomPorN), nomFila(r));
@@ -3611,18 +3631,18 @@ function Importer({ mode, proyId, onClose }) {
         const t = { ...E.blankTask('proy', proyId, pvImp), nombre: nomFila(r), cant: Number(val(r, 'cant')) || 1, _n: n, ...(secF(r) ? { agrupa: true } : {}), ...(pvImp ? { despachar: esHoja(r) ? !noDesp.has(i) : true } : {}) }; if (n) ids[n] = t.id; if (!porClave.has(k)) porClave.set(k, t.id); return t; }).filter(t => t && t.nombre);
       nuevos = nuevos.map(({ _n, ...t }) => { const i = _n.lastIndexOf('.'); return { ...t, parentId: i > 0 && ids[_n.slice(0, i)] ? ids[_n.slice(0, i)] : null }; }); }
     nuevos = nuevos.map(t => t.agrupa ? t : ({ ...t, ...E.autoCompletar(S, t, true) }));
-    const txF = (nF ? ` · fichas de material: ${nF} ${nF === 1 ? 'pieza' : 'piezas'}` : '') + (nCR ? ` · ${nCR} con Cant./Restan ${nCR === 1 ? 'actualizado' : 'actualizados'}` : '');
-    if (!nuevos.length) { if (nF || nAcc || nCR || nObs) { up(s => aplicarObs(aplicarCR(aplicarFaltan(ponFichas(s))))); ui.toast((mode === 'rep' ? 'No había filas nuevas' : 'El árbol ya estaba cargado: no se repitió nada') + txF + txA); onClose(); return; }
+    const txF = (nF ? ` · fichas de material: ${nF} ${nF === 1 ? 'pieza' : 'piezas'}` : '') + (nCR ? ` · ${nCR} con Cant./Restan ${nCR === 1 ? 'actualizado' : 'actualizados'}` : '') + (nCV ? ` · fecha de venta cargada en ${nCV} ${nCV === 1 ? 'repuesto' : 'repuestos'}` : '');
+    if (!nuevos.length) { if (nF || nAcc || nCR || nCV || nObs) { up(s => aplicarObs(aplicarCR(aplicarFaltan(aplicarCV(ponFichas(s)))))); ui.toast((mode === 'rep' ? 'No había filas nuevas' : 'El árbol ya estaba cargado: no se repitió nada') + txF + txA); onClose(); return; }
       ui.toast(saltar && cuenta.cargada ? 'Todas las filas ya estaban cargadas. No hay nada nuevo.' : 'No encontré filas para importar. Revisá las columnas elegidas.'); return; }
     const conRc = mode === 'rep' ? nuevos.filter(t => { const rc = E.recetaDe(S, t.nombre); return rc && (rc.items || []).length; }) : [];   // 17/12: las filas con receta se desglosan solas
     const desgl = st => conRc.reduce((a, t) => E.desglosar(a, t.id).S, st), txR = conRc.length ? ` · ${conRc.length} ${conRc.length === 1 ? 'desglosada' : 'desglosadas'} según su receta` : '';
     let sIni = null, sFin = null;
-    up(s => { sIni = s; sFin = aplicarObs(aplicarCR(aplicarFaltan(E.conOpsFicha(ponFichas(desgl({ ...s, tareas: [...s.tareas, ...nuevos] })), nuevos.map(t => t.id))))); return sFin; }); ui.toast((nuevos.length === 1 ? "1 fila importada" : `${nuevos.length} filas importadas`) + txR + txF + txA); onClose();
+    up(s => { sIni = s; sFin = aplicarObs(aplicarCR(aplicarFaltan(E.conOpsFicha(ponFichas(desgl({ ...aplicarCV(s), tareas: [...aplicarCV(s).tareas, ...nuevos] })), nuevos.map(t => t.id))))); return sFin; }); ui.toast((nuevos.length === 1 ? "1 fila importada" : `${nuevos.length} filas importadas`) + txR + txF + txA); onClose();
     if (sFin) pedirFichas(sIni, sFin, ui, pm, true);   // 18/12: lista de las piezas importadas sin ficha de material
   };
   const pedir = () => nObs ? ui.confirmar({ titulo: '¿Aplicar los cambios a las piezas obsoletas?', texto: [nOCer && `Se cierran sin fabricar: ${nOCer}${nOCer === 1 ? ' pieza' : ' piezas'} (las que no tenían horas no se costean).`, nOBor && `Se borran, con sus piezas hijas: ${nOBor}${nOBor === 1 ? ' pieza' : ' piezas'}${obsoletas.some(o => accO[o.t.id] === 'borrar' && o.hecha) ? ' (alguna ya tenía horas reales o estaba finalizada: se pierden)' : ''}.`].filter(Boolean).join(' ') + ' Podés deshacerlo arriba con ↶.', si: 'Sí, aplicar', peligro: nOBor > 0, onSi: importar }) : !nAcc ? importar() : ui.confirmar({ titulo: '¿Aplicar los cambios a los repuestos que no están en la planilla?', texto: [nFin && `Pasan a finalizada (sin día puntual, con las horas que llevaban): ${nFin}.`, nBor && `Se borran: ${nBor}.`].filter(Boolean).join(' ') + ' Podés deshacerlo arriba.', si: 'Sí, aplicar', peligro: nBor > 0, onSi: importar });
-  const lblBtn = [aImportar ? (aImportar === 1 ? 'Importar 1 fila nueva' : `Importar ${aImportar} filas${saltar ? ' nuevas' : ''}`) : '', nF ? `${aImportar ? '' : 'Cargar '}${nF} ${nF === 1 ? 'ficha' : 'fichas'}${aImportar ? '' : ' de material'}` : '', nAcc ? `${aImportar || nF ? '' : 'Aplicar '}${nAcc} ${nAcc === 1 ? 'cambio' : 'cambios'} en faltantes` : '', nCR ? `${aImportar || nF || nAcc ? '' : 'Actualizar '}Restan de ${nCR} ${nCR === 1 ? 'pieza' : 'piezas'}` : '', nObs ? `${aImportar || nF ? '' : 'Aplicar '}${nObs} ${nObs === 1 ? 'cambio' : 'cambios'} en obsoletas` : ''].filter(Boolean).join(' y ');
-  return <Modal title={mode === 'rep' ? 'Importar repuestos' : 'Importar árbol de piezas'} onClose={onClose} wide foot={rows && <><button className="btn" onClick={() => setRows(null)}>Elegir otra planilla</button><span className="sp" />{RF && aImportar > 0 && RF.ok.length > 0 && <button className="btn" title="No agrega ninguna pieza al árbol: solo carga largo, sin material, etc. en las fichas" onClick={() => { up(st => RF.ok.reduce((x, f) => conFicha(x, f.k, f.patch), st)); ui.toast(`Fichas de material: ${RF.ok.length} ${RF.ok.length === 1 ? 'pieza' : 'piezas'} (el árbol no se tocó)`); onClose(); }}>Solo las fichas ({RF.ok.length})</button>}<button className="btn pri-b" disabled={!aImportar && !nF && !nAcc && !nCR && !nObs} onClick={pedir}>{lblBtn || 'Importar'}</button></>}>
+  const lblBtn = [aImportar ? (aImportar === 1 ? 'Importar 1 fila nueva' : `Importar ${aImportar} filas${saltar ? ' nuevas' : ''}`) : '', nF ? `${aImportar ? '' : 'Cargar '}${nF} ${nF === 1 ? 'ficha' : 'fichas'}${aImportar ? '' : ' de material'}` : '', nAcc ? `${aImportar || nF ? '' : 'Aplicar '}${nAcc} ${nAcc === 1 ? 'cambio' : 'cambios'} en faltantes` : '', nCR ? `${aImportar || nF || nAcc ? '' : 'Actualizar '}Restan de ${nCR} ${nCR === 1 ? 'pieza' : 'piezas'}` : '', nCV ? `${aImportar || nF || nAcc || nCR ? '' : 'Cargar '}fecha de venta de ${nCV} ${nCV === 1 ? 'repuesto' : 'repuestos'}` : '', nObs ? `${aImportar || nF ? '' : 'Aplicar '}${nObs} ${nObs === 1 ? 'cambio' : 'cambios'} en obsoletas` : ''].filter(Boolean).join(' y ');
+  return <Modal title={mode === 'rep' ? 'Importar repuestos' : 'Importar árbol de piezas'} onClose={onClose} wide foot={rows && <><button className="btn" onClick={() => setRows(null)}>Elegir otra planilla</button><span className="sp" />{RF && aImportar > 0 && RF.ok.length > 0 && <button className="btn" title="No agrega ninguna pieza al árbol: solo carga largo, sin material, etc. en las fichas" onClick={() => { up(st => RF.ok.reduce((x, f) => conFicha(x, f.k, f.patch), st)); ui.toast(`Fichas de material: ${RF.ok.length} ${RF.ok.length === 1 ? 'pieza' : 'piezas'} (el árbol no se tocó)`); onClose(); }}>Solo las fichas ({RF.ok.length})</button>}<button className="btn pri-b" disabled={!aImportar && !nF && !nAcc && !nCR && !nCV && !nObs} onClick={pedir}>{lblBtn || 'Importar'}</button></>}>
     {!rows ? <div className="form">
       <label className="g2">Archivo de Excel (.xlsx)<input id="imp-file" type="file" accept=".xlsx,.xls,.csv" onChange={file} /></label>
       <label className="g2">O pegá acá las celdas copiadas desde Excel<textarea id="imp-txt" rows="6" value={txt} onChange={e => setTxt(e.target.value)} placeholder={campos.map(c => c[1]).join('\t')} /></label>
@@ -3643,7 +3663,7 @@ function Importer({ mode, proyId, onClose }) {
             {pvImp && <div className="row"><b>Pieza para despachar: {nDesp} de {hojas.length}</b><span className="sp" /><span className="mut">Despachar:</span><button className="btn sm" onClick={() => setNoDesp(new Set())}>Todas</button><button className="btn sm" onClick={() => setNoDesp(new Set(hojas.map(x => x.i)))}>Ninguna</button></div>}
             <div className="scroll impl"><table className="tt"><thead><tr><th><span className="sr">Importar</span></th><th>Estado</th>{campos.map(c => <th key={c[0]}>{c[1]}</th>)}{pvImp && <th title="Destildala si es un subproducto que se usa para armar otra pieza: no entra al Registro de envíos">Despachar</th>}</tr></thead>
               <tbody>{lista.map(({ r, i }) => <tr key={i} className={quit.has(i) ? 'done' : ''}><td><input type="checkbox" aria-label={'Importar ' + nomFila(r)} checked={!quit.has(i)} onChange={() => tog(i)} /></td>
-                <td>{repe[i] === 'cargada' ? <span className="tag">Ya cargada</span> : repe[i] === 'doble' ? <span className="tag warn">Repetida</span> : <span className="tag ok">Nueva</span>}</td>{campos.map(c => <td key={c[0]}>{val(r, c[0])}</td>)}
+                <td>{repe[i] === 'cargada' ? <span className="tag">Ya cargada</span> : repe[i] === 'doble' ? <span className="tag warn">Repetida</span> : <span className="tag ok">Nueva</span>}</td>{campos.map(c => <td key={c[0]}>{c[0] !== 'venta' || !val(r, 'venta') ? val(r, c[0]) : ventaF(r) ? fFecha(ventaF(r)) : <span className="c-bad" title="No se entiende como fecha: se importa sin fecha de venta">⚠ {val(r, 'venta')}</span>}</td>)}
                 {pvImp && <td>{esHoja(r) ? <input type="checkbox" aria-label={'Despachar ' + nomFila(r)} checked={!noDesp.has(i)} disabled={quit.has(i)} onChange={() => setNoDesp(p => { const n = new Set(p); n.has(i) ? n.delete(i) : n.add(i); return n; })} /> : <span className="mut" title="Es un ensamblaje: se despachan sus piezas">—</span>}</td>}</tr>)}</tbody></table></div></>
             : <p className="mut">No hay filas nuevas para importar.</p>}
           {nSalt > 0 && <p className="mut">{nSalt === 1 ? 'La fila que ya está cargada no se muestra' : `Las ${nSalt} filas que ya están cargadas no se muestran`}: se saltean.</p>}</div>; })()}
@@ -3653,6 +3673,12 @@ function Importer({ mode, proyId, onClose }) {
         <span className="mut">Si la pieza ya se empezó y bajó lo que resta, lo entregado queda como finalizado aparte con las horas hechas; si no, la duración se ajusta en proporción. Las que quedan en 0 pasan a finalizada.</span>
         <div className="scroll"><table className="tt"><thead><tr><th>OV/OC</th><th>Pieza</th><th className="num">Cant.</th><th className="num">Restan</th></tr></thead><tbody>{cambiosR.slice(0, 12).map(x => { const rq = x.restan == null || x.restan >= x.cant ? x.cant : x.restan; return <tr key={x.id}><td>{x.orden}</td><td>{x.nombre}{rq === 0 && <> <span className="tag ok">pasa a finalizada</span></>}</td><td className="num">{x.cant0 !== x.cant ? `${x.cant0} → ${x.cant}` : x.cant}</td><td className="num">{x.rest0 !== rq ? `${x.rest0} → ${rq}` : rq}</td></tr>; })}</tbody></table></div>
         {cambiosR.length > 12 && <span className="mut">…y {cambiosR.length - 12} más.</span>}</div>}
+      {malasV > 0 && <p className="mut">{malasV === 1 ? '1 fila tiene una fecha de venta que no se entiende' : malasV + ' filas tienen una fecha de venta que no se entiende'}: no se carga. Tiene que ser día/mes/año.</p>}
+      {cambiosV.length > 0 && <div className="note impf">
+        <label className="chk"><input id="imp-actv" type="checkbox" checked={actV} onChange={e => setActV(e.target.checked)} /> <b>Cargar la fecha de venta en {cambiosV.length} {cambiosV.length === 1 ? 'repuesto ya cargado' : 'repuestos ya cargados'}</b></label>
+        <span className="mut">Solo cambia ese dato; no toca horas, operario ni estado.</span>
+        <div className="scroll"><table className="tt"><thead><tr><th>OV/OC</th><th>Pieza</th><th>Fecha de venta</th></tr></thead><tbody>{cambiosV.slice(0, 12).map(x => <tr key={x.id}><td>{x.orden}</td><td>{x.nombre}</td><td>{x.v0 ? `${fFecha(x.v0)} → ` : ''}{fFecha(x.v)}</td></tr>)}</tbody></table></div>
+        {cambiosV.length > 12 && <span className="mut">…y {cambiosV.length - 12} más.</span>}</div>}
       {faltan.length > 0 && <div className="note fren impf">
         <b>⚠ {faltan.length} {faltan.length === 1 ? 'repuesto está' : 'repuestos están'} en la app sin finalizar pero no en la planilla</b>
         <span className="mut">Puede que ya se hayan entregado, que se cancelaran o que cambiara la OV/OC o la descripción (en ese caso la pieza figura también como «Nueva» arriba). No se toca nada salvo lo que elijas. «Pasar a finalizada» la deja como finalizada sin día puntual, con las horas que llevaba.</span>
@@ -3970,7 +3996,7 @@ function Config() {
   const setH = (t, k, v) => up(s => ({ ...s, cfg: { ...s.cfg, horarios: { ...s.cfg.horarios, [t]: { ...s.cfg.horarios[t], [k]: v } } } }));
   const cambiar = () => { up(s => ({ ...s, cfg: { ...s.cfg, temporadas: [...s.cfg.temporadas.filter(x => x.desde !== E.today()), { desde: E.today(), t: otra }] } })); ui.toast(`Horario de ${otra} activo desde hoy`); };
   const fila = t => { const r = V.D[t.id], root = V.rootOf(t); const p = S.proyectos.find(x => x.id === t.proyId);
-    return { Tipo: t.tipo === 'rep' ? 'Repuesto' : ({ pv: 'Post Venta', tl: 'Taller' })[E.claseP(p)] || 'Proyecto', Proyecto: p ? p.nombre : '', 'OV/OC': t.tipo === 'rep' ? root.orden : '', Cliente: t.tipo === 'rep' ? root.cliente : '', Pieza: t.nombre, 'Depende de': t.parentId ? V.byId[t.parentId].nombre : '', Cantidad: Number(t.cant) || 0, ...(t.tipo === 'rep' ? { Restan: t.estado === 'terminada' ? 0 : E.restanDe(t) } : {}), Prioridad: t.prioridad, Operación: r.parent ? '' : operName(S, t.operacionId), Operarios: r.ops.map(o => opName(S, o)).join(', '), Turno: r.parent ? '' : t.turno, Inicio: r.inicio ? r.inicio.replace('T', ' ') : '', Fin: r.fin ? r.fin.replace('T', ' ') : '', 'Horas-hombre': r.hh, 'Duración calendario (h)': r.parent ? '' : r.durCal, Estado: esTerc(t) ? 'tercerizada' : estTxt(r.estado), Proveedor: esTerc(t) ? (t.proveedor || '') : '', Vuelve: esTerc(t) && t.tercFecha ? t.tercFecha : '', 'Avance %': Math.round(r.avance), 'HH reales': r.hhReal }; };
+    return { Tipo: t.tipo === 'rep' ? 'Repuesto' : ({ pv: 'Post Venta', tl: 'Taller' })[E.claseP(p)] || 'Proyecto', Proyecto: p ? p.nombre : '', 'OV/OC': t.tipo === 'rep' ? root.orden : '', Cliente: t.tipo === 'rep' ? root.cliente : '', ...(t.tipo === 'rep' ? { 'Fecha de venta': root.fechaVenta || '' } : {}), Pieza: t.nombre, 'Depende de': t.parentId ? V.byId[t.parentId].nombre : '', Cantidad: Number(t.cant) || 0, ...(t.tipo === 'rep' ? { Restan: t.estado === 'terminada' ? 0 : E.restanDe(t) } : {}), Prioridad: t.prioridad, Operación: r.parent ? '' : operName(S, t.operacionId), Operarios: r.ops.map(o => opName(S, o)).join(', '), Turno: r.parent ? '' : t.turno, Inicio: r.inicio ? r.inicio.replace('T', ' ') : '', Fin: r.fin ? r.fin.replace('T', ' ') : '', 'Horas-hombre': r.hh, 'Duración calendario (h)': r.parent ? '' : r.durCal, Estado: esTerc(t) ? 'tercerizada' : estTxt(r.estado), Proveedor: esTerc(t) ? (t.proveedor || '') : '', Vuelve: esTerc(t) && t.tercFecha ? t.tercFecha : '', 'Avance %': Math.round(r.avance), 'HH reales': r.hhReal }; };
   const exportar = () => { if (!window.XLSX) { ui.toast('No se pudo cargar el generador de Excel'); return; } const X = window.XLSX, wb = X.utils.book_new();
     const claseT = t => E.claseP(S.proyectos.find(x => x.id === t.proyId));
     const orden = (tipo, pv) => { const out = []; const go = t => { out.push(pv === true ? { ...fila(t), 'Se despacha': E.seDespacha(t) ? 'Sí' : 'No (subproducto)', 'Lista desde': E.seDespacha(t) ? (pvListaDesde(t) === 'sin' ? 'sin fecha' : pvListaDesde(t)) : '', Origen: t.origen === 'reventa' ? 'Reventa' : 'Fabricada', Motivo: t.motivo || '', 'Cant. enviada': Number(t.cantEnv) || 0, 'Fecha de envío': t.fechaEnvio || '', Remito: t.remito || '', Destinatario: t.destinatario || '', 'Remito verificado': t.remitoOk ? 'Sí' : 'No', Avisos: E.seDespacha(t) ? pvAvisos(t).join(' / ') : '' } : fila(t)); (V.kids[t.id] || []).forEach(go); }; S.tareas.filter(t => t.tipo === tipo && !t.parentId && (tipo !== 'proy' || claseT(t) === (pv === true ? 'pv' : pv || 'proy'))).forEach(go); return out; };
