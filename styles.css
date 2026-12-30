@@ -2111,3 +2111,9 @@ button.hf { cursor: pointer; } button.hf:not(:disabled):hover, button.hf:focus-v
 .rptg { border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-top: 10px; }
 .rptg-t { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
 :root[data-theme="glass"] .fbtn:is(.on, .ord) { background: var(--accent); }
+
+/* 30/12: la misma pieza pendiente en distintas OV/OC */
+.igt { flex: none; margin-left: 6px; padding: 1px 7px; border-radius: 20px; border: 1px solid var(--ig); background: color-mix(in srgb, var(--ig) 24%, var(--panel)); color: var(--ink); font: 600 12px var(--f-b); white-space: nowrap; cursor: pointer; }
+.igt:hover, .igt.on { background: var(--ig); color: #14181d; }
+.tt.xl tbody tr.ig-on td, .tt.xl tbody tr.ig-on td:first-child { background: color-mix(in srgb, var(--ig) 30%, var(--panel)) !important; }
+@media (pointer: coarse) { .igt { padding: 5px 9px; } }

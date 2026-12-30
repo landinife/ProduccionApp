@@ -2676,3 +2676,18 @@ export function repetidosRep(S) {
     .map(([k, l]) => ({ k, filas: l.map(fila), total: l.reduce((a, t) => a + (restanDe(t) || 0), 0) })).sort((a, b) => b.filas.length - a.filas.length);
   return { dobles, otras };
 }
+// Iguales a la vista (30/12): piezas sin finalizar con el mismo código en dos o más OV/OC (también las de adentro de un producto).
+// Devuelve { id de la tarea: { k, color, n: cantidad de OV/OC, ordenes, u: unidades que faltan, nombres } }. Se calcula una vez por cada cambio de datos (lo comparten todas las tablas).
+const IGUALES = new WeakMap(), PAL_IG = ['#f2c14e', '#ff7eb6', '#56c7f2', '#9be15d', '#ff9a4d', '#b79bff', '#3fd6b0', '#ff7b72', '#d6e04a', '#8fa8ff'];
+export function igualesRep(S) {
+  if (IGUALES.has(S.tareas)) return IGUALES.get(S.tareas);
+  const byId = new Map(S.tareas.map(t => [t.id, t])), m = new Map(), out = {};
+  const arriba = t => { let r = t, g = 0; while (r.parentId && byId.get(r.parentId) && g++ < 50) r = byId.get(r.parentId); return r; };
+  S.tareas.forEach(t => { if (t.tipo !== 'rep' || t.parte || t.estado === 'terminada' || t.tercerizada) return; const k = clavePieza((t.nombre || '').replace(/\s*\((?:parte \d+|corte)\)\s*$/i, '')); if (!k) return;
+    if (!m.has(k)) m.set(k, []); m.get(k).push({ t, o: arriba(t) }); });
+  let i = 0;
+  [...m.keys()].sort().forEach(k => { const l = m.get(k), ord = new Map(l.map(x => [claveOrden(x.o.orden) || x.o.id, x.o.orden || 'Sin OV/OC'])); if (ord.size < 2) return;
+    const d = { k, color: PAL_IG[i++ % PAL_IG.length], n: ord.size, ordenes: [...ord.values()], u: l.reduce((a, x) => a + restanDe(x.t), 0), nombres: [...new Set(l.map(x => x.t.nombre))] };
+    l.forEach(x => { out[x.t.id] = d; }); });
+  IGUALES.set(S.tareas, out); return out;
+}
