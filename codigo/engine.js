@@ -805,6 +805,21 @@ export function volverAPlanta(S, id) {
 // Al iniciarla o finalizarla deja de serlo sola.
 export const esProximo = t => !!t && (t.estado === 'proximo' || (!!t.proximo && t.estado === 'pendiente'));
 export function setProximo(S, id, on) { return { ...S, tareas: S.tareas.map(x => x.id === id && esPend(x) ? { ...x, estado: on ? 'proximo' : 'pendiente', proximo: on ? (x.proximo || nowDT()) : null } : x) }; }
+// 30/12: al planificar una pieza (se le asigna o cambia el operario, o recibe fecha teniendo operario) pasa sola a Próximo a realizar.
+// p = antes, n = después de un cambio. No toca las en proceso, finalizadas, pausadas, frenadas ni los grupos; si después se vuelve a poner Pendiente a mano, queda así.
+export const recienPlanificada = (o, t) => !!(t.ops || []).length && (!o || (o.ops || []).join() !== t.ops.join() || (!o.inicio && !!t.inicio));
+export function planificadasAProximo(p, n) {
+  if (p.tareas === n.tareas) return n;
+  const antes = new Map(p.tareas.map(t => [t.id, t])), now = nowDT(); let hay = false;
+  const tareas = n.tareas.map(t => { const o = antes.get(t.id);
+    if (o === t || t.estado !== 'pendiente' || t.pausada || t.frenada || t.tercerizada || !recienPlanificada(o, t) || !isLeaf(n, t.id)) return t;
+    hay = true; return { ...t, estado: 'proximo', proximo: t.proximo || now }; });
+  return hay ? { ...n, tareas } : n;
+}
+// Para las cargadas antes del 30/12: pendientes con operario que todavía no están en Próximo a realizar (sin las de proyectos terminados). Botón en Configuración → Datos.
+export const pendConOperario = S => S.tareas.filter(t => t.estado === 'pendiente' && !t.proximo && (t.ops || []).length && !t.pausada && !t.frenada && !t.tercerizada && isLeaf(S, t.id) && !deTerminado(S, t));
+export function pasarPlanificadas(S) { const ids = new Set(pendConOperario(S).map(t => t.id)), now = nowDT();
+  return { n: ids.size, S: ids.size ? { ...S, tareas: S.tareas.map(t => ids.has(t.id) ? { ...t, estado: 'proximo', proximo: now } : t) } : S }; }
 export const proximas = (S, filtro) => S.tareas.filter(t => esProximo(t) && (!filtro || filtro(t))).sort((a, b) => a.proximo < b.proximo ? -1 : a.proximo > b.proximo ? 1 : 0);
 const soltarFreno = (x, now) => x.frenada ? (x.frenada.desde && now < x.frenada.desde ? { ...x, frenada: null } : { ...x, frenada: null, frenoHist: [...(x.frenoHist || []), { ...x.frenada, retomada: now }] }) : x;   // retomada anterior a la frenada (corrección): no suma una frenada al historial
 // Lo hecho queda cerrado como una parte (si había algo hecho) y lo que falta queda como una tarea nueva, frenada.
