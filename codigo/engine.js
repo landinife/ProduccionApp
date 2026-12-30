@@ -925,6 +925,17 @@ export function puedeCorte(S, t) {
   const ch = S.tareas.filter(x => x.parentId === t.id); return t.partes ? ch.some(x => x.parte) : true;
 }
 // Ensamblaje con hijas reales (no partes). Si es de primer nivel o un grupo, no tiene trabajo propio: solo suma lo que tiene adentro.
+// Secciones que arma la importación de la LDM (30/12): solo agrupan piezas, no llevan trabajo propio
+export const esSeccion = nombre => /^(mecanizado|soldado|soldadura|corte manual)$/i.test(String(nombre || '').replace(/^-+\s*/, '').replace(/\s+/g, ' ').trim());
+// Secciones ya cargadas con piezas adentro que todavía no están como «solo grupo». con: tienen horas, operario o tramos propios (no se tocan solas)
+export function seccionesSinGrupo(S) {
+  const padres = new Set(S.tareas.filter(t => t.parentId && !t.parte).map(t => t.parentId)), sin = [], con = [];
+  S.tareas.forEach(t => { if (t.tipo !== 'proy' || !t.parentId || t.parte || t.agrupa || !padres.has(t.id) || !esSeccion(t.nombre)) return;
+    (t.partes || Number(t.hh) > 0 || Number(t.hhReal) > 0 || Number(t.hhExtra) > 0 || llevado(S, t) > 0 || (t.ops || []).length || t.tercerizada || t.frenada ? con : sin).push(t); });
+  return { sin, con };
+}
+export function marcarSecciones(S) { const ids = new Set(seccionesSinGrupo(S).sin.map(t => t.id));
+  return { S: ids.size ? { ...S, tareas: S.tareas.map(t => ids.has(t.id) ? { ...t, agrupa: true } : t) } : S, n: ids.size }; }
 export const conHijasReales = (S, t) => !!t && S.tareas.some(x => x.parentId === t.id && !x.parte);
 // Orden de las partes de una pieza (09/12): siempre en el orden en que se fueron agregando, sin importar su estado.
 // "(parte N)" vale N; un proceso o corte ("(Torno)", "(Fresadora)", "(corte)") va detrás de la parte de la que depende (preds) y,

@@ -176,6 +176,9 @@ const AYUDA = [
   { k: ['Frenar ·', 'Pausar ·'], sirve: 'Detiene una pieza que está en proceso y deja registrado lo hecho hasta ese momento.',
     pasos: ['Elegí el último día y hora trabajados («Hoy (ahora)» o una fecha anterior).', 'Si querés, cargá las unidades fabricadas en este tramo.', 'Elegí «¿Cómo sigue?»: sigue en la cola (pausa corta), frenada hasta una fecha o frenada sin fecha.', 'Anotá el motivo y las notas (opcional) y confirmá.'],
     ojo: ['Lo hecho queda como una parte finalizada (parte 1, 2…) y se crea una parte nueva sin realizar.', 'Si la hora de la pausa queda antes de cuando se tocó Iniciar en la app, pide «¿A qué hora había empezado?»: sin eso lo hecho no tendría horas y el tramo se perdería.', '«Frenada sin fecha» no ocupa el calendario hasta que la retomes.'] },
+  { k: ['Iniciar ·'], sirve: 'Pone en curso una pieza, desde ahora o desde la hora en que en realidad empezó.',
+    pasos: ['Si empezó en este momento, tocá «Iniciar ahora».', 'Si empezó antes, elegí el día y la hora y tocá «Iniciar desde esa hora».'],
+    ojo: ['No puede ser después de ahora.', 'Si el operario tiene otra tarea en curso, se pausa a la hora elegida y lo que le falta sigue en la cola. Si esa tarea arrancó después de la hora elegida, no deja: se perderían sus horas.'] },
   { k: ['Reanudar ·'], sirve: 'Vuelve a poner en curso una pieza en pausa, desde ahora o desde la hora en que en realidad se retomó.',
     pasos: ['Elegí el día y la hora en que se retomó («Ahora» si es en este momento).', 'Tocá «Reanudar».'],
     ojo: ['No puede ser antes de la pausa ni después de ahora.', 'Si el operario tiene otra tarea en curso, se pausa a la hora elegida y lo que le falta sigue en la cola.'] },
@@ -216,7 +219,7 @@ const AYUDA = [
     pasos: ['Elegí el Operario y el Caso de Post Venta (o «Post Venta (en general)»).', 'Cargá «Sale el» y, si querés, la hora de salida; después «Vuelve el» y la hora de regreso.', 'Agregá una nota (opcional) y guardá.'], ojo: [] },
   { k: ['Importar repuestos', 'Importar árbol de piezas'], sirve: 'Carga muchas piezas de una vez desde una planilla de Excel: repuestos con su OV/OC, o el árbol de piezas de un equipo.',
     pasos: ['Elegí el archivo .xlsx o pegá las celdas copiadas desde Excel y tocá «Usar lo pegado».', 'Indicá a qué campo corresponde cada columna de tu planilla («No usar» para las que sobran).', 'Marcá si la primera fila tiene los títulos y poné la fecha de carga de las órdenes.', 'Revisá la tabla: cada fila dice si es Nueva, Repetida o Ya cargada. Tildá o destildá las que querés (Todas / Ninguna).', 'Tocá «Importar».'],
-    ojo: ['Una pieza se considera repetida solo si coincide su ruta completa (equipo > sección > pieza). Al reimportar con «Saltear» se cargan solo las que faltan.', 'Para cargar también las fichas de material, tildá la casilla correspondiente (hoja Fichas del mismo archivo).', 'Árbol: abajo se listan las piezas del proyecto que no vienen en la LDM (obsoletas por un rediseño o de otro equipo). Para cada una elegís Dejar, Cerrar sin fabricar o Borrar (con sus hijas); se aplica al importar y se deshace con ↶. Las ya empezadas o finalizadas se eligen una por una.'] },
+    ojo: ['Árbol: las secciones Mecanizado, Soldado y Corte Manual se cargan como «solo grupo» (sin trabajo propio).', 'Una pieza se considera repetida solo si coincide su ruta completa (equipo > sección > pieza). Al reimportar con «Saltear» se cargan solo las que faltan.', 'Para cargar también las fichas de material, tildá la casilla correspondiente (hoja Fichas del mismo archivo).', 'Árbol: abajo se listan las piezas del proyecto que no vienen en la LDM (obsoletas por un rediseño o de otro equipo). Para cada una elegís Dejar, Cerrar sin fabricar o Borrar (con sus hijas); se aplica al importar y se deshace con ↶. Las ya empezadas o finalizadas se eligen una por una.'] },
   { k: ['Importar historial de tiempos'], sirve: 'Carga desde una planilla las fabricaciones pasadas (piezas y horas) para que Tiempos y Costos tenga promedios desde el primer día.',
     pasos: ['Revisá el resumen: fabricaciones, piezas (códigos distintos) y horas en total, de las filas con Estado = Importar.', 'Tocá «Importar».'],
     ojo: ['La planilla tiene las hojas Importar, Tarifas y Materiales. Se elige en Configuración → Datos.'] },
@@ -293,7 +296,7 @@ const AYUDA = [
     pasos: ['Cargá el mail del usuario en «Nuevo usuario».', 'Elegí por separado si ve o edita «Repuestos y Producción» y «Proyectos».', 'Tildá «Administrador» para darle todos los permisos.', '«Mail para cambiar contraseña» le manda un mail para elegir una nueva.'],
     ojo: ['Solo entran los mails de esta lista.', 'Cargá a cada operario con contraseña.'] },
   { k: ['Datos'], sirve: 'Exportar, copiar y volver a cargar los datos de la app.',
-    pasos: ['«Exportar repuestos y proyectos a .xlsx» baja todo a Excel.', '«Guardar copia de seguridad» baja un archivo; «Restaurar una copia» lo vuelve a cargar.', '«Importar historial de tiempos (.xlsx)» carga fabricaciones desde una planilla.', 'Si sos el dueño, activá la «Copia automática a Google Drive» una vez en cada equipo.', '«Pasar las tareas abiertas a Normal + extra» cambia de una vez el turno de las que ya estaban cargadas (las nuevas ya arrancan así).'],
+    pasos: ['«Exportar repuestos y proyectos a .xlsx» baja todo a Excel.', '«Guardar copia de seguridad» baja un archivo; «Restaurar una copia» lo vuelve a cargar.', '«Importar historial de tiempos (.xlsx)» carga fabricaciones desde una planilla.', 'Si sos el dueño, activá la «Copia automática a Google Drive» una vez en cada equipo.', '«Pasar las tareas abiertas a Normal + extra» cambia de una vez el turno de las que ya estaban cargadas (las nuevas ya arrancan así).', '«Marcar secciones como solo grupo» pasa de una vez las secciones Mecanizado, Soldado y Corte Manual que ya estaban cargadas.'],
     ojo: ['«Empezar en blanco con mis datos» borra tareas, proyectos, operarios, ausencias y horas extra (quedan operaciones, horarios, feriados y usuarios).', 'Bajá una copia de seguridad cada tanto.'] },
 ];
 const ayudaDe = t => { const s = String(t || ''); return AYUDA.find(a => a.k.some(p => s.startsWith(p))) || null; };
@@ -800,24 +803,26 @@ function ProcesoDlg({ id, onClose }) {
     {calOp && <CalOpDlg opIni={ops[0]} asignados={ops} onElegir={(ini, op, solo) => { setOps(p => solo ? [op] : p.includes(op) ? p : [...p, op]); setDia(ini.slice(0, 10)); setHora(ini.slice(11, 16)); if (ini.slice(0, 10) > E.today()) setHecho(false); }} onClose={() => setCalOp(false)} />}
   </Modal>, document.body);
 }
-// Reanudar una pieza en pausa (21/12): elegir la hora en que se retomó (por defecto, ahora), para cargarlo después sin perder el horario real
-function ReanudarDlg({ id, onClose }) {
+// Reanudar una pieza en pausa (21/12) o iniciarla (ini, 30/12): elegir la hora en que se retomó (por defecto, ahora), para cargarlo después sin perder el horario real
+function ReanudarDlg({ id, onClose, ini }) {
   const { S, up, ui } = useApp(); const t = S.tareas.find(x => x.id === id);
   const [dia, setDia] = useState(() => E.today()), [hora, setHora] = useState(() => E.nowDT().slice(11, 16));
   if (!t) return null;
   const ahoraDT = E.nowDT(), hoyD = E.today(), cuando = dia && hora ? dia + 'T' + hora : null, esAhora = !cuando || cuando >= ahoraDT.slice(0, 16);
   // límite: el fin del último tramo cerrado de la misma pieza (no puede retomarse antes de haberse pausado)
-  const lim = t.parte && t.parentId ? S.tareas.filter(x => x.parentId === t.parentId && x.id !== t.id && x.parte && x.estado === 'terminada' && x.finReal && x.operacionId === t.operacionId).reduce((a, x) => x.finReal > a ? x.finReal : a, '') : '';
+  const lim = !ini && t.parte && t.parentId ? S.tareas.filter(x => x.parentId === t.parentId && x.id !== t.id && x.parte && x.estado === 'terminada' && x.finReal && x.operacionId === t.operacionId).reduce((a, x) => x.finReal > a ? x.finReal : a, '') : '';
   const otras = t.ops.length ? E.enCurso(S, t.ops, id) : [], cuales = otras.map(x => `"${x.nombre}"`).join(' y ');
   const ok = () => {
     if (!cuando) { ui.toast('Elegí el día y la hora'); return; }
     if (cuando > ahoraDT) { ui.toast('La hora no puede ser posterior a ahora'); return; }
     if (lim && cuando < lim) { ui.toast(`No puede ser antes de la pausa (${fDT(lim)})`); return; }
     if (!esAhora && t.ops.length && E.workBetween(S, cuando, ahoraDT, t.turno, t.ops) <= 0) { ui.toast('Entre esa hora y ahora no hay horas de trabajo (jornada, ausencia o feriado): elegí otra'); return; }
+    // lo que está en curso se pausa a la hora elegida: si arrancó después, perdería lo que lleva (30/12)
+    const post = esAhora ? null : otras.find(x => x.crono && x.crono.desde > cuando); if (post) { ui.toast(`"${post.nombre}" está en curso desde ${fDT(post.crono.desde)}: elegí una hora posterior, o pausala o finalizala antes`); return; }
     up(s => E.iniciar(s, id, esAhora ? {} : { desde: cuando }));
-    ui.toast(esAhora ? 'Reanudada: en curso desde ahora' : `Reanudada desde ${fDT(cuando)}: lleva ${fHM(E.workBetween(S, cuando, ahoraDT, t.turno, t.ops) * Math.max(1, t.ops.length))} trabajadas${otras.length ? `. ${otras.length === 1 ? 'Se pausó' : 'Se pausaron'} ${cuales} a esa hora` : ''}`); onClose(); };
-  return createPortal(<Modal title={'Reanudar · ' + t.nombre} onClose={onClose} foot={<><span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" onClick={ok}>{esAhora ? 'Reanudar ahora' : 'Reanudar desde esa hora'}</button></>}>
-    <div className="fld"><span>¿Cuándo se retomó?</span><div className="row">
+    ui.toast(esAhora ? (ini ? 'Iniciada: en curso desde ahora' : 'Reanudada: en curso desde ahora') : `${ini ? 'Iniciada' : 'Reanudada'} desde ${fDT(cuando)}: lleva ${fHM(E.workBetween(S, cuando, ahoraDT, t.turno, t.ops) * Math.max(1, t.ops.length))} trabajadas${otras.length ? `. ${otras.length === 1 ? 'Se pausó' : 'Se pausaron'} ${cuales} a esa hora` : ''}`); onClose(); };
+  return createPortal(<Modal title={(ini ? 'Iniciar · ' : 'Reanudar · ') + t.nombre} onClose={onClose} foot={<><span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" onClick={ok}>{(ini ? 'Iniciar ' : 'Reanudar ') + (esAhora ? 'ahora' : 'desde esa hora')}</button></>}>
+    <div className="fld"><span>{ini ? '¿Cuándo empezó?' : '¿Cuándo se retomó?'}</span><div className="row">
       <input type="date" value={dia} max={hoyD} min={lim ? lim.slice(0, 10) : undefined} onChange={e => setDia(e.target.value)} />
       <input type="time" value={hora} aria-label="Hora" onChange={e => setHora(e.target.value)} />
       <button type="button" className={'btn sm' + (esAhora ? ' pri-b' : '')} onClick={() => { setDia(E.today()); setHora(E.nowDT().slice(11, 16)); }}>Ahora</button></div>
@@ -2606,7 +2611,7 @@ function OpTask({ t, op }) {
     <span className="mut">{operName(S, t.operacionId)} · {fH(t.hh)} HH{t.ops.length > 1 ? ` entre ${t.ops.length} (${fH(r.durCal)} en calendario)` : ''} · {t.turno === 'extra' ? 'extra · ' : t.turno === 'ambos' ? 'normal + extra · ' : ''}{fDT(t.inicio)} → {fDT(r.fin)}</span>
     {(() => { const esp = espera(S, V, t); return esp && <span className="tag">⧖ Espera a {esp.nombre}{esp.fin ? ` (termina ${fDT(esp.fin)})` : ''}</span>; })()}
     <FrenoTag t={t} />
-    {dlg === 'frenar' && <FrenarDlg id={t.id} pausa={run} onClose={() => setDlg(null)} />}{dlg === 'retomar' && <RetomarDlg id={t.id} onClose={() => setDlg(null)} />}{dlg === 'reanudar' && <ReanudarDlg id={t.id} onClose={() => setDlg(null)} />}
+    {dlg === 'frenar' && <FrenarDlg id={t.id} pausa={run} onClose={() => setDlg(null)} />}{dlg === 'retomar' && <RetomarDlg id={t.id} onClose={() => setDlg(null)} />}{(dlg === 'reanudar' || dlg === 'iniciar') && <ReanudarDlg id={t.id} ini={dlg === 'iniciar'} onClose={() => setDlg(null)} />}
     {fre ? <div className="row"><button className="btn pri-b" onClick={() => setDlg('retomar')}>Retomar</button><button className="btn" title="Arranca ahora con los mismos operarios" onClick={() => iniciarConAviso(S, up, ui, t.id)}>Retomar ya</button><button className="btn" onClick={() => up(s => E.unassign(s, t.id, op))}>Quitar</button></div> : <>
     {t.estado === 'en proceso' && <div className="row crono"><Bar v={t.hh ? llev / t.hh * 100 : 0} color={llev > t.hh + 0.01 ? 'var(--bad)' : undefined} /><span>Llevado <b>{fHM(llev)}</b> de {fHM(t.hh)} proyectadas{t.ops.length > 1 ? ' (suma de los operarios)' : ''}</span></div>}
     {fin ? <div className="finbox"><b className="finbox-t">✔ Finalizar esta tarea</b>
@@ -2616,7 +2621,7 @@ function OpTask({ t, op }) {
       : <div className="row">
         <input className="rng" type="range" min="0" max="100" step="5" value={av} aria-label="Avance" onChange={e => setAv(e.target.value)} onPointerUp={commit} onKeyUp={commit} onBlur={commit} /><span className="pct">{Math.round(av)}%</span>
         {run && t.ops.length > 1 && <button className="btn" title="La tarea se parte: lo hecho queda cerrado y el resto sigue con los demás" onClick={() => up(s => E.salir(s, t.id, op))}>{opName(S, op)} sale</button>}
-        {run ? <button className="btn" title="Parte la tarea: cierra lo hecho hasta ahora. Elegís si lo que falta sigue en la cola o queda frenado" onClick={() => setDlg('frenar')}>Pausar</button> : <><button className="btn" onClick={() => pausa ? setDlg('reanudar') : iniciarConAviso(S, up, ui, t.id)}>{pausa ? 'Reanudar' : 'Iniciar'}</button><button className="btn" title="Para el trabajo por días: lo que falta queda frenado" onClick={() => setDlg('frenar')}>Frenar</button></>}
+        {run ? <button className="btn" title="Parte la tarea: cierra lo hecho hasta ahora. Elegís si lo que falta sigue en la cola o queda frenado" onClick={() => setDlg('frenar')}>Pausar</button> : <><button className="btn" onClick={() => setDlg(pausa ? 'reanudar' : 'iniciar')}>{pausa ? 'Reanudar' : 'Iniciar'}</button><button className="btn" title="Para el trabajo por días: lo que falta queda frenado" onClick={() => setDlg('frenar')}>Frenar</button></>}
         <button className="btn pri-b" onClick={() => { setReal(llev > 0 ? llev : t.hh); setFin(true); }}>Finalizar</button>
         {run && t.turno !== 'ambos' && (() => { const ta = E.turnoAhora(S, t.ops); return ta && ta !== t.turno; })() && <button className="btn warn-b" title="La tarea sigue corriendo: lo hecho queda en su turno y desde ahora cuenta en el otro" onClick={() => up(s => E.pasarTurno(s, t.id, t.turno === 'extra' ? 'normal' : 'extra'))}>Ahora es turno {t.turno === 'extra' ? 'normal' : 'extra'}: seguir ahí</button>}
         {(llev > 0 || t.avance > 0 || t.pausada || t.parte) && !run && t.turno !== 'ambos' && <button className="btn" title={t.turno === 'extra' ? 'Lo hecho queda en horas extra; lo que falta pasa al turno normal' : 'Lo hecho queda en el turno normal; lo que falta pasa a horas extra'} onClick={() => up(s => E.pasarTurno(s, t.id, t.turno === 'extra' ? 'normal' : 'extra'))}>{t.turno === 'extra' ? 'Seguir en turno normal' : 'Seguir en horas extra'}</button>}
@@ -2928,7 +2933,7 @@ function TallerTask({ t }) {
   const [abierta, setAbierta] = useState(false), vis = abierta || fin;   // 17/12: cada tarea es una fila de un renglón; al tocarla se abre con sus datos y botones
   const estC = 'est e-' + (fre ? 'fren' : pausa ? 'pausa' : run ? 'enproceso' : estDe(t).replace(' ', '')), estT = fre ? 'frenada' : run ? 'en curso' : pausa ? 'en pausa' : estTxt(estDe(t));
   return <div className={'ttask fila' + (run ? ' run' : '') + (fre ? ' fren' : '') + (vis ? ' abierta' : '')}>
-    {dlg === 'frenar' && <FrenarDlg id={t.id} pausa={run} onClose={() => setDlg(null)} />}{dlg === 'retomar' && <RetomarDlg id={t.id} onClose={() => setDlg(null)} />}{dlg === 'reanudar' && <ReanudarDlg id={t.id} onClose={() => setDlg(null)} />}
+    {dlg === 'frenar' && <FrenarDlg id={t.id} pausa={run} onClose={() => setDlg(null)} />}{dlg === 'retomar' && <RetomarDlg id={t.id} onClose={() => setDlg(null)} />}{(dlg === 'reanudar' || dlg === 'iniciar') && <ReanudarDlg id={t.id} ini={dlg === 'iniciar'} onClose={() => setDlg(null)} />}
     <button type="button" className="tfila" aria-expanded={vis} title={vis ? 'Cerrar' : 'Ver datos y botones'} onClick={() => { if (fin) setFin(false); setAbierta(!vis); }}>
       <span className={estC}>{estT}</span>
       <b className="tf-n">{E.esProximo(t) && <span className="mk prox" title="Próximo a realizar">⏭</span>} {etiqueta(V, t)}</b>
@@ -2950,7 +2955,7 @@ function TallerTask({ t }) {
       <div className="row"><span className="mut">Proyectado {fHM(t.hh)} ·</span><Desvio real={real} plan={t.hh} /></div>
       <div className="tbtns"><button className="btn big t-fin" onClick={() => cerrarTarea(up, ui, t.id, real, true)}>Confirmar</button><button className="btn big" onClick={() => setFin(false)}>Cancelar</button></div></div>
       : <div className="tbtns">
-        {run ? <button className="btn big t-pausa" onClick={() => setDlg('frenar')}><svg className="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" /></svg>Pausar</button> : <button className="btn big t-ini" onClick={() => pausa ? setDlg('reanudar') : iniciarConAviso(S, up, ui, t.id)}><svg className="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>{pausa ? 'Reanudar' : 'Iniciar'}</button>}
+        {run ? <button className="btn big t-pausa" onClick={() => setDlg('frenar')}><svg className="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" /></svg>Pausar</button> : <button className="btn big t-ini" onClick={() => setDlg(pausa ? 'reanudar' : 'iniciar')}><svg className="bi" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14l11-7z" /></svg>{pausa ? 'Reanudar' : 'Iniciar'}</button>}
         <button className="btn big t-fin" onClick={() => { setReal(llev > 0 ? llev : t.hh); setFin(true); }}>Finalizar</button>
         {run && t.turno !== 'ambos' && (() => { const ta = E.turnoAhora(S, t.ops); return ta && ta !== t.turno; })() && <button className="btn big warn-b" onClick={() => up(s => E.pasarTurno(s, t.id, t.turno === 'extra' ? 'normal' : 'extra'))}>Ahora es turno {t.turno === 'extra' ? 'normal' : 'extra'}: seguir ahí</button>}
         {(llev > 0 || t.avance > 0 || t.pausada || t.parte) && !run && t.turno !== 'ambos' && <button className="btn" onClick={() => up(s => E.pasarTurno(s, t.id, t.turno === 'extra' ? 'normal' : 'extra'))}>{t.turno === 'extra' ? 'Seguir en turno normal' : 'Seguir en horas extra'}</button>}
@@ -3513,8 +3518,9 @@ function Importer({ mode, proyId, onClose }) {
   const clave = (ctx, nombre) => limpia(ctx) + '|' + limpia(nombre);
   /* Ruta del árbol: nombres de todos los ancestros, del primer nivel hasta el padre inmediato ("equipo > sección"). */
   const rutaDe = (t, porId) => { const o = []; for (let p = porId.get(t.parentId), g = 0; p && g < 30; p = porId.get(p.parentId), g++) o.unshift(limpia(p.nombre)); return o.join(' > '); };
-  /* La misma ruta sin los grupos armados a mano en el Gantt («＋ Grupo», agrupa), que no vienen en la LDM (16/12): una pieza movida a un grupo sigue contando como cargada. */
-  const rutaSinG = (t, porId) => { const o = []; for (let p = porId.get(t.parentId), g = 0; p && g < 30; p = porId.get(p.parentId), g++) if (!p.agrupa) o.unshift(limpia(p.nombre)); return o.join(' > '); };
+  /* La misma ruta sin los grupos armados a mano en el Gantt («＋ Grupo», agrupa), que no vienen en la LDM (16/12): una pieza movida a un grupo sigue contando como cargada.
+     Las secciones (Mecanizado, Soldado, Corte Manual) también son «solo grupo» desde el 30/12, pero sí vienen en la LDM: quedan en la ruta. */
+  const rutaSinG = (t, porId) => { const o = []; for (let p = porId.get(t.parentId), g = 0; p && g < 30; p = porId.get(p.parentId), g++) if (!p.agrupa || E.esSeccion(p.nombre)) o.unshift(limpia(p.nombre)); return o.join(' > '); };
   const nomFila = r => [val(r, 'codigo'), val(r, 'nombre')].filter(Boolean).join(' ');
   const yaEstan = useMemo(() => { const porId = new Map(S.tareas.map(t => [t.id, t])); const m = new Map();
     S.tareas.forEach(t => { if (mode === 'rep' ? t.tipo !== 'rep' || !limpia(t.orden) : t.tipo !== 'proy' || t.proyId !== proyId) return;
@@ -3535,6 +3541,7 @@ function Importer({ mode, proyId, onClose }) {
   const elegible = (r, i) => !!nomFila(r) && !(saltar && repe[i]) && !cero(r, i);   // filas que se pueden importar (las que se muestran con casilla)
   const entra = (r, i) => elegible(r, i) && !quit.has(i);                         // las que realmente se importan (tildadas)
   const padres = (() => { const s = new Set(); if (mode !== 'rep') data.forEach(r => { const n = val(r, 'n'); for (let k = n.lastIndexOf('.'); k > 0; k = n.lastIndexOf('.', k - 1)) s.add(n.slice(0, k)); }); return s; })();   // N° que tienen hijas
+  const secF = r => mode !== 'rep' && val(r, 'n').includes('.') && padres.has(val(r, 'n')) && !val(r, 'codigo') && E.esSeccion(nomFila(r));   // 30/12: sección de la LDM (Mecanizado, Soldado, Corte Manual): se carga como «solo grupo»
   const esHoja = r => mode === 'rep' || !padres.has(val(r, 'n'));   // solo las piezas sin hijas se despachan (el registro de envíos no lista ensamblajes)
   /* Tildar o destildar una fila; en el árbol, las piezas hijas siguen a su padre (se puede volver a tildar una hija sola). */
   const tog = i => setQuit(prev => { const n = new Set(prev), marcar = n.has(i), g = [i], k = mode !== 'rep' ? val(data[i], 'n') : '';
@@ -3575,13 +3582,13 @@ function Importer({ mode, proyId, onClose }) {
     const nomPorN = {}; data.forEach(r => { const n = val(r, 'n'); if (n) nomPorN[n] = nomFila(r); });
     const enPlanilla = new Set(data.filter(r => nomFila(r)).map(r => clave(ctxFila(r, nomPorN), nomFila(r)))); if (!enPlanilla.size) return [];
     const porId = new Map(S.tareas.map(t => [t.id, t])), hijas = new Map(); S.tareas.forEach(t => { if (t.parentId) hijas.set(t.parentId, (hijas.get(t.parentId) || 0) + 1); });
-    const propias = S.tareas.filter(t => t.tipo === 'proy' && t.proyId === proyId && !t.parte && !t.agrupa);
+    const propias = S.tareas.filter(t => t.tipo === 'proy' && t.proyId === proyId && !t.parte && (!t.agrupa || E.esSeccion(t.nombre)));
     const falta = new Set(propias.filter(t => !enPlanilla.has(clave(rutaDe(t, porId), t.nombre)) && !enPlanilla.has(clave(rutaSinG(t, porId), t.nombre))).map(t => t.id));
     const arriba = t => { for (let p = porId.get(t.parentId), g = 0; p && g < 30; p = porId.get(p.parentId), g++) if (falta.has(p.id)) return false; return true; };
     return propias.filter(t => falta.has(t.id) && arriba(t)).map(t => { const ds = E.descendants(S, t.id), hojas = [t.id, ...ds].filter(id => !hijas.get(id));
       const abiertas = hojas.filter(id => V.D[id] && V.D[id].estado !== 'terminada');
       const hh = Math.round(hojas.reduce((a, id) => { const x = porId.get(id); return a + Math.max(Number(x.hhReal) || 0, E.llevado(S, x) || 0); }, 0) * 100) / 100;
-      const ruta = []; for (let p = porId.get(t.parentId), g = 0; p && g < 30; p = porId.get(p.parentId), g++) if (!p.agrupa) ruta.unshift(String(p.nombre || '').replace(/^-+\s*/, ''));
+      const ruta = []; for (let p = porId.get(t.parentId), g = 0; p && g < 30; p = porId.get(p.parentId), g++) if (!p.agrupa || E.esSeccion(p.nombre)) ruta.unshift(String(p.nombre || '').replace(/^-+\s*/, ''));
       if (hojas.every(id => (porId.get(id) || {}).sinHacer)) return null;   // ya se cerró sin fabricar: no vuelve a aparecer en cada importación
       return { t, ruta, nHijas: ds.filter(id => !(porId.get(id) || {}).parte).length, abiertas, hh, hecha: hh > 0 || abiertas.length < hojas.length }; }).filter(Boolean)
       .sort((a, b) => (a.hecha - b.hecha) || a.ruta.join(' ').localeCompare(b.ruta.join(' '), 'es', { numeric: true }) || String(a.t.nombre).localeCompare(String(b.t.nombre), 'es', { numeric: true })); }, [mode, rows, head, map, S.tareas, V, proyId]);
@@ -3601,9 +3608,9 @@ function Importer({ mode, proyId, onClose }) {
       nuevos = data.map((r, i) => { const n = val(r, 'n'), k = clave(ctxFila(r, nomPorN), nomFila(r));
         if (saltar && repe[i]) { const ya = porClave.get(k); if (n && ya) ids[n] = ya; return null; } /* las hijas nuevas se cuelgan de la pieza que ya estaba */
         if (quit.has(i)) return null;   /* destildada: no se carga (y sus hijas, que se destildan con ella, tampoco) */
-        const t = { ...E.blankTask('proy', proyId, pvImp), nombre: nomFila(r), cant: Number(val(r, 'cant')) || 1, _n: n, ...(pvImp ? { despachar: esHoja(r) ? !noDesp.has(i) : true } : {}) }; if (n) ids[n] = t.id; if (!porClave.has(k)) porClave.set(k, t.id); return t; }).filter(t => t && t.nombre);
+        const t = { ...E.blankTask('proy', proyId, pvImp), nombre: nomFila(r), cant: Number(val(r, 'cant')) || 1, _n: n, ...(secF(r) ? { agrupa: true } : {}), ...(pvImp ? { despachar: esHoja(r) ? !noDesp.has(i) : true } : {}) }; if (n) ids[n] = t.id; if (!porClave.has(k)) porClave.set(k, t.id); return t; }).filter(t => t && t.nombre);
       nuevos = nuevos.map(({ _n, ...t }) => { const i = _n.lastIndexOf('.'); return { ...t, parentId: i > 0 && ids[_n.slice(0, i)] ? ids[_n.slice(0, i)] : null }; }); }
-    nuevos = nuevos.map(t => ({ ...t, ...E.autoCompletar(S, t, true) }));
+    nuevos = nuevos.map(t => t.agrupa ? t : ({ ...t, ...E.autoCompletar(S, t, true) }));
     const txF = (nF ? ` · fichas de material: ${nF} ${nF === 1 ? 'pieza' : 'piezas'}` : '') + (nCR ? ` · ${nCR} con Cant./Restan ${nCR === 1 ? 'actualizado' : 'actualizados'}` : '');
     if (!nuevos.length) { if (nF || nAcc || nCR || nObs) { up(s => aplicarObs(aplicarCR(aplicarFaltan(ponFichas(s))))); ui.toast((mode === 'rep' ? 'No había filas nuevas' : 'El árbol ya estaba cargado: no se repitió nada') + txF + txA); onClose(); return; }
       ui.toast(saltar && cuenta.cargada ? 'Todas las filas ya estaban cargadas. No hay nada nuevo.' : 'No encontré filas para importar. Revisá las columnas elegidas.'); return; }
@@ -4055,6 +4062,11 @@ function Config() {
           texto: `Usan el turno normal y también las horas extra habilitadas de cada día, y se reprograman sus fechas.${hechas ? ` ${hechas === 1 ? 'Una ya tiene horas hechas: se parte' : hechas + ' ya tienen horas hechas: se parten'} (lo hecho queda en su turno y lo que falta sigue en normal + extra).` : ''} Las finalizadas no cambian. Podés deshacerlo con ↶.`,
           onSi: () => { let r = { n: 0 }; up(s => { r = E.pasarAbiertasAAmbos(s); return r.n ? r.S : s; }); ui.toast(`${r.n} ${r.n === 1 ? 'tarea pasó' : 'tareas pasaron'} a Normal + extra. Podés deshacerlo arriba.`); } })}>Pasar las tareas abiertas a Normal + extra</button>
           <span className="mut">{ab.length ? `${ab.length} ${ab.length === 1 ? 'abierta sigue' : 'abiertas siguen'} en Normal o Extra.` : 'Todas las abiertas ya están en Normal + extra.'}</span></div>; })()}
+      {(() => { const { sin, con } = E.seccionesSinGrupo(S), n = sin.length;
+        return <div className="row"><button className="btn" disabled={!n} title="Mecanizado, Soldado y Corte Manual que ya estaban cargadas; las que se importan ahora ya entran así" onClick={() => ui.confirmar({ titulo: `¿Marcar ${n} ${n === 1 ? 'sección' : 'secciones'} como solo grupo?`, si: 'Sí, marcarlas',
+          texto: `Son las secciones Mecanizado, Soldado y Corte Manual de Proyectos y Post Venta que tienen piezas adentro. Pasan a sumar solo lo que tienen adentro.${con.length ? ` ${con.length === 1 ? 'Una con horas u operario propio no se toca' : con.length + ' con horas u operario propio no se tocan'}.` : ''} Podés deshacerlo con ↶.`,
+          onSi: () => { let r = { n: 0 }; up(s => { r = E.marcarSecciones(s); return r.S; }); ui.toast(`${r.n} ${r.n === 1 ? 'sección quedó' : 'secciones quedaron'} como solo grupo. Podés deshacerlo arriba.`); } })}>Marcar secciones como solo grupo</button>
+          <span className="mut">{n ? `${n} sin marcar.` : 'No hay secciones para marcar.'}{con.length ? ` Con horas u operario propio, para revisar a mano: ${con.slice(0, 5).map(t => `${t.nombre} (${(S.tareas.find(x => x.id === t.parentId) || {}).nombre || '—'})`).join(', ')}${con.length > 5 ? ` y ${con.length - 5} más` : ''}.` : ''}</span></div>; })()}
       <div className="blanco">{conf ? <><b>Se borran todas las tareas, proyectos, operarios, ausencias y horas extra.</b><span className="mut">Quedan las operaciones, los horarios, los feriados y los usuarios.</span>
         <div className="row"><button className="btn danger" onClick={() => { up(s => ({ ...s, ejemplo: false, tareas: [], proyectos: [], operarios: [], ausencias: [], extras: {}, extraModo: {} })); setConf(false); ui.toast('Lista para cargar tus datos. Si fue un error, tocá Deshacer.'); }}>Sí, empezar en blanco</button><button className="btn" onClick={() => setConf(false)}>Cancelar</button></div></>
         : <><button className="btn pri-b" onClick={() => setConf(true)}>Empezar en blanco con mis datos</button><span className="mut">Saca los datos de ejemplo para que cargues los tuyos.</span></>}</div>

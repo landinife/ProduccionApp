@@ -177,5 +177,11 @@ const conEnProcDemo = S => {
     T('ep-2', 'ESC-951 Eje en proceso', 'ep-1', { estado: 'en proceso', hh: 12, inicio: ini, ops: b0.ops }), T('ep-3', 'ESC-952 Eje pendiente', 'ep-1', { hh: 30, inicio: ini }), T('ep-4', 'ESC-953 En proceso sin fecha', 'ep-0', { estado: 'en proceso', hh: 4 }),
     T('ep-5', 'ESC-960 Partida, resto pendiente (ejemplo)', null, { estado: 'en proceso', partes: true, hh: 8, inicio: ini }), T('ep-6', 'ESC-960 (parte 1)', 'ep-5', { estado: 'terminada', parte: true, hh: 3, hhReal: 3, inicio: ini }), T('ep-7', 'ESC-960 (parte 2)', 'ep-5', { parte: true, hh: 5, inicio: ini })] };
 };
-const db = { inicial: () => conApellidos(conEnProcDemo(conPlanillaDemo(conReducidaDemo(conTallerDemo(conProcDemo(conFrenadasDemo(conHuecoDemo(conSupDemo(conLote7Demo(conLoteDemo(conSigDemo(conRecetas(conMaterial(loadState())))))))))))))), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
+// Vista previa del 30/12 (segunda parte): «ESC-970» con secciones cargadas antes, sin marcar como solo grupo (Soldado lleva horas propias: no se toca)
+const conSeccDemo = S => {
+  const b0 = S.tareas.find(t => /^ESC-120/.test(t.nombre)); if (!b0 || S.tareas.some(t => t.id === 'sg-0')) return S;
+  const T = (id, nombre, parentId, mas) => ({ ...E.blankTask('proy', b0.proyId), id, nombre, parentId, creada: E.today(), ...mas });
+  return { ...S, tareas: [...S.tareas, T('sg-0', 'ESC-970 Secciones ya cargadas (ejemplo)', null), T('sg-1', 'Mecanizado', 'sg-0'), T('sg-2', 'ESC-971 Eje', 'sg-1', { hh: 3, operacionId: b0.operacionId }), T('sg-3', 'Corte Manual', 'sg-0'), T('sg-4', 'ESC-972 Perfil', 'sg-3', { hh: 1 }), T('sg-5', 'Soldado', 'sg-0', { hh: 2 }), T('sg-6', 'ESC-973 Pata', 'sg-5', { hh: 2 })] };
+};
+const db = { inicial: () => conApellidos(conSeccDemo(conEnProcDemo(conPlanillaDemo(conReducidaDemo(conTallerDemo(conProcDemo(conFrenadasDemo(conHuecoDemo(conSupDemo(conLote7Demo(conLoteDemo(conSigDemo(conRecetas(conMaterial(loadState()))))))))))))))), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
 createRoot(document.getElementById('root')).render(<App db={db} />);
