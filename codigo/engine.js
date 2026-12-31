@@ -731,7 +731,7 @@ export function tramosDe(S, padre) {
     const cerrado = x.estado === 'terminada', fa = x.frenada || null, hist = x.frenoHist || [], u = Number(x.cantFab) > 0 ? Number(x.cantFab) : 0, h = cerrado ? Number(x.hhReal) || 0 : llevado(S, x);
     const pausa = fa || hist[hist.length - 1] || null;   // la pausa que hubo antes de este tramo
     return { id: x.id, n: i + 1, nombre: x.nombre, estado: x.estado, cerrado, ops: x.ops || [], ini: x.inicio || null, fin: cerrado ? x.finReal || null : null, hh: r2(Number(x.hh) || 0), hhReal: r2(h), unidades: u,
-      porPieza: cerrado && u > 0 && h > 0 ? Math.round(h / u * 1e4) / 1e4 : null, frenada: !!fa && x.estado !== 'terminada', motivo: pausa ? pausa.motivo : '', nota: pausa ? pausa.nota || '' : '', desdePausa: pausa ? pausa.desde || '' : '' };
+      porPieza: cerrado && u > 0 && h > 0 ? Math.round(h / u * 1e4) / 1e4 : null, frenada: !!fa && x.estado !== 'terminada', motivo: pausa ? pausa.motivo : '', nota: pausa ? pausa.nota || '' : '', desdePausa: pausa ? pausa.desde || '' : '', reparto: !!x.reparto };
   });
   const cant = Number(padre.cant) || 0, cer = tr.filter(x => x.cerrado), uTr = cer.reduce((a, x) => a + x.unidades, 0);
   // Piezas hechas hasta ahora: las unidades cargadas en los tramos o, si no hay, cantidad − Restan (del repuesto o de su tramo abierto)
@@ -1077,8 +1077,8 @@ export function agregarProceso(S, id, { operacionId = '', ops = [], hh = 0, inic
   if (!puedeCorte(S, t) || !operacionId) return S;
   const H = r2(Math.max(0, Number(hh) || 0)), turno = t.turno === 'ambos' ? 'normal' : (t.turno || 'normal'), n = Math.max(1, ops.length), cid = uid(), base = nomBase(t.nombre);
   const opN = (S.operaciones.find(o => o.id === operacionId) || {}).nombre || 'Otro proceso', pn = limpiaProc(nom);
-  let S1 = S, prevId = null;
-  if (t.partes) { const ps = S.tareas.filter(x => x.parentId === t.id && x.parte && !x.corte); prevId = ps.length ? ps[ps.length - 1].id : null; }
+  let S1 = S, prevId = null, prevs = null;   // prevs (31/12): el proceso anterior está partido entre varios operarios: espera a todos
+  if (t.partes) { const ps = S.tareas.filter(x => x.parentId === t.id && x.parte && !x.corte); prevId = ps.length ? ps[ps.length - 1].id : null; if (prevId && ps[ps.length - 1].reparto) prevs = ps.filter(x => x.reparto === ps[ps.length - 1].reparto).map(x => x.id); }
   else if (sinTrabajoPropio(S, t)) {   // 02/12: ensamblaje de primer nivel (o grupo): no tiene proceso propio que pasar a parte 1; el nuevo es el primero y arranca libre
     S1 = { ...S, tareas: S.tareas.map(x => x.id === t.id ? { ...x, partes: true, procNom: '', crono: null, pausada: false, frenada: null, empuje: null } : x) };
   } else {   // pieza sin partes: su proceso actual pasa a ser la parte 1 y el nuevo proceso va detrás
@@ -1086,7 +1086,7 @@ export function agregarProceso(S, id, { operacionId = '', ops = [], hh = 0, inic
     S1 = { ...S, tareas: S.tareas.map(x => x.id === t.id ? { ...x, partes: true, procNom: '', crono: null, pausada: false, frenada: null, empuje: null } : x).concat(mec) };
     prevId = mec.id;
   }
-  const c = { ...t, id: cid, parentId: t.id, nombre: `${base} (${pn ? pn + ' · ' : ''}${opN})`, procNom: pn, operacionId, ops, turno, hh: H, parte: true, proceso: true, corte: false, partes: false, agrupa: false, preds: prevId ? [prevId] : [], empuje: null,
+  const c = { ...t, id: cid, parentId: t.id, nombre: `${base} (${pn ? pn + ' · ' : ''}${opN})`, procNom: pn, operacionId, ops, turno, hh: H, parte: true, proceso: true, corte: false, partes: false, agrupa: false, preds: prevs || (prevId ? [prevId] : []), reparto: null, empuje: null,
     pausada: false, frenada: null, frenoHist: null, tercerizada: false, sinFecha: false, proximo: null, manual: false, realFin: false, opAuto: false, hhCat: null, hhExtra: 0, material: '', peso: null, avance: 0, hhReal: 0, finReal: null, crono: null, estado: 'pendiente', inicio: null };
   if (hecho) {
     const ini = ops.length && inicio ? normStart(S1, inicio, turno, ops) : inicio || null;
@@ -1095,11 +1095,75 @@ export function agregarProceso(S, id, { operacionId = '', ops = [], hh = 0, inic
     if (inicio) c.inicio = normStart(S1, inicio, turno, ops);
     else { const pg = pegadoA(S1, ops, turno, null, c); c.inicio = pg ? pg.ini : nextFree(S1, ops[0], turno, ops, c); }
     // 29/11: nunca antes de que termine la parte anterior
-    const pv = prevId && S1.tareas.find(x => x.id === prevId), fp = pv && pv.estado !== 'terminada' && pv.inicio ? finOf(S1, pv) : null;
+    const fp = finPreds(S1, c.preds.filter(p => { const pv = S1.tareas.find(x => x.id === p); return pv && pv.estado !== 'terminada'; }));
     if (fp && c.inicio && fp > c.inicio) c.inicio = normStart(S1, fp, turno, ops);
   }
   const S2 = { ...S1, tareas: S1.tareas.concat(c) };
   return c.inicio && c.estado !== 'terminada' ? reflow(S2, cid) : S2;
+}
+// ---- Partir una tarea entre varios operarios (31/12) ----
+// Para trabajos largos (ensambles) que se empiezan con un operario y se refuerzan con otro. Cada operario queda con su propia parte (su inicio, sus horas,
+// su cronómetro) y todas corren a la vez; la pieza suma las horas de todas. Las partes del mismo reparto comparten "reparto".
+// No es para grupos ni para ensamblajes de primer nivel sin trabajo propio (ahí se suma un proceso y se parte ese proceso).
+export const puedePartirOps = (S, t) => !!t && t.estado !== 'terminada' && !t.tercerizada && !estaFrenada(t) && isLeaf(S, t.id) && !sinTrabajoPropio(S, t);
+// Lo hecho hasta ahora, en total y por cada operario que la viene haciendo (trabajaron a la vez: partes iguales), y lo que falta
+export function repartoBase(S, t) {
+  const n = Math.max(1, (t.ops || []).length), l = llevado(S, t), h = l > 0 ? l : esPend(t) ? 0 : Number(t.hhReal) || 0;
+  return { hecho: r2(h), cu: h / n, falta: r2(Math.max(0, (Number(t.hh) || 0) - h)), empezada: corriendo(t) || h >= 0.05, corre: corriendo(t) };
+}
+// filas: [{ op, hh, inicio, ya }]. hh = horas que le faltan a ese operario desde ahora; ya = está trabajando desde "inicio" (arranca su cronómetro a esa hora).
+// Quien ya la venía haciendo sigue en su parte sin cortarse; si no está en filas, lo que hizo queda cerrado.
+export function partirEntre(S, id, filas) {
+  const t = S.tareas.find(x => x.id === id); if (!puedePartirOps(S, t)) return S;
+  const now = nowDT(), act = t.ops || [], n = Math.max(1, act.length), B = repartoBase(S, t);
+  const fs = (filas || []).filter((f, i, l) => f.op && Number(f.hh) > 0 && l.findIndex(y => y.op === f.op) === i);
+  const salen = B.empezada && B.cu >= 0.05 ? act.filter(o => !fs.some(f => f.op === o)) : [];
+  if (!fs.length || fs.length + salen.length < 2) return S;
+  const par = t.parentId && S.tareas.find(x => x.id === t.parentId), cont = !!(par && par.partes && t.parte), pid = cont ? par.id : t.id;
+  let k = cont ? S.tareas.filter(x => x.parentId === pid && x.parte).length : 0, usada = false;
+  const g = t.reparto || uid(), hijas = !cont ? S.tareas.filter(x => x.parentId === t.id && !x.parte).map(x => x.id) : [];   // un ensamblaje espera a sus piezas: sus partes también
+  const bT = { ...t, parentId: pid, parte: true, partes: false, agrupa: false, reparto: g, preds: cont ? t.preds || [] : hijas, lote: null, loteNom: null, empuje: null, finReal: null, realFin: false, opAuto: false };
+  const parte = p => {
+    if (cont && !usada) { usada = true; return { ...bT, ...p, id: t.id }; }   // ya era una parte: la primera la reemplaza en su lugar
+    const x = { ...bT, id: uid(), ...(cont ? { hhExtra: 0, frenoHist: null } : { hhExtra: 0 }), ...p }; k++;
+    return { ...x, nombre: `${nomBase(cont ? par.nombre : t.nombre)}${sufProc(S, x)} (parte ${k})` }; };
+  const cr = t.crono || null, viejas = [], cerradas = [], nuevas = [];
+  act.forEach(o => { const f = fs.find(y => y.op === o); if (!f || !B.empezada) return; const h = r2(B.cu + Number(f.hh));
+    viejas.push(parte({ ops: [o], hh: h, hhReal: r2((Number(t.hhReal) || 0) / n), avance: Number(t.avance) > 0 ? Math.min(99, Math.round(B.cu / h * 100)) : 0, crono: cr ? { acum: (Number(cr.acum) || 0) / n, desde: cr.desde || null } : null })); });
+  salen.forEach(o => cerradas.push(parte({ ops: [o], hh: r2(B.cu), hhReal: r2(B.cu), estado: 'terminada', avance: 100, proximo: null, pausada: false, finReal: now, crono: { acum: r2(B.cu), desde: null } })));
+  fs.filter(f => !(B.empezada && act.includes(f.op))).forEach(f => { nuevas.push({ f, p: parte({ ops: [f.op], hh: r2(Number(f.hh)), hhReal: 0, avance: 0, estado: 'proximo', proximo: now, pausada: false, crono: null, inicio: null }) }); });
+  const ps = [...viejas, ...cerradas, ...nuevas.map(x => x.p)], ex = ps.filter(p => p.id !== t.id);
+  let tareas = S.tareas;
+  if (cont) { const p0 = ps.find(p => p.id === t.id), mas = ex.map(p => p.id);
+    tareas = tareas.map(x => x.id === t.id ? p0 : (x.preds || []).includes(t.id) ? { ...x, preds: [...x.preds, ...mas] } : x); }   // lo que esperaba a este proceso espera a todos
+  else tareas = tareas.map(x => x.id === t.id ? { ...x, partes: true, procNom: '', crono: null, pausada: false, frenada: null, frenoHist: null, empuje: null, lote: null, loteNom: null } : x);
+  let S2 = recalcRestan({ ...S, tareas: tareas.concat(ex) }, pid);
+  viejas.forEach(p => { if (p.inicio) S2 = reflow(S2, p.id); });
+  nuevas.forEach(({ f, p }) => {
+    if (f.ya) { S2 = iniciar(S2, p.id, { desde: f.inicio || now }); return; }
+    let ini = f.inicio && f.inicio > now ? f.inicio : f.inicio ? now : primerLibre(S2, p.ops, p.turno, p);
+    const fp = finPreds(S2, predHojas(S2, p)); if (fp && fp > ini) ini = fp;
+    S2 = patchTask(S2, p.id, { inicio: normStart(S2, ini, p.turno, p.ops) }, true); });
+  return S2;
+}
+// Al finalizar la parte de un operario: las partes de los demás que siguen abiertas (null si no hay)
+export function repartoAbierto(S, id) {
+  const t = S.tareas.find(x => x.id === id); if (!t || !t.reparto || t.estado !== 'terminada') return null;
+  const otras = S.tareas.filter(x => x.id !== id && x.parentId === t.parentId && x.reparto === t.reparto && x.estado !== 'terminada'); if (!otras.length) return null;
+  return { t, padre: S.tareas.find(x => x.id === t.parentId), otras: otras.map(x => ({ t: x, lleva: r2(repartoBase(S, x).hecho) })) };
+}
+// Se terminó toda la tarea: cierra las partes abiertas de los demás a la hora en que terminó esta, con las horas que llevan.
+// La que no tenía nada hecho queda cerrada sin horas ni fecha y libera su lugar en el calendario.
+export function cerrarReparto(S, id) {
+  const R = repartoAbierto(S, id); if (!R) return S; const ahora = nowDT(), fin = R.t.finReal && R.t.finReal < ahora ? R.t.finReal : ahora;
+  return R.otras.reduce((a, { t: o }) => {
+    const x = a.tareas.find(y => y.id === o.id), corte = corriendo(x) && x.crono.desde >= fin ? ahora : fin, plan = x.inicio && x.ops.length ? finOf(a, x) : null;
+    const l = llevado(a, x, corte), h = r2(l > 0 ? l : esPend(x) ? 0 : Number(x.hhReal) || 0), base = { estado: 'terminada', avance: 100, proximo: null, pausada: false, frenada: null, empuje: null, sinFecha: false, crono: { acum: h, desde: null }, hhReal: h };
+    if (h >= 0.02) return trasCerrar({ ...a, tareas: a.tareas.map(y => y.id === x.id ? { ...y, ...base, finReal: corte, realFin: !!(y.inicio && y.inicio < corte) } : y) }, a, x.id, plan).S;
+    let b = { ...a, tareas: a.tareas.map(y => y.id === x.id ? { ...y, ...base, hhReal: 0, crono: null, finReal: x.inicio && x.inicio > ahora ? x.inicio : ahora, realFin: false, sinHacer: true } : y) };
+    if (plan && (S.cfg || {}).adelantarCola !== false) b = adelantarCola(b, x.id, plan).S;
+    return { ...b, tareas: b.tareas.map(y => y.id === x.id ? { ...y, inicio: null, finReal: fin } : y) };
+  }, S);
 }
 // Resumen de horas de una pieza hecha en partes (28/11): el total y las horas de cada proceso. Las partes del mismo proceso se suman
 // (por ejemplo, las que salen de una pausa). Devuelve null si la pieza no tiene partes. El orden es el de aparición (tornería, fresado…).

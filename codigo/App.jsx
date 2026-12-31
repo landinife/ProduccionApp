@@ -191,6 +191,9 @@ const AYUDA = [
   { k: ['Retomar ·'], sirve: 'Vuelve a poner en marcha una pieza frenada o pausada.',
     pasos: ['Elegí quiénes la retoman.', 'Si ya tienen otra en curso, decidí: que siga con esa (esta va a la cola) o pausar esa y arrancar esta ahora.', 'Elegí desde cuándo: ya retomó a esa hora, solo programarla (desde ahora), en el primer hueco libre o un día puntual.'],
     ojo: ['Se puede retomar desde una hora anterior a la frenada actual.', '«Solo programarla» no cuenta horas trabajadas: la deja en la cola desde ahora.'] },
+  { k: ['Partir entre operarios'], sirve: 'Reparte una tarea larga (por ejemplo un ensamble) entre dos o más operarios, a la vez o en distintos momentos. La tarea suma las horas de todos.',
+    pasos: ['Con «Sumar operario» elegí a quién agregás.', 'Poné las horas de cada uno: son las que le faltan desde ahora.', 'Elegí cuándo empieza cada operario nuevo. Por defecto va a su primer hueco libre; si ya está trabajando, marcá la casilla y poné la hora real.', 'Tocá «Partir». Cada operario queda con su parte, con su propio Iniciar, Pausar y Finalizar.'],
+    ojo: ['El que ya la venía haciendo sigue sin cortarse, con las horas que lleva. Con ✕ deja la tarea y lo hecho queda cerrado.', 'Al finalizar una parte, la app pregunta si se terminó toda la tarea: si decís que sí, cierra las demás con las horas que llevan.', 'Para sumar un tercero, partí cualquiera de las partes abiertas. Una tarea frenada hay que retomarla antes.', 'Si estaba en un lote planificado, sale del lote. Se deshace con ↶.'] },
   { k: ['⚙ Nuevo proceso'], sirve: 'Agrega a una pieza otro proceso (por ejemplo soldadura o corte) con su propio operario y su propio tiempo.',
     pasos: ['Elegí el proceso.', 'Ponele un nombre (opcional) para saber qué se hace con esa operación: por ejemplo «Chavetero» en un Fresado. Se ve en la tarea como «Chavetero · Fresado».', 'Elegí el operario (opcional). Con «📅 Ver calendario» ves sus horas libres.', 'Marcá si está «Por hacer» o «Ya se hizo».', 'Confirmá con «⚙ Agregar proceso».'],
     ojo: ['Si ningún operario tiene ese proceso cargado, la lista muestra a todos.', 'El nombre se puede poner o cambiar después: abrí la tarea del proceso y completá «Nombre del proceso».'] },
@@ -434,7 +437,7 @@ const avisoCadena = r => r && r.n ? (r.dir < 0
 function cerrarTarea(up, ui, id, hh, vivo, msg) { let r = null;
   up(s => { const t = s.tareas.find(x => x.id === id); if (!t) return s; const l = E.llevado(s, t); r = E.finalizarYEncadenar(s, id, hh !== undefined ? hh : (l > 0 ? l : t.hhReal), vivo); return r.S; });
   // Si era una parte de una pieza partida y quedan otras partes sin finalizar, avisa que el padre sigue en pausa y cuáles faltan (30/11)
-  const pa = r && E.partesAbiertas(r.S, id), falta = pa && pa.abiertas.length ? `"${pa.padre.nombre}" sigue en pausa: falta finalizar ${pa.abiertas.map(x => x.nombre).join(', ')}.` : '';
+  const pa = r && E.partesAbiertas(r.S, id), falta = pa && pa.abiertas.length ? `"${pa.padre.nombre}" sigue ${pa.abiertas.some(E.corriendo) ? 'en curso' : 'en pausa'}: falta finalizar ${pa.abiertas.map(x => x.nombre).join(', ')}.` : '';
   const a = avisoCadena(r), txt = [a || msg, falta].filter(Boolean).join(' '); if (txt) ui.toast(txt); }
 // ---- Frenar y retomar (trabajos que se paran por días) ----
 const diasFrenada = t => Math.max(0, E.diffDays((t.frenada.desde || '').slice(0, 10), E.today()));
@@ -464,7 +467,7 @@ function TercerizarDlg({ id, ids, onClose }) {
 // 08/12: avisa si al finalizar estas piezas queda alguna pieza partida en pausa (faltan otras partes). Mira el estado ya finalizado (S2).
 const avisoPausa = (S2, ids) => { const vistos = new Set();
   return ids.map(id => { const pa = E.partesAbiertas(S2, id); if (!pa || !pa.abiertas.length || vistos.has(pa.padre.id)) return ''; vistos.add(pa.padre.id);
-    return `"${pa.padre.nombre}" sigue en pausa: falta finalizar ${pa.abiertas.map(x => x.nombre).join(', ')}.`; }).filter(Boolean).join(' '); };
+    return `"${pa.padre.nombre}" sigue ${pa.abiertas.some(E.corriendo) ? 'en curso' : 'en pausa'}: falta finalizar ${pa.abiertas.map(x => x.nombre).join(', ')}.`; }).filter(Boolean).join(' '); };
 // Cerrar en lote (10/12): finalizar juntas varias piezas iguales o de la misma familia (aunque estén en padres distintos) y repartir las horas reales entre ellas.
 function CierreLoteDlg({ ids, onClose }) {
   const { S, V, up, ui } = useApp();
@@ -776,7 +779,7 @@ function TramosPadre({ t }) {
   const { S, up } = useApp(); const tr = E.tramosDe(S, t); if (!tr) return null;
   const fc = dt => dt ? `${fD(dt.slice(0, 10))} ${dt.slice(11, 16)}` : '—';   // fecha y hora cortas: 01/12 08:52
   const fpp = h => h < 1 ? `${fN(h * 60)} min` : fHM(h);   // promedio por pieza: en minutos si es menos de una hora (ej. 1,5 min)
-  const pausaTxt = x => x.motivo ? `tras ${x.motivo.toLowerCase()}${x.desdePausa ? ' (' + fD(x.desdePausa.slice(0, 10)) + ')' : ''}` : x.n > 1 ? 'tras una pausa corta' : '';
+  const pausaTxt = x => x.motivo ? `tras ${x.motivo.toLowerCase()}${x.desdePausa ? ' (' + fD(x.desdePausa.slice(0, 10)) + ')' : ''}` : x.reparto ? 'repartida entre operarios' : x.n > 1 ? 'tras una pausa corta' : '';
   return <div className="g2 fld tramos"><span>Tramos de esta pieza ({tr.tramos.length})</span>
     <div className="scroll"><table className="tt"><thead><tr><th>#</th><th>Estado</th><th>Quién</th><th>Desde → hasta</th><th className="num">HH reales</th><th className="num">Unid.</th><th className="num">Por pieza</th></tr></thead>
       <tbody>{tr.tramos.map(x => <tr key={x.id} className={x.cerrado ? 'done' : ''}>
@@ -840,6 +843,46 @@ function ProcesoDlg({ id, onClose }) {
     <label className="fld">{hecho ? 'Día' : 'Desde (opcional)'}<span className="row"><input type="date" value={dia} max={hecho ? E.today() : undefined} onChange={e => setDia(e.target.value)} /><input type="time" value={hora} aria-label="Hora" onChange={e => setHora(e.target.value)} /></span></label>
     {esCorte && abierta && <label className="chk"><input type="checkbox" checked={restar} onChange={e => setRestar(e.target.checked)} /> Restar estas horas de lo planificado de la pieza (si su tiempo ya incluía el corte, como el tiempo estándar del historial)</label>}
     {calOp && <CalOpDlg opIni={ops[0]} asignados={ops} tar={{ hh, operacionId: opId, turno: t.turno === 'ambos' ? 'normal' : t.turno, preds: ens ? [] : [t.id] }} onElegir={(ini, op, solo) => { setOps(p => solo ? [op] : p.includes(op) ? p : [...p, op]); setDia(ini.slice(0, 10)); setHora(ini.slice(11, 16)); if (ini.slice(0, 10) > E.today()) setHecho(false); }} onClose={() => setCalOp(false)} />}
+  </Modal>, document.body);
+}
+// Partir entre operarios (31/12): cada operario con su propia parte de la tarea, a la vez; la pieza suma las horas de todos (E.partirEntre)
+function PartirOpsDlg({ id, onClose }) {
+  const { S, up, ui } = useApp(); useReloj(); const t = S.tareas.find(x => x.id === id);
+  const [filas, setFilas] = useState(() => ((t && t.ops) || []).map(op => ({ op, hh: 0 })));   // ini vacío = automático (su primer hueco libre)
+  if (!t || !E.puedePartirOps(S, t)) return null;
+  const B = E.repartoBase(S, t), ahoraDT = E.nowDT().slice(0, 16), sigue = op => B.empezada && t.ops.includes(op);
+  const aptos = opsAZ(S).filter(o => o.activo && t.operacionId && E.nivelOp(o, t.operacionId) > 0), libres = l => l.filter(o => !filas.some(f => f.op === o.id));
+  const iniDe = f => f.ini || (t.ops.includes(f.op) && t.inicio && t.inicio > ahoraDT ? t.inicio : E.primerLibre(S, [f.op], t.turno, { ...t, ops: [f.op], hh: f.hh || 1 }));
+  const poner = (op, p) => setFilas(l => l.map(f => f.op === op ? { ...f, ...p } : f));
+  const suma = Math.round(filas.reduce((a, f) => a + (Number(f.hh) || 0), 0) * 100) / 100, resta = Math.round((B.falta - suma) * 100) / 100;
+  const salen = B.empezada && B.cu >= 0.05 ? t.ops.filter(o => !filas.some(f => f.op === o)) : [];
+  const hacer = () => { up(s => E.partirEntre(s, id, filas.map(f => sigue(f.op) ? { op: f.op, hh: f.hh } : { op: f.op, hh: f.hh, inicio: iniDe(f), ya: !!f.ya })));
+    ui.toast(`Partida entre ${filas.map(f => opName(S, f.op)).join(' y ')}: la tarea suma ${fHM(B.hecho + suma)}`); onClose(); };
+  const ok = () => {
+    if (filas.length + salen.length < 2) { ui.toast('Sumá otro operario'); return; }
+    const sinH = filas.find(f => !(f.hh > 0)); if (sinH) { ui.toast(`Poné las horas de ${opName(S, sinH.op)}`); return; }
+    const yas = filas.filter(f => !sigue(f.op) && f.ya); let otras = [];
+    for (const f of yas) { const c = iniDe(f), q = opName(S, f.op), cur = E.enCurso(S, [f.op], id), post = cur.find(x => x.crono.desde > c);
+      if (c > E.nowDT()) { ui.toast(`${q}: si ya está trabajando, la hora no puede ser posterior a ahora`); return; }
+      if (c < ahoraDT && E.workBetween(S, c, E.nowDT(), t.turno, [f.op]) <= 0) { ui.toast(`${q}: entre esa hora y ahora no hay horas de trabajo`); return; }
+      if (post) { ui.toast(`${q} tiene en curso "${post.nombre}" desde ${fDT(post.crono.desde)}: elegí una hora posterior, o pausala antes`); return; }
+      otras = otras.concat(cur); }
+    if (otras.length) avisarOcupado(S, ui, otras, yas.map(f => f.op), t.nombre, hacer); else hacer(); };
+  const opt = o => <option key={o.id} value={o.id}>{o.nombre}</option>;
+  return createPortal(<Modal title={'Partir entre operarios · ' + t.nombre} onClose={onClose} foot={<><span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" data-enter onClick={ok}>Partir</button></>}>
+    <div className="po-res"><span><small>Planificadas</small><b>{fHM(t.hh)}</b></span><span><small>Hechas</small><b>{fHM(B.hecho)}</b></span><span><small>Faltan</small><b>{fHM(B.falta)}</b></span></div>
+    {filas.map(f => { const s = sigue(f.op), ini = s ? null : iniDe(f), pis = s || f.ya || !(f.hh > 0) ? [] : E.pisadasDe(S, { ...t, ops: [f.op], hh: f.hh, inicio: ini, estado: 'pendiente', crono: null });
+      return <div key={f.op} className="po-f" data-op={f.op}>
+        <div className="po-c"><b>{opName(S, f.op)}</b>{s && <span className={'tag' + (B.corre ? ' ok' : '')}>{B.corre ? 'sigue en curso' : 'en pausa'} · ya hizo {fHM(B.cu)}</span>}<span className="sp" /><button type="button" className="btn sm" title={s ? 'No sigue en la tarea: lo que hizo queda cerrado' : 'Sacarlo'} aria-label={'Quitar a ' + opName(S, f.op)} onClick={() => setFilas(l => l.filter(y => y.op !== f.op))}>✕</button></div>
+        <div className="fld"><span>{s ? 'Horas que le faltan' : 'Horas que va a hacer'}</span><span className="po-h"><HM value={f.hh} onChange={v => poner(f.op, { hh: v })} titulo={'Horas de ' + opName(S, f.op)} />{resta > 0 && <button type="button" className="btn sm" title="Sumarle las horas que quedan sin repartir" onClick={() => poner(f.op, { hh: Math.round(((Number(f.hh) || 0) + resta) * 100) / 100 })}>+ {fHM(resta)} que quedan</button>}</span></div>
+        {!s && <div className="fld"><span>{f.ya ? 'Empezó' : 'Empieza'}</span><span className="po-h"><input type="datetime-local" aria-label={'Inicio de ' + opName(S, f.op)} value={(ini || '').slice(0, 16)} onChange={e => poner(f.op, { ini: e.target.value })} /><button type="button" className="btn sm" onClick={() => poner(f.op, { ini: E.nowDT().slice(0, 16), ya: true })}>Ahora</button>{f.ini && !f.ya && <button type="button" className="btn sm" onClick={() => poner(f.op, { ini: '' })}>Primer hueco libre</button>}</span>
+          <label className="chk"><input type="checkbox" checked={!!f.ya} onChange={e => poner(f.op, { ya: e.target.checked, ...(e.target.checked && ini > ahoraDT ? { ini: ahoraDT } : {}) })} /> Ya está trabajando (el tiempo corre desde esa hora)</label>
+          {pis.length > 0 && <small className="hint bad">⚠ Está ocupado con {pis[0].tarea.nombre} hasta {fDT(pis[0].fin)}: lo que choque se corre.</small>}</div>}
+      </div>; })}
+    <label className="fld">Sumar operario<select aria-label="Sumar operario" value="" onChange={e => { const v = e.target.value; if (v) setFilas(l => [...l, { op: v, hh: 0 }]); }}><option value="">Elegí el operario…</option>
+      {libres(aptos).length > 0 && <optgroup label={'Hacen ' + operName(S, t.operacionId)}>{libres(aptos).map(opt)}</optgroup>}<optgroup label="Todos">{libres(opsAZ(S).filter(o => o.activo && !aptos.includes(o))).map(opt)}</optgroup></select></label>
+    {salen.length > 0 && <p className="note">{salen.map(o => opName(S, o)).join(' y ')} no sigue{salen.length > 1 ? 'n' : ''}: {salen.length > 1 ? 'sus' : 'su'} {fHM(B.cu)} {salen.length > 1 ? 'cada uno ' : ''}quedan cerradas y suman a la tarea.</p>}
+    {suma > 0 && <p className={'note' + (Math.abs(resta) < 0.01 ? '' : ' po-dif')}>Repartiste {fHM(suma)} de las {fHM(B.falta)} que faltan{Math.abs(resta) < 0.01 ? '.' : resta > 0 ? `: quedan ${fHM(resta)} sin repartir.` : `: son ${fHM(-resta)} más.`} La tarea queda en <b>{fHM(B.hecho + suma)}</b> planificadas en total.</p>}
   </Modal>, document.body);
 }
 // Reanudar una pieza en pausa (21/12) o iniciarla (ini, 30/12): elegir la hora en que se retomó (por defecto, ahora), para cargarlo después sin perder el horario real
@@ -1600,6 +1643,7 @@ function TaskTable({ roots, tipo, vis, collapsed, toggle, orden, universo, conFi
       { ic: '⧉', txt: 'Duplicar', fn: () => { up(s => E.dupTask(s, t.id)); ui.toast('Duplicada'); } },
       ...(t.tipo === 'rep' && !t.parentId && E.recetaDe(S, t.nombre) ? [{ ic: '☰', txt: t.receta ? 'Receta: sumar piezas que falten' : (V.kids[t.id] || []).length ? 'Vincular a su receta' : 'Desglosar según su receta', fn: () => vincularRec(S, up, ui, t, pm) }] : []),
       ...(E.puedeCorte(S, t) ? [{ ic: '⚙', txt: 'Nuevo proceso', fn: () => ui.modal({ k: 'proceso', id: t.id }) }] : []),
+      ...(E.puedePartirOps(S, t) ? [{ ic: '⑂', txt: 'Partir entre operarios', fn: () => ui.modal({ k: 'partirOps', id: t.id }) }] : []),
       ...(t.nombre && !E.esGrupo(S, t) ? [{ ic: '▦', txt: 'Ficha de material', fn: () => ui.ficha({ key: E.claveCod(t.nombre.replace(/\s*\(parte \d+\)\s*$/i, '')), nombre: t.nombre }) }] : []),
       ...(orden && !so ? ['-', { ic: '▲', txt: 'Subir (orden manual)', queda: true, fn: () => mover(t, -1) }, { ic: '▼', txt: 'Bajar (orden manual)', queda: true, fn: () => mover(t, 1) }] : []),
       '-',
@@ -2567,7 +2611,7 @@ function TaskEditor({ id, draft, onClose }) {
       if (!cierra) return s2; r = E.trasCerrar(s2, s, x.id, finPlan); return r.S; });
     // 02/12: si se finalizó una parte desde el editor y quedan otras sin finalizar, avisa que el padre sigue en pausa (igual que desde Taller y las tablas)
     const pa = !isNew && x.parte && x.estado === 'terminada' && orig.estado !== 'terminada' ? E.partesAbiertas({ ...S, tareas: S.tareas.map(y => y.id === x.id ? x : y) }, x.id) : null;
-    const falta = pa && pa.abiertas.length ? `"${pa.padre.nombre}" sigue en pausa: falta finalizar ${pa.abiertas.map(y => y.nombre).join(', ')}.` : '';
+    const falta = pa && pa.abiertas.length ? `"${pa.padre.nombre}" sigue ${pa.abiertas.some(E.corriendo) ? 'en curso' : 'en pausa'}: falta finalizar ${pa.abiertas.map(y => y.nombre).join(', ')}.` : '';
     const a = [desg && `Se desglosó según la receta: ${E.recetaN(rcD.items) + (rcD.op ? 1 : 0)} piezas (se deshace con ↶).`, pegAv, avisoCadena(r), falta].filter(Boolean).join(' '); if (a) ui.toast(a); onClose();
     if (isNew && sFin) pedirFichas(sIni, sFin, ui, pm, desg);   // 18/12: pieza nueva sin material → se abre su ficha (con desglose, la lista de las piezas sin ficha)
     if (viaR && x.estado !== 'terminada') aplicarRestan({ ...S, tareas: S.tareas.map(y => y.id === x.id ? x : y) }, up, ui, x.id, rNuevo, { cant: Number(t.cant) || 0 });
@@ -2577,6 +2621,7 @@ function TaskEditor({ id, draft, onClose }) {
     {!isNew && <button className="btn" onClick={() => { up(s => E.dupTask(s, id)); onClose(); ui.toast('Duplicada'); }}>Duplicar</button>}
     {!isNew && !parent && orig.estado !== 'terminada' && (orig.frenada ? <button className="btn pri-b" onClick={() => ui.modal({ k: 'retomar', id })}>Retomar</button> : <button className="btn warn-b" title="Para el trabajo por días: lo hecho queda cerrado y lo que falta queda frenado" onClick={() => ui.modal({ k: 'frenar', id })}>Frenar</button>)}
     {!isNew && E.puedeCorte(S, orig) && <button className="btn" title="Suma una parte de otro proceso a la pieza (por ejemplo fresado después de tornería, o un corte de material), con su operario, sus horas y su tarifa" onClick={() => ui.modal({ k: 'proceso', id })}>⚙ Nuevo proceso</button>}
+    {!isNew && E.puedePartirOps(S, orig) && <button className="btn" title="Repartirla entre dos o más operarios, cada uno con sus horas; la tarea suma las de todos" onClick={() => ui.modal({ k: 'partirOps', id })}>⑂ Partir entre operarios</button>}
     {!isNew && !parent && orig.estado !== 'terminada' && <button className="btn terc-b" title="La pieza la hace un proveedor: queda finalizada y tercerizada, sin ocupar planta" onClick={() => ui.modal({ k: 'tercerizar', id })}>↗ Tercerizar</button>}
     {!isNew && !parent && orig.tercerizada && <button className="btn" title="Deshace la tercerización: la pieza vuelve a pendiente y se reprograma en planta" onClick={() => { up(s => E.volverAPlanta(s, id)); ui.toast('Volvió a planta: quedó pendiente y reprogramada'); onClose(); }}>↩ Volver a planta</button>}
     <span className="sp" /><button className="btn canc-b" onClick={onClose}>Cancelar</button><button className="btn pri-b" data-enter onClick={() => save()}>Guardar</button></>;
@@ -2708,7 +2753,7 @@ function OpTask({ t, op }) {
     <span className="mut">{operName(S, t.operacionId)} · {fH(t.hh)} HH{t.ops.length > 1 ? ` entre ${t.ops.length} (${fH(r.durCal)} en calendario)` : ''} · {t.turno === 'extra' ? 'extra · ' : t.turno === 'ambos' ? 'normal + extra · ' : ''}{fDT(t.inicio)} → {fDT(r.fin)}</span>
     {(() => { const esp = espera(S, V, t); return esp && <span className="tag">⧖ Espera a {esp.nombre}{esp.fin ? ` (termina ${fDT(esp.fin)})` : ''}</span>; })()}
     <FrenoTag t={t} />
-    {dlg === 'frenar' && <FrenarDlg id={t.id} pausa={run} onClose={() => setDlg(null)} />}{dlg === 'retomar' && <RetomarDlg id={t.id} onClose={() => setDlg(null)} />}{(dlg === 'reanudar' || dlg === 'iniciar') && <ReanudarDlg id={t.id} ini={dlg === 'iniciar'} onClose={() => setDlg(null)} />}
+    {dlg === 'partirOps' && <PartirOpsDlg id={t.id} onClose={() => setDlg(null)} />}{dlg === 'frenar' && <FrenarDlg id={t.id} pausa={run} onClose={() => setDlg(null)} />}{dlg === 'retomar' && <RetomarDlg id={t.id} onClose={() => setDlg(null)} />}{(dlg === 'reanudar' || dlg === 'iniciar') && <ReanudarDlg id={t.id} ini={dlg === 'iniciar'} onClose={() => setDlg(null)} />}
     {fre ? <div className="row"><button className="btn pri-b" onClick={() => setDlg('retomar')}>Retomar</button><button className="btn" title="Arranca ahora con los mismos operarios" onClick={() => iniciarConAviso(S, up, ui, t.id)}>Retomar ya</button><button className="btn" onClick={() => up(s => E.unassign(s, t.id, op))}>Quitar</button></div> : <>
     {t.estado === 'en proceso' && <div className="row crono"><Bar v={t.hh ? llev / t.hh * 100 : 0} color={llev > t.hh + 0.01 ? 'var(--bad)' : undefined} /><span>Llevado <b>{fHM(llev)}</b> de {fHM(t.hh)} proyectadas{t.ops.length > 1 ? ' (suma de los operarios)' : ''}</span></div>}
     {fin ? <div className="finbox"><b className="finbox-t">✔ Finalizar esta tarea</b>
@@ -2722,6 +2767,7 @@ function OpTask({ t, op }) {
         <button className="btn pri-b" onClick={() => { setReal(llev > 0 ? llev : t.hh); setFin(true); }}>Finalizar</button>
         {run && t.turno !== 'ambos' && (() => { const ta = E.turnoAhora(S, t.ops); return ta && ta !== t.turno; })() && <button className="btn warn-b" title="La tarea sigue corriendo: lo hecho queda en su turno y desde ahora cuenta en el otro" onClick={() => up(s => E.pasarTurno(s, t.id, t.turno === 'extra' ? 'normal' : 'extra'))}>Ahora es turno {t.turno === 'extra' ? 'normal' : 'extra'}: seguir ahí</button>}
         {(llev > 0 || t.avance > 0 || t.pausada || t.parte) && !run && t.turno !== 'ambos' && <button className="btn" title={t.turno === 'extra' ? 'Lo hecho queda en horas extra; lo que falta pasa al turno normal' : 'Lo hecho queda en el turno normal; lo que falta pasa a horas extra'} onClick={() => up(s => E.pasarTurno(s, t.id, t.turno === 'extra' ? 'normal' : 'extra'))}>{t.turno === 'extra' ? 'Seguir en turno normal' : 'Seguir en horas extra'}</button>}
+        {E.puedePartirOps(S, t) && <button className="btn" title="Repartirla entre dos o más operarios, cada uno con sus horas" onClick={() => setDlg('partirOps')}>Partir entre operarios</button>}
         <button className="btn" onClick={() => up(s => E.unassign(s, t.id, op))}>Quitar</button></div>}</>}
   </div>;
 }
@@ -3186,7 +3232,7 @@ function TallerTask({ t }) {
   const [abierta, setAbierta] = useState(false), vis = abierta || fin;   // 17/12: cada tarea es una fila de un renglón; al tocarla se abre con sus datos y botones
   const estC = 'est e-' + (fre ? 'fren' : pausa ? 'pausa' : run ? 'enproceso' : estDe(t).replace(' ', '')), estT = fre ? 'frenada' : run ? 'en curso' : pausa ? 'en pausa' : estTxt(estDe(t));
   return <div className={'ttask fila' + (run ? ' run' : '') + (fre ? ' fren' : '') + (vis ? ' abierta' : '')}>
-    {dlg === 'frenar' && <FrenarDlg id={t.id} pausa={run} onClose={() => setDlg(null)} />}{dlg === 'retomar' && <RetomarDlg id={t.id} onClose={() => setDlg(null)} />}{(dlg === 'reanudar' || dlg === 'iniciar') && <ReanudarDlg id={t.id} ini={dlg === 'iniciar'} onClose={() => setDlg(null)} />}
+    {dlg === 'partirOps' && <PartirOpsDlg id={t.id} onClose={() => setDlg(null)} />}{dlg === 'frenar' && <FrenarDlg id={t.id} pausa={run} onClose={() => setDlg(null)} />}{dlg === 'retomar' && <RetomarDlg id={t.id} onClose={() => setDlg(null)} />}{(dlg === 'reanudar' || dlg === 'iniciar') && <ReanudarDlg id={t.id} ini={dlg === 'iniciar'} onClose={() => setDlg(null)} />}
     <button type="button" className="tfila" aria-expanded={vis} title={vis ? 'Cerrar' : 'Ver datos y botones'} onClick={() => { if (fin) setFin(false); setAbierta(!vis); }}>
       <span className={estC}>{estT}</span>
       <b className="tf-n">{E.esProximo(t) && <span className="mk prox" title="Próximo a realizar">⏭</span>} {etiqueta(V, t)}</b>
@@ -3212,6 +3258,7 @@ function TallerTask({ t }) {
         <button className="btn big t-fin" onClick={() => { setReal(llev > 0 ? llev : t.hh); setFin(true); }}>Finalizar</button>
         {run && t.turno !== 'ambos' && (() => { const ta = E.turnoAhora(S, t.ops); return ta && ta !== t.turno; })() && <button className="btn big warn-b" onClick={() => up(s => E.pasarTurno(s, t.id, t.turno === 'extra' ? 'normal' : 'extra'))}>Ahora es turno {t.turno === 'extra' ? 'normal' : 'extra'}: seguir ahí</button>}
         {(llev > 0 || t.avance > 0 || t.pausada || t.parte) && !run && t.turno !== 'ambos' && <button className="btn" onClick={() => up(s => E.pasarTurno(s, t.id, t.turno === 'extra' ? 'normal' : 'extra'))}>{t.turno === 'extra' ? 'Seguir en turno normal' : 'Seguir en horas extra'}</button>}
+        {E.puedePartirOps(S, t) && <button className="btn" title="Repartirla entre dos o más operarios, cada uno con sus horas" onClick={() => setDlg('partirOps')}>Partir entre operarios</button>}
         {!run && <button className="btn" title="Para el trabajo por días: lo que falta queda frenado" onClick={() => setDlg('frenar')}>Frenar</button>}</div>}</>}
     </div>}
   </div>;
@@ -5716,6 +5763,15 @@ export function App({ db, ses, S0 }) {
     const antes = new Map(tp.map(t => [t.id, t])); if (S.tareas.some(t => !antes.has(t.id))) return;
     const fin = S.tareas.filter(t => { const o = antes.get(t.id); return o && t.estado === 'terminada' && o.estado !== 'terminada' && !t.tercerizada && (t.ops || []).length; });
     if (!fin.length || fin.length > 3) return; const sg = E.siguienteDe(S, fin[fin.length - 1].id); if (sg) { setSugSeg(null); setSig(sg); } }, [S.tareas]);
+  // Partida entre operarios (31/12): al finalizar la parte de uno (cambio propio, sin pausar ni frenar), pregunta si se terminó toda la tarea
+  const prevRep = useRef(null);
+  useEffect(() => { const tp = prevRep.current; prevRep.current = S.tareas; if (!tp || tp === S.tareas || !local.current) return;
+    const antes = new Map(tp.map(t => [t.id, t])); if (S.tareas.some(t => !antes.has(t.id))) return;
+    const fin = S.tareas.filter(t => { const o = antes.get(t.id); return o && t.reparto && t.estado === 'terminada' && o.estado !== 'terminada'; }); if (!fin.length) return;
+    const x = fin[fin.length - 1], R = E.repartoAbierto(S, x.id); if (!R || !R.padre) return;
+    const qn = l => l.map(o => opName(S, o)).join(' y ');
+    setConf({ titulo: '¿Se terminó toda la tarea?', texto: `${qn(x.ops) || 'El operario'} finalizó su parte de "${R.padre.nombre}" con ${fHM(x.hhReal)}. Quedan abiertas: ${R.otras.map(y => `${qn(y.t.ops) || 'sin operario'} (${y.lleva > 0 ? `lleva ${fHM(y.lleva)} de ${fHM(y.t.hh)}` : 'sin empezar'})`).join(', ')}. Si se terminó toda, se cierran con las horas que llevan.`,
+      si: 'Sí, se terminó toda', onSi: () => { up(s => E.cerrarReparto(s, x.id)); setToast(`"${R.padre.nombre}" quedó finalizada`); }, no: 'No, los demás siguen', onNo: () => { } }); }, [S.tareas]);
   // Cerrar el lote solo (18/12): cuando un cambio propio finaliza la última pieza abierta de un lote planificado, reparte las horas y las encadena
   const prevLote = useRef(null);
   useEffect(() => { const tp = prevLote.current; prevLote.current = S.tareas; if (!tp || tp === S.tareas || !local.current || !pmRef.current.admin) return;
@@ -5793,6 +5849,7 @@ export function App({ db, ses, S0 }) {
       {modal && modal.k === 'fechaFin' && <FechaFinDlg ids={modal.ids} sin={modal.sin} onClose={close} />}
       {modal && modal.k === 'retomar' && <RetomarDlg id={modal.id} onClose={close} />}
       {modal && modal.k === 'proceso' && <ProcesoDlg id={modal.id} onClose={close} />}
+      {modal && modal.k === 'partirOps' && <PartirOpsDlg id={modal.id} onClose={close} />}
       {modal && modal.k === 'meter' && <MeterDlg {...modal} onClose={close} />}
       {modal && modal.k === 'extras' && <ExtrasAviso ids={modal.ids} onClose={close} />}
       {aviso && <ExtrasAviso ids={aviso} onClose={() => setAviso(null)} />}

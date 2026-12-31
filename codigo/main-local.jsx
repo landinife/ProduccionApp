@@ -213,5 +213,13 @@ const conPlanDemo = S => {
   return { ...S1, tareas: [...S1.tareas, T('pe-10', 'Ov 6110-1', 'Camelias', 'TPFR-210-130-010-0060 Corona Z40', 3, 'k4', 'o4', 9, '2026-12-28T07:00', { estado: 'pendiente', frenada: { motivo: 'Falta de material', nota: 'Llega el 6/1', desde: '2026-12-28T10:00' } }),
     T('pe-11', 'Ov 6111-1', 'Stock', 'TPFR-200-110-020-0111 Separador torneado', 50, 'k3', null, 6, null), T('pe-12', 'Ov 6112-1', 'Granja Sur', 'TPFR-300-170-010-0240 Soporte lateral', 5, 'k5', null, 8, '2027-01-11T07:00')] };
 };
-const db = { inicial: () => conPlanDemo(conCalDemo(conRepeDemo(conVentaDemo(conApellidos(conSeccDemo(conEnProcDemo(conPlanillaDemo(conReducidaDemo(conTallerDemo(conProcDemo(conFrenadasDemo(conHuecoDemo(conSupDemo(conLote7Demo(conLoteDemo(conSigDemo(conRecetas(conMaterial(loadState()))))))))))))))))))), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
+// Vista previa de «Partir entre operarios» (31/12): un ensamble de 20 h que «Demo Ensamble A» empezó el día hábil anterior y otro de 12 h sin empezar
+const conEnsDemo = S => {
+  if (S.tareas.some(t => t.id === 'en-1') || !S.operaciones.some(o => o.id === 'k3')) return S;
+  let d = E.addDays(E.today(), -1); while (!E.isWork(S, d)) d = E.addDays(d, -1); const ini = E.normStart(S, d + 'T00:00', 'normal', []), k = (S.operaciones.find(o => /ensambl|armad/i.test(o.nombre)) || { id: 'k3' }).id;
+  const T = (id, nom, hh, mas) => ({ ...E.blankTask('rep'), id, orden: 'Ov 6200-' + id.slice(-1), cliente: 'Demo', nombre: nom, cant: 1, operacionId: k, turno: 'normal', creada: d, hh, ops: ['o86'], ...mas });
+  return { ...S, operarios: [...S.operarios, { id: 'o86', nombre: 'Demo Ensamble A', activo: true, op1: k }, { id: 'o87', nombre: 'Demo Ensamble B', activo: true, op1: k }], tareas: [...S.tareas,
+    T('en-1', 'TPFR-200-110-020-0801 Ensamble largo en curso', 20, { estado: 'en proceso', inicio: ini, crono: { acum: 0, desde: ini } }), T('en-2', 'TPFR-200-110-020-0802 Ensamble sin empezar', 12, { ops: [] })] };
+};
+const db = { inicial: () => conEnsDemo(conPlanDemo(conCalDemo(conRepeDemo(conVentaDemo(conApellidos(conSeccDemo(conEnProcDemo(conPlanillaDemo(conReducidaDemo(conTallerDemo(conProcDemo(conFrenadasDemo(conHuecoDemo(conSupDemo(conLote7Demo(conLoteDemo(conSigDemo(conRecetas(conMaterial(loadState())))))))))))))))))))), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
 createRoot(document.getElementById('root')).render(<App db={db} />);
