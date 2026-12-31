@@ -514,6 +514,32 @@ export function pegadoA(S, ops, turno, sinId, tarea, desdeAhora = false, desde =
   const antes = mias.filter(x => x.fin <= cur), desp = abiertas.filter(x => x.ini >= cur);
   return { ini: cur, base: base0, tras: antes.length ? antes.reduce((a, x) => x.fin > a.fin ? x : a).t : null, chico, viejo, sig: desp.length ? desp.reduce((a, x) => x.ini < a.ini ? x : a).t : null };
 }
+// Lugares donde puede empezar una tarea en un día del calendario (31/12): al inicio si está libre, en cada hueco y detrás de la última. No mueve nada.
+// Cuenta lo planificado y lo ya hecho; hoy, desde ahora y después de lo que está en marcha; nunca antes de que terminen sus predecesoras.
+// Devuelve { lugares: [{ ini, fin, h: horas libres desde ahí, entra, tras, ultima, corre: planificadas que se correrían, pisa: hechas o en curso que choca }],
+// espera: fin de sus predecesoras si pasa de ese comienzo (o null), prox: si ese día no hay lugar, el próximo donde entra entera (o null) }.
+export function lugaresDia(S, ops, turno, sinId, tarea, d) {
+  const los = (ops || []).filter(Boolean); if (!los.length) return { lugares: [], espera: null, prox: null };
+  const tar = tarea || S.tareas.find(x => x.id === sinId) || null, now = nowDT(), hoy = now.slice(0, 10), MIN = 0.25;
+  const S2 = sinId ? { ...S, tareas: S.tareas.filter(x => x.id !== sinId) } : S, dur = (Number(tar && tar.hh) || 0) / los.length;
+  const mias = S2.tareas.filter(t => t.ops.some(o => los.includes(o)) && choque(t.turno, turno) && t.inicio && !t.sinFecha && !t.tercerizada && !deTerminado(S2, t) && isLeaf(S2, t.id) && !solapan(S2, t, tar))
+    .map(t => ({ t, ini: normStart(S2, t.inicio, turno, los), fin: finOf(S2, t) })).filter(x => x.fin && x.fin > x.ini).sort((a, b) => a.ini < b.ini ? -1 : 1);
+  const marcha = pegadoA(S, los, turno, sinId, tar && { ...tar, preds: [] }, true).base, fp = tar ? finPreds(S2, predHojas(S2, tar)) : null;
+  let espera = null;
+  const delDia = dd => {
+    let base = dd + 'T00:00'; if (dd >= hoy && marcha > base) base = marcha;
+    if (fp && fp > base) { if (dd === d && fp > normStart(S2, base, turno, los)) espera = fp; base = fp; }
+    const cs = [...new Set([base, ...mias.map(x => x.fin).filter(f => f > base && f.slice(0, 10) === dd)].map(x => normStart(S2, x, turno, los)))].filter(x => x.slice(0, 10) === dd).sort();
+    return cs.filter(c => !mias.some(x => x.ini <= c && x.fin > c)).map(c => {
+      const fin = dur > 0 ? addWork(S2, c, dur, turno, los).end : c, sig = mias.find(x => x.ini > c), tope = sig && sig.ini.slice(0, 10) === dd ? sig.ini : addDays(dd, 1) + 'T00:00', ch = mias.filter(x => x.ini >= c && x.ini < fin), antes = mias.filter(x => x.fin <= c && x.fin.slice(0, 10) === dd);
+      return { ini: c, fin, h: workBetween(S2, c, tope, turno, los), entra: !ch.length, tras: antes.length ? antes.reduce((a, x) => x.fin > a.fin ? x : a).t : null, ultima: !(sig && sig.ini.slice(0, 10) === dd),
+        corre: ch.filter(x => esPend(x.t)).map(x => x.t), pisa: ch.filter(x => !esPend(x.t)).map(x => x.t) };
+    }).filter(x => x.h >= Math.min(MIN, dur || MIN) - 0.005);
+  };
+  const lugares = delDia(d); let prox = null;
+  if (!lugares.length) for (let dd = addDays(d, 1), g = 0; g < 120 && !prox; g++, dd = addDays(dd, 1)) prox = delDia(dd).find(x => x.entra) || null;
+  return { lugares, espera, prox };
+}
 // «Pegar a la anterior» para varias tareas juntas (30/12, Editar en lote). Cada grupo de tareas con los mismos operarios y turno va por su lado:
 // seguidas = todo el grupo junto, una detrás de la otra, en el primer hueco donde entra completo; si no, cada tarea al primer hueco donde entra ella.
 // Solo ubica tareas sin empezar, con operario y no frenadas; las del lote entre sí respetan sus predecesoras. No mueve lo ya planificado.

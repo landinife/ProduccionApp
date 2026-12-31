@@ -122,6 +122,16 @@ const conHuecoDemo = S => {
     T('hu-1', 'TPFR-200-110-020-0090 Tapa demo', 0.63, d1), T('hu-2', 'TPFR-200-110-020-0091 Eje demo planificado', 2.5, d2), T('hu-3', 'TPFR-200-110-020-0092 Pieza para el hueco', 2), T('hu-4', 'TPFR-200-110-020-0093 Pieza larga', 12),
     ...[1, 2, 3].map(i => ({ ...T('hu-l' + i, `TPFR-200-110-020-01${i}5 Pieza de lote ${i} (ejemplo)`, i), ops: [] }))] };   // 30/12: para «Pegar a la anterior» en Editar en lote
 };
+// Vista previa de elegir el hueco en el calendario (31/12): «Demo Calendario»; el próximo día hábil tiene una tarea a la mañana, un hueco de 2 h, otra de 1,5 h y libre el final; una pieza de 1,5 h, otra de 4 h y otra sin horas, sin fecha
+const conCalDemo = S => {
+  if (S.tareas.some(t => t.id === 'cd-1') || !S.operaciones.some(o => o.id === 'k3')) return S;
+  let d = E.addDays(E.today(), 1); while (!E.isWork(S, d)) d = E.addDays(d, 1);
+  const T = (id, nom, hh, ini) => ({ ...E.blankTask('rep'), id, orden: 'Ov 5900-1', cliente: 'Demo', nombre: nom, cant: 1, operacionId: 'k3', ops: ini ? ['o88'] : [], turno: 'normal', creada: E.today(), hh, inicio: ini || null });
+  const i1 = E.normStart(S, d + 'T00:00', 'normal', []), f1 = E.addWork(S, i1, 2, 'normal', []).end, i2 = E.addWork(S, f1, 2, 'normal', []).end;
+  return { ...S, operarios: [...S.operarios, { id: 'o88', nombre: 'Demo Calendario', activo: true, op1: 'k3' }], tareas: [...S.tareas,
+    T('cd-1', 'TPFR-200-110-020-0201 Tarea de la mañana', 2, i1), T('cd-2', 'TPFR-200-110-020-0202 Tarea del mediodía', 1.5, i2),
+    T('cd-3', 'TPFR-200-110-020-0203 Pieza corta para ubicar', 1.5), T('cd-4', 'TPFR-200-110-020-0204 Pieza de 4 h para ubicar', 4), T('cd-5', 'TPFR-200-110-020-0205 Pieza sin horas', 0)] };
+};
 // Vista previa de Rearmar tramos (21/12): operario «Demo Fresa» con una pieza frenada 3 veces que no quedó partida (como antes del arreglo)
 const conFrenadasDemo = S => {
   if (S.tareas.some(t => t.id === 'rf-1') || !S.operaciones.some(o => o.id === 'k3')) return S;
@@ -203,5 +213,5 @@ const conPlanDemo = S => {
   return { ...S1, tareas: [...S1.tareas, T('pe-10', 'Ov 6110-1', 'Camelias', 'TPFR-210-130-010-0060 Corona Z40', 3, 'k4', 'o4', 9, '2026-12-28T07:00', { estado: 'pendiente', frenada: { motivo: 'Falta de material', nota: 'Llega el 6/1', desde: '2026-12-28T10:00' } }),
     T('pe-11', 'Ov 6111-1', 'Stock', 'TPFR-200-110-020-0111 Separador torneado', 50, 'k3', null, 6, null), T('pe-12', 'Ov 6112-1', 'Granja Sur', 'TPFR-300-170-010-0240 Soporte lateral', 5, 'k5', null, 8, '2027-01-11T07:00')] };
 };
-const db = { inicial: () => conPlanDemo(conRepeDemo(conVentaDemo(conApellidos(conSeccDemo(conEnProcDemo(conPlanillaDemo(conReducidaDemo(conTallerDemo(conProcDemo(conFrenadasDemo(conHuecoDemo(conSupDemo(conLote7Demo(conLoteDemo(conSigDemo(conRecetas(conMaterial(loadState())))))))))))))))))), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
+const db = { inicial: () => conPlanDemo(conCalDemo(conRepeDemo(conVentaDemo(conApellidos(conSeccDemo(conEnProcDemo(conPlanillaDemo(conReducidaDemo(conTallerDemo(conProcDemo(conFrenadasDemo(conHuecoDemo(conSupDemo(conLote7Demo(conLoteDemo(conSigDemo(conRecetas(conMaterial(loadState()))))))))))))))))))), escribir: (p, n) => { try { localStorage.setItem(KEY, JSON.stringify(n)); } catch (e) { } }, stock: cb => { cb({ items: STOCK, dolar: 1200, ts: Date.now() }); return () => { }; } };
 createRoot(document.getElementById('root')).render(<App db={db} />);

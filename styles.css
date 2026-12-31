@@ -2169,3 +2169,6 @@ button.hf { cursor: pointer; } button.hf:not(:disabled):hover, button.hf:focus-v
   .pe-print { display: block; -webkit-print-color-adjust: exact; print-color-adjust: exact; font-size: 9.5pt; }
   .pe-print .pe-hoja { break-after: page; } .pe-print .pe-hoja:last-child { break-after: auto; }
 }
+
+/* 31/12: elegir el hueco donde empieza la tarea, en el calendario del operario */
+.lug { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; } .lug .hf-det { margin-bottom: 0; } .lug .hue-c small, .lug .hue-c span { white-space: normal; overflow: visible; } .lug .lug-av { color: var(--warn); }
