@@ -1141,7 +1141,7 @@ export function partirEntre(S, id, filas) {
   viejas.forEach(p => { if (p.inicio) S2 = reflow(S2, p.id); });
   nuevas.forEach(({ f, p }) => {
     if (f.ya) { S2 = iniciar(S2, p.id, { desde: f.inicio || now }); return; }
-    let ini = f.inicio && f.inicio > now ? f.inicio : f.inicio ? now : primerLibre(S2, p.ops, p.turno, p);
+    let ini = f.inicio || primerLibre(S2, p.ops, p.turno, p);   // el inicio elegido se respeta aunque ya haya pasado, como en el editor (Pegar a la anterior)
     const fp = finPreds(S2, predHojas(S2, p)); if (fp && fp > ini) ini = fp;
     S2 = patchTask(S2, p.id, { inicio: normStart(S2, ini, p.turno, p.ops) }, true); });
   return S2;
