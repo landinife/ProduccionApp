@@ -2706,3 +2706,60 @@ export function igualesRep(S) {
     l.forEach(x => { out[x.t.id] = d; }); });
   IGUALES.set(S.tareas, out); return out;
 }
+
+// ===== Planificación para el equipo (30/12) =====
+// Lo que tiene que hacer cada operario entre dos fechas, para imprimir o pasar a Excel y dejarlo cuando no está quien planifica. Solo lee: no cambia nada.
+// Sale de la misma carga que la Semana de Producción (V.load). Devuelve:
+// ops: [{ id, nombre, plan, cap, antes: [], dias: [{ d, cap, aus, feriado, red, items }], sigue: [], sug: [] }]
+//   antes = lo que debía terminar antes de «desde» y sigue abierto; sigue = lo suyo sin fecha o para después de «hasta»;
+//   sug = pendientes sin operario de sus operaciones (cada una se le sugiere a uno solo, para que no la empiecen dos).
+// entregas, frenadas, sinOp (con fecha en el período pero sin operario) y mat (null si no hay stock de StockApp).
+export function planEquipo(S, V, { desde, hasta, ids, items, maxSug = 6 }) {
+  const dias = []; for (let d = desde, i = 0; d <= hasta && i < 100; d = addDays(d, 1), i++) dias.push(d);
+  const quien = (S.operarios || []).filter(o => ids.includes(o.id)), nomOp = id => ((S.operarios || []).find(o => o.id === id) || {}).nombre || '';
+  const NE = items ? necesidades(S, items) : null, matDe = {};
+  if (NE) NE.L.forEach(r => r.piezas.forEach(p => { matDe[p.id] = { it: r.it, tot: p.tot }; }));
+  const abierta = t => t.estado !== 'terminada' && !t.tercerizada && !t.sinFecha && !V.D[t.id].parent && !deTerminado(S, t);
+  const mult = t => { let m = 1, a = t.parentId && V.byId[t.parentId], g = 0; while (a && g++ < 30) { if (!a.partes) m *= Math.max(1, Number(a.cant) || 1); a = a.parentId && V.byId[a.parentId]; } return m; };
+  const ficha = t => { const r = V.D[t.id], pa = t.parentId && V.byId[t.parentId], b = t.parte && pa ? pa : t, sup = b.parentId && V.byId[b.parentId];
+    const esp = predsDe(S, t).map(id => V.byId[id]).filter(x => x && x.estado !== 'terminada' && !x.tercerizada);
+    const m = matDe[t.id] || (t.parte ? matDe[b.id] : null);
+    return { id: t.id, nombre: nomBase(t.nombre), ...origenDe(S, t), dentro: sup ? nomBase(sup.nombre) : '', cant: conRestan(b) ? restanDe(b) : Math.max(1, Number(b.cant) || 1) * (t.tipo === 'rep' ? 1 : mult(b)),
+      op: ((S.operaciones || []).find(o => o.id === t.operacionId) || {}).nombre || '', opId: t.operacionId || '', proc: t.procNom || '', hh: Number(t.hh) || 0, inicio: r.inicio || null, fin: r.fin || null, prioridad: t.prioridad, obs: String(t.obs || '').trim(),
+      con: (t.ops || []).map(nomOp).filter(Boolean), opIds: t.ops || [], frenada: estaFrenada(t) ? t.frenada : null, enCurso: t.estado === 'en proceso', espera: esp.slice(0, 3).map(x => nomBase(x.nombre) + ((x.ops || []).length ? ` (${x.ops.map(nomOp).join(', ')})` : '')), mat: m || null }; };
+  const vivas = S.tareas.filter(abierta), porIni = (a, b) => (a.inicio || '9') < (b.inicio || '9') ? -1 : (a.inicio || '9') > (b.inicio || '9') ? 1 : 0;
+  const ops = quien.map(o => {
+    const mias = vivas.filter(t => (t.ops || []).includes(o.id)), puestas = new Set(); let plan = 0, cap = 0;
+    const ld = dias.map(d => { const it = {};
+      ['normal', 'extra'].forEach(tu => ((V.load[`${o.id}|${d}|${tu}`] || {}).items || []).forEach(i => { const t = V.byId[i.id]; if (!t || !abierta(t)) return;
+        const x = it[t.id] = it[t.id] || { t, h: 0, m: i.m, extra: false }; x.h += i.h; if (tu === 'extra') x.extra = true; }));
+      mias.forEach(t => { const r = V.D[t.id]; if (!it[t.id] && r.inicio && r.inicio.slice(0, 10) === d && !(r.segs || []).length) it[t.id] = { t, h: 0, m: Number(r.inicio.slice(11, 13)) * 60 + Number(r.inicio.slice(14, 16)), extra: false }; });   // sin horas cargadas no están en V.load
+      const l = Object.values(it).sort((a, b) => (a.m ?? 0) - (b.m ?? 0)).map(x => { const f = ficha(x.t); puestas.add(x.t.id); return { ...f, h: x.h, extra: x.extra, empieza: (f.inicio || '').slice(0, 10) === d, termina: !f.fin || f.fin.slice(0, 10) <= d }; });
+      const aus = ausenciaDe(S, o.id, d), c = capN(S, o.id, d) + (aus ? 0 : extraDe(S, o.id, d)); cap += c; plan += l.reduce((a, x) => a + x.h, 0);
+      return { d, cap: c, aus: aus ? aus.motivo || 'Ausente' : '', feriado: (feriadoDe(S, d) || {}).nombre || '', red: reducidaDe(S, d), items: l }; });
+    const resto = mias.filter(t => !puestas.has(t.id) && !estaFrenada(t)).sort(porIni);
+    const vieja = t => { const r = V.D[t.id]; return !!r.inicio && r.inicio.slice(0, 10) < desde; };
+    return { id: o.id, nombre: o.nombre, o, plan, cap, dias: ld, antes: resto.filter(vieja).map(ficha), sigue: resto.filter(t => !vieja(t)).slice(0, maxSug).map(ficha), sug: [] }; });
+  // pendientes sin operario que ya se pueden empezar, repartidas de a una: primero la operación principal de cada uno
+  const orden = t => [esProximo(t) ? 0 : 1, t.prioridad === 'alta' ? 0 : t.prioridad === 'baja' ? 2 : 1, t.inicio || '9'];
+  const cola = vivas.filter(t => !(t.ops || []).length && esPend(t) && t.operacionId && !t.sva && !estaFrenada(t) && predsDe(S, t).every(id => { const p = V.byId[id]; return !p || p.estado === 'terminada' || p.tercerizada; }))
+    .map(t => ({ t, k: orden(t) })).sort((a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1] || (a.k[2] < b.k[2] ? -1 : a.k[2] > b.k[2] ? 1 : 0)).map(x => x.t);
+  const dadas = new Set();
+  for (let n = 0; n < maxSug; n++) ops.forEach(x => { for (const op of opsDeOp(x.o)) { const t = cola.find(y => !dadas.has(y.id) && y.operacionId === op); if (t) { dadas.add(t.id); x.sug.push(ficha(t)); return; } } });
+  // entregas comprometidas hasta el último día (también las vencidas) que todavía tienen algo abierto
+  const finDe = l => l.map(t => V.D[t.id].fin).filter(Boolean).sort().pop() || null, entregas = [];
+  const sumaE = (nom, tipo, entrega, l) => { const ab = l.filter(t => t.estado !== 'terminada' && !V.D[t.id].parent); if (!ab.length) return; const fin = finDe(ab);
+    entregas.push({ nom, tipo, entrega, fin, faltan: ab.length, sinFecha: ab.filter(t => !V.D[t.id].fin && !t.tercerizada).length, tarde: !!fin && fin.slice(0, 10) > entrega }); };
+  S.tareas.forEach(t => { if (t.tipo === 'rep' && !t.parentId && t.entrega && t.entrega <= hasta) sumaE(`${origenDe(S, t).origen} · ${nomBase(t.nombre)}`, 'Repuesto', t.entrega, [t.id, ...descendants(S, t.id)].map(i => V.byId[i])); });
+  (S.proyectos || []).forEach(p => { if (p.entrega && !p.terminado && p.entrega <= hasta) sumaE(p.nombre, { pv: 'Post Venta', tl: 'Taller', proy: 'Proyecto' }[claseP(p)], p.entrega, S.tareas.filter(t => t.proyId === p.id)); });
+  entregas.sort((a, b) => a.entrega < b.entrega ? -1 : a.entrega > b.entrega ? 1 : 0);
+  // material: lo que necesitan las piezas planificadas hasta el último día, contra el stock
+  let mat = null;
+  if (NE) { const enPlan = p => { const l = [V.byId[p.id], ...(V.kids[p.id] || []).filter(x => x.parte)]; return l.some(t => t && t.estado !== 'terminada' && (t.ops || []).length && t.inicio && t.inicio.slice(0, 10) <= hasta); };
+    const r3 = x => Math.round(x * 1000) / 1000;
+    const L = NE.L.map(r => { const ps = r.piezas.filter(enPlan), nec = r3(ps.reduce((a, p) => a + p.tot, 0)); return { it: r.it, ped: r.ped, stock: r.stock, libre: r.libre, nec, piezas: ps, est: nec <= r.libre + 1e-9 ? 'ok' : nec <= r.stock + 1e-9 ? 'res' : 'falta' }; }).filter(r => r.piezas.length);
+    mat = { L: L.filter(r => r.est !== 'ok').sort((a, b) => (a.est === 'falta' ? 0 : 1) - (b.est === 'falta' ? 0 : 1)), nOk: L.filter(r => r.est === 'ok').length, sinDatos: [...NE.sinFicha, ...NE.sinConsumo, ...NE.noIt].filter(enPlan), chapa: NE.chapa.filter(enPlan) };
+    const falta = new Set(mat.L.filter(r => r.est === 'falta').map(r => r.it.id)); ops.forEach(o => [...o.antes, ...o.dias.flatMap(x => x.items)].forEach(f => { if (f.mat && falta.has(f.mat.it.id)) f.matFalta = true; })); }
+  return { desde, hasta, dias, ops, entregas, mat, frenadas: S.tareas.filter(t => estaFrenada(t) && !V.D[t.id].parent && !deTerminado(S, t)).map(ficha),
+    sinOp: vivas.filter(t => !(t.ops || []).length && t.inicio && t.inicio.slice(0, 10) >= desde && t.inicio.slice(0, 10) <= hasta).map(ficha) };
+}

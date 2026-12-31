@@ -207,6 +207,9 @@ const AYUDA = [
     ojo: ['Si la tarea ya tiene a otro operario, se suma (la hacen entre los dos).', 'Si el operario tiene tareas en el otro turno, arriba aparecen para seguirlas acá desde ese día.'] },
   { k: ['Parte del día'], sirve: 'Muestra el parte del día de los operarios, listo para guardar o pegar en un mensaje.',
     pasos: ['Revisá el parte.', 'Tocá «Copiar texto» para pegarlo donde quieras o «Guardar .txt» para bajarlo como archivo.'], ojo: [] },
+  { k: ['Exportar planificación'], sirve: 'Arma hojas para imprimir (o guardar como PDF) y un Excel con lo que tiene que hacer cada operario, día por día, para que el taller se guíe cuando no estás.',
+    pasos: ['Elegí el primer y el último día.', 'Tildá las hojas que querés: «Calendario por operario» (cada tarea es una barra sobre los días en que se hace), «Lista por operario» y «Lista por operación» (una tarea debajo de la otra).', 'Si tildás el calendario y la lista por operario, el detalle para anotar va solo en la lista.', 'Elegí qué operarios y qué más incluir.', 'Escribí las indicaciones para el equipo (quién decide, a quién llamar): salen en la primera hoja.', 'Mirá los avisos: horas sin planificar, piezas sin horas o sin operario.', 'Tocá «Imprimir / PDF» y, en Destino (Destination), elegí la impresora o «Guardar como PDF» (Save as PDF). «Excel» baja el mismo plan en una planilla.'],
+    ojo: ['De dónde salen los datos: cantidad, horas, operación, prioridad y observaciones, del editor de cada tarea; las entregas, del campo «Entrega comprometida» de la OV/OC o del proyecto; las frenadas, del botón Frenar; el material, de la ficha de cada pieza y el stock de StockApp.', '«Hecho», «Horas reales» y «Notas» salen vacíos: se completan a mano en el papel.', 'Es una foto de este momento: si después cambiás el plan, volvé a exportarlo.', 'No lleva costos ni tarifas.', '«Si te sobra tiempo» le da cada pieza sin operario a uno solo, para que no la empiecen dos. No la asigna en la app.', 'Lo que anoten en papel hay que cargarlo a la vuelta.'] },
   { k: ['Programar operarios'], sirve: 'Programa las tareas pendientes entre los operarios que elijas, respetando turnos y dependencias.',
     pasos: ['Elegí los Operarios.', 'Elegí el Turno: Normal, Horas extra o Normal + extras.', 'Con «📅 Ver calendario» mirás sus horas libres.', 'Revisá la lista (las que están «sin horas» no se programan) y confirmá.'],
     ojo: ['«Ojo con las dependencias»: si una predecesora no tiene fecha y no está en la lista, avisa pero no la espera.'] },
@@ -1261,6 +1264,7 @@ function Resumen() {
           {vista === 'sem' && <button className="btn" onClick={() => setW0(E.addDays(w0, 1))} aria-label="Día siguiente" title="Día siguiente">›</button>}
           <button className="btn" onClick={() => setW0(E.addDays(w0, 7))} aria-label="Semana siguiente" title="Semana siguiente">»</button></>}
           <button className="btn" onClick={() => ui.modal({ k: 'hoy' })}>Parte del día</button>
+          <button className="btn" title="Hojas para imprimir (o PDF) y Excel con lo que tiene que hacer cada operario entre dos fechas: para dejar cuando no estás" onClick={() => ui.modal({ k: 'planeq' })}>Exportar planificación</button>
           <button className="btn" title="Adelanta las tareas pendientes de todos para cerrar los huecos libres" onClick={() => juntar(up, ui, null)}>Juntar tareas</button>
           <label className="chk cadena" title="Cuando una tarea se finaliza antes de lo planificado (desde Operarios, la tabla o el editor), las pendientes que venían pegadas detrás en el mismo operario se adelantan solas. Si había un hueco a propósito o una tarea fijada a mano 📌, ahí se corta."><input type="checkbox" checked={S.cfg.adelantarCola !== false} onChange={e => up(s => ({ ...s, cfg: { ...s.cfg, adelantarCola: e.target.checked } }))} /> Si una tarea termina antes, adelantar las que vienen detrás</label>
           <button className="btn" title="Corre desde ahora lo que quedó atrasado según el avance real. Queda marcado en el cartel para dar el OK." onClick={() => { let n = 0; up(s => { const r = E.reprogramar(s); n = r.n; return r.n ? r.S : s; }); ui.toast(n ? `${n} ${n === 1 ? 'tarea reprogramada' : 'tareas reprogramadas'} desde ahora. Revisalas en el cartel.` : 'No hay tareas atrasadas.'); }}>Reprogramar atrasadas</button>
@@ -3003,6 +3007,147 @@ function Hoy({ onClose }) {
     <div className="hoygrid">{data.map(x => <div key={x.o.id} className="hoyc"><b>{x.o.nombre}</b>
       {x.aus ? <span className="mut">Ausente: {x.aus.motivo}</span> : x.n.length + x.e.length === 0 ? <span className="mut">Sin tareas</span> :
         [...x.n.map(i => ({ ...i, x: 0 })), ...x.e.map(i => ({ ...i, x: 1 }))].map(i => <span key={i.id + i.x} className="hl"><Chip t={V.byId[i.id]} small /> {etiqueta(V, V.byId[i.id])} <em>{i.x ? 'extra · ' : ''}{fN(i.h)} h</em></span>)}</div>)}</div>
+  </Modal>;
+}
+
+/* ================= EXPORTAR PLANIFICACIÓN (30/12): hojas para imprimir / PDF y Excel, para dejar cuando no está quien planifica =================
+   Los datos salen de E.planEquipo. Las hojas se dibujan dos veces: en la ventana (para revisarlas) y en un portal del body, que es lo único que se imprime. */
+const PE_HOJAS = [['calOp', 'Calendario por operario'], ['listaOp', 'Lista por operario'], ['listaTipo', 'Lista por operación']];
+const PE_SECS = [['anotar', 'Espacio para anotar lo hecho'], ['sobra', 'Si te sobra tiempo'], ['material', 'Material que falta'], ['entregas', 'Entregas y tareas frenadas']];
+const peHora = dt => dt ? dt.slice(11, 16) : '', peFecha = d => d ? `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}` : '';
+const peMat = m => m ? `${nomIt(m.it)} · ${fQ(m.tot)} ${uIt(m.it)}` : '';
+const peSemanas = P => { const w = []; P.dias.forEach((d, i) => { const g = E.dow(d); if ((g === 0 || g === 6) && !P.ops.some(o => o.dias[i].items.length || o.dias[i].cap > 0)) return;
+  const lu = E.addDays(d, -((g + 6) % 7)); let s = w.find(x => x.lu === lu); if (!s) w.push(s = { lu, l: [] }); s.l.push({ d, i }); }); return w; };
+const peLista = l => { const n = [...new Set(l.map(p => p.nombre))]; return n.slice(0, 15).join(' · ') + (n.length > 15 ? ` · y ${n.length - 15} más` : ''); };   // en papel, hasta 15 (el Excel trae todas)
+function PePieza({ x, op, corta }) {
+  const otros = x.con.filter((_, i) => x.opIds[i] !== op);
+  return <><b>{x.nombre}</b>{x.prioridad === 'alta' && <span className="pe-tag">PRIORIDAD ALTA</span>}{x.extra && <span className="pe-tag">HORAS EXTRA</span>}{x.frenada && <span className="pe-tag">FRENADA: {x.frenada.motivo}</span>}
+    <small>{x.origen}{x.dentro ? ` · va en ${x.dentro}` : ''}</small>
+    {!corta && <>{otros.length > 0 && <small>Con {otros.join(', ')}</small>}{x.espera.length > 0 && <small>Espera a: {x.espera.join(' · ')}</small>}{x.mat && <small>{x.matFalta ? '⚠ NO ALCANZA el material: ' : 'Material: '}{peMat(x.mat)}</small>}{x.obs && <small>Obs.: {x.obs}</small>}</>}</>;
+}
+// Calendario (30/12): semanas completas de lunes a viernes (sábado y domingo solo si hay algo), y cada tarea como una barra que ocupa los días en que se hace
+const peSemCal = P => { const W = []; peSemanas(P).forEach(w => { const fs = w.l.filter(x => E.dow(x.d) % 6 === 0).map(x => x.d), l = [0, 1, 2, 3, 4, 5, 6].map(k => E.addDays(w.lu, k)).filter((d, k) => k < 5 || fs.includes(d)); W.push({ lu: w.lu, l: l.map(d => ({ d, i: P.dias.indexOf(d) })) }); }); return W; };
+const peBarras = (o, w) => { const m = new Map();
+  w.l.forEach(({ i }, c) => { if (i < 0) return; o.dias[i].items.forEach(x => { const b = m.get(x.id); if (b) { b.b = c; b.h += x.h; b.fin = x.termina; } else m.set(x.id, { x, a: c, b: c, h: x.h, ini: x.empieza, fin: x.termina }); }); });
+  const filas = [], l = [...m.values()]; l.forEach(b => { let f = filas.findIndex(u => u < b.a); if (f < 0) f = filas.length; filas[f] = b.b; b.f = f; }); return { l, n: filas.length }; };
+// Listas (30/12): una fila por tarea, en orden de inicio; primero lo que viene de antes
+const peUna = l => [...new Map(l.map(x => [x.id, x])).values()].sort((a, b) => (a.inicio || '9') < (b.inicio || '9') ? -1 : (a.inicio || '9') > (b.inicio || '9') ? 1 : 0);
+const peTareas = o => [...o.antes.map(x => ({ ...x, vieja: true })), ...peUna(o.dias.flatMap(x => x.items))];
+// por operación: las de todos los operarios juntas, más las que tienen fecha en el período y todavía no tienen operario
+const peTipos = (S, P) => { const l = [...peUna(P.ops.flatMap(o => o.antes)).map(x => ({ ...x, vieja: true })), ...peUna([...P.ops.flatMap(o => o.dias.flatMap(x => x.items)), ...P.sinOp])], hay = id => S.operaciones.some(k => k.id === id);
+  return [...S.operaciones.map(k => ({ id: k.id, nombre: k.nombre, l: l.filter(x => x.opId === k.id) })), { id: '_', nombre: 'Sin operación', l: l.filter(x => !hay(x.opId)) }].filter(k => k.l.length); };
+function PeTabla({ l, an, porOper }) {
+  return <table className="pe-t pe-li"><thead><tr><th className="pe-c">N.º</th><th>Pieza</th><th>OV/OC o proyecto</th><th className="pe-c">Cant.</th><th>{porOper ? 'Operación' : 'Operario'}</th><th className="pe-c">Horas</th><th className="pe-hs">Empieza</th><th className="pe-hs">Termina</th>{an && <><th className="pe-h">Hecho</th><th className="pe-hr">Horas reales</th><th className="pe-ob">Notas</th></>}</tr></thead>
+    <tbody>{l.map((x, i) => <tr key={x.id}><td className="pe-c">{i + 1}</td><td><b>{x.nombre}</b>{x.prioridad === 'alta' && <span className="pe-tag">PRIORIDAD ALTA</span>}{x.vieja && <span className="pe-tag">VIENE DE ANTES</span>}</td><td>{x.origen}</td><td className="pe-c">{fN(x.cant)}</td><td>{porOper ? x.op || '—' : x.con.length ? x.con.join(', ') : <b>Sin operario</b>}</td><td className="pe-c">{x.hh ? fN(x.hh) : '—'}</td><td className="pe-hs">{x.inicio ? fDT(x.inicio) : '—'}</td><td className="pe-hs">{x.fin ? fDT(x.fin) : '—'}</td>{an && <><td className="pe-c"><i className="pe-box" /></td><td /><td /></>}</tr>)}</tbody></table>;
+}
+function PeCab({ w, op }) { const { S } = useApp();
+  return <thead><tr>{op && <th className="pe-op">Operario</th>}{w.l.map(({ d, i }) => { const f = E.feriadoDe(S, d), r = E.reducidaDe(S, d); return <th key={d} className={i < 0 ? 'pe-fuera' : ''}>{fDia(d)}{f && <small>{f.nombre}</small>}{r && <small>Media jornada {E.txtRed(r)}</small>}</th>; })}</tr></thead>; }
+function PeFila({ o, w, det }) {
+  const { S, V } = useApp(), { l, n } = peBarras(o, w), c = w.l.length;
+  return <div className={'pe-cal' + (det ? ' det' : '')} style={{ gridTemplateColumns: `repeat(${c}, minmax(0, 1fr))`, gridTemplateRows: n ? `repeat(${n}, auto) minmax(${det ? 10 : 2}px, 1fr)` : 'minmax(24px, 1fr)' }}>
+    {w.l.map(({ d, i }, k) => { const x = i >= 0 ? o.dias[i] : null, t = !x ? '' : x.items.length ? '' : x.aus || (x.feriado ? 'Feriado' : x.cap > 0 ? 'Sin asignar' : '');
+      return <div key={d} className={'pe-cel' + (!x ? ' fuera' : x.aus || x.feriado ? ' no' : '')} style={{ gridColumn: k + 1 }}>{t && <i>{t}</i>}</div>; })}
+    {l.map(b => { const x = b.x, col = E.chipOf(S, V, V.byId[x.id]).color;
+      return <div key={x.id} className={'pe-bar' + (b.ini ? '' : ' desde') + (b.fin ? '' : ' hasta')} style={{ '--c': col, gridColumn: `${b.a + 1} / ${b.b + 2}`, gridRow: b.f + 1 }}>
+        <b>{b.ini ? '' : '◂ '}{x.nombre}{b.fin ? '' : ' ▸'}</b>
+        {det ? <><span>{x.origen} · {fN(x.cant)}{'\u00a0'}u. · <b>{b.h ? fN(b.h) + '\u00a0h' : 'sin\u00a0horas'}</b></span><span>{b.ini ? `Empieza ${fDT(x.inicio)}` : 'Viene de antes'} · {b.fin ? `termina ${x.fin ? fDT(x.fin) : '—'}` : 'sigue la otra semana'}{x.prioridad === 'alta' && <b> · PRIORIDAD ALTA</b>}</span></>
+          : <span>{x.tipo === 'Repuesto' ? x.origen + ' · ' : ''}<b>{b.h ? fN(b.h) + '\u00a0h' : 'sin\u00a0horas'}</b></span>}</div>; })}
+  </div>;
+}
+function PlanHojas({ P, sec, nota }) {
+  const { S } = useApp(), rango = `${fDia(P.desde)} al ${fDia(P.hasta)} de ${P.hasta.slice(0, 4)}`, an = sec.anotar;
+  const pie = <small className="pe-pie">Exportado el {fDT(E.nowDT())}</small>;
+  const lista = (tit, txt, l, op, cu) => l.length > 0 && <><h3>{tit}</h3>{txt && <p className="pe-txt">{txt}</p>}<table className="pe-t"><thead><tr>{cu && <th className="pe-hs">Cuándo</th>}<th>Pieza</th><th className="pe-c">Cant.</th><th>Operación</th><th className="pe-c">Horas</th>{an && <><th className="pe-h">Hecho</th><th className="pe-hr">Horas reales</th><th className="pe-ob">Notas</th></>}</tr></thead>
+    <tbody>{l.map(x => <tr key={x.id}>{cu && <td className="pe-hs">{x.inicio ? fDT(x.inicio) : ''}<br />{x.fin ? 'al ' + fDT(x.fin) : ''}</td>}<td><PePieza x={x} op={op} /></td><td className="pe-c">{fN(x.cant)}</td><td>{x.op}{x.proc && <small>{x.proc}</small>}</td><td className="pe-c">{x.hh ? fN(x.hh) : '—'}</td>{an && <><td className="pe-c"><i className="pe-box" /></td><td /><td /></>}</tr>)}</tbody></table></>;
+  const antes = o => lista('Primero: lo que viene de antes', `Tenía que empezar o terminar antes del ${fDia(P.desde)}. Si ya está hecho, seguí con lo de abajo.`, o.antes, o.id);
+  return <>
+    <section className="pe-hoja">
+      <header><h1>Planificación de producción</h1><b>{rango}{pie}</b></header>
+      {nota.trim() && <div className="pe-nota"><h3>Indicaciones</h3><p>{nota.trim()}</p></div>}
+      {peSemCal(P).map(w => <div key={w.lu} className="pe-sem"><h3>Semana del {fD(w.lu)}</h3><table className="pe-t pe-ct"><PeCab w={w} op />
+        <tbody>{P.ops.map(o => <tr key={o.id}><th className="pe-op">{o.nombre}</th><td colSpan={w.l.length}><PeFila o={o} w={w} /></td></tr>)}</tbody></table></div>)}
+    </section>
+    {(sec.entregas || (sec.material && P.mat)) && <section className="pe-hoja">
+      <header><h1>Para tener en cuenta</h1><b>{rango}{pie}</b></header>
+      {sec.entregas && <><h3>Entregas comprometidas hasta el {fD(P.hasta)}</h3>
+        {P.entregas.length ? <table className="pe-t"><thead><tr><th>Entrega</th><th>Qué</th><th>Tipo</th><th className="pe-c">Piezas abiertas</th><th>Fin según el plan</th></tr></thead><tbody>{P.entregas.map((x, i) => <tr key={i}><td><b>{fDia(x.entrega)}</b></td><td>{x.nom}</td><td>{x.tipo}</td><td className="pe-c">{x.faltan}</td><td>{x.fin ? fDT(x.fin) : 'sin planificar'}{x.tarde && <b> · {E.diffDays(x.entrega, x.fin.slice(0, 10)) === 1 ? '1 día' : E.diffDays(x.entrega, x.fin.slice(0, 10)) + ' días'} tarde</b>}{x.fin && x.sinFecha > 0 && <small>{x.sinFecha} sin planificar</small>}</td></tr>)}</tbody></table> : <p className="pe-txt">No hay entregas cargadas con fecha en este período.</p>}
+        <h3>Tareas frenadas</h3>
+        {P.frenadas.length ? <table className="pe-t"><thead><tr><th>Pieza</th><th>Motivo</th><th>Desde</th><th>Operario</th><th className="pe-c">Horas que faltan</th></tr></thead><tbody>{P.frenadas.map(x => <tr key={x.id}><td><b>{x.nombre}</b><small>{x.origen}</small></td><td>{x.frenada.motivo}{x.frenada.nota && <small>{x.frenada.nota}</small>}</td><td>{x.frenada.desde ? fDT(x.frenada.desde) : ''}</td><td>{x.con.join(', ')}</td><td className="pe-c">{x.hh ? fN(x.hh) : '—'}</td></tr>)}</tbody></table> : <p className="pe-txt">No hay tareas frenadas.</p>}</>}
+      {sec.material && P.mat && <><h3>Material que no alcanza para lo planificado</h3>
+        {P.mat.L.length ? <table className="pe-t"><thead><tr><th>Material</th><th className="pe-c">Se necesita</th><th className="pe-c">En stock</th><th className="pe-c">Libre</th><th>Situación</th><th>Para</th></tr></thead><tbody>{P.mat.L.map(r => { const u = uIt(r.it); return <tr key={r.it.id}><td><b>{nomIt(r.it)}</b></td><td className="pe-c">{fQ(r.nec)} {u}</td><td className="pe-c">{fQ(r.stock)} {u}</td><td className="pe-c">{fQ(r.libre)} {u}</td><td>{r.est === 'falta' ? <b>Faltan {fQ(r.nec - r.stock)} {u}</b> : `Alcanza solo usando lo reservado (${(r.it.reservas || []).map(z => z.destino).join(', ')})`}{r.ped && <small>Hay un pedido en curso</small>}</td><td>{[...new Set(r.piezas.map(p => p.nombre))].slice(0, 4).join(' · ')}{r.piezas.length > 4 ? ' …' : ''}</td></tr>; })}</tbody></table> : <p className="pe-txt">Alcanza el material de todas las piezas que tienen la ficha completa.</p>}
+        {P.mat.sinDatos.length > 0 && <p className="pe-txt"><b>Sin ficha de material completa (revisar a mano):</b> {peLista(P.mat.sinDatos)}</p>}
+        {P.mat.chapa.length > 0 && <p className="pe-txt"><b>Salen de chapa (no se controla el stock):</b> {peLista(P.mat.chapa)}</p>}</>}
+    </section>}
+    {sec.calOp && P.ops.map(o => <section className="pe-hoja" key={o.id}>
+      <header><h1>{o.nombre}</h1><b>{rango} · {fN(o.plan)} h planificadas de {fN(o.cap)} h{pie}</b></header>
+      {o.antes.length > 0 && <p className="pe-txt"><b>Antes de empezar:</b> {o.antes.length === 1 ? 'queda 1 tarea de antes' : `quedan ${o.antes.length} tareas de antes`} del {fDia(P.desde)}, {sec.listaOp ? 'al principio de su lista de tareas' : 'en el cuadro «Primero», debajo del calendario'}.</p>}
+      {peSemCal(P).map(w => <table key={w.lu} className="pe-t pe-ct pe-mio"><PeCab w={w} /><tbody><tr><td colSpan={w.l.length}><PeFila o={o} w={w} det /></td></tr></tbody></table>)}
+      {/* con la «Lista por operario» también tildada, el detalle va solo ahí, para no anotar en dos lugares */}
+      {!sec.listaOp && antes(o)}
+      {!sec.listaOp && lista(an ? 'Detalle, para ir anotando' : 'Detalle de cada tarea', '', [...new Map(o.dias.flatMap(x => x.items).map(x => [x.id, x])).values()], o.id, true)}
+      {sec.sobra && <>{lista('Si te sobra tiempo: lo tuyo que sigue', '', o.sigue, o.id)}{lista(o.sigue.length ? 'Después: piezas sin operario' : 'Si te sobra tiempo: piezas sin operario', 'Van en orden. Cada una figura en la hoja de un solo operario.', o.sug, o.id)}</>}
+    </section>)}
+    {sec.listaOp && P.ops.map(o => { const l = peTareas(o); return <section className="pe-hoja" key={'l' + o.id}>
+      <header><h1>{o.nombre} · lista de tareas</h1><b>{rango}{pie}</b></header>
+      {l.length ? <PeTabla l={l} an={an} porOper /> : <p className="pe-txt">Sin tareas planificadas en este período.</p>}
+    </section>; })}
+    {sec.listaTipo && peTipos(S, P).map(k => <section className="pe-hoja" key={'k' + k.id}>
+      <header><h1>{k.nombre} · lista de tareas</h1><b>{rango}{pie}</b></header>
+      <PeTabla l={k.l} an={an} />
+    </section>)}
+  </>;
+}
+function exportarPlan(S, P, sec, nota, toast) {
+  if (!window.XLSX) { toast('No se pudo cargar el generador de Excel'); return; }
+  const X = window.XLSX, wb = X.utils.book_new(), n2 = v => Math.round((Number(v) || 0) * 100) / 100, dt = v => v ? `${peFecha(v.slice(0, 10))} ${peHora(v)}` : '';
+  const hoja = (nom, rows, anchos) => { if (!rows.length) return; const ws = X.utils.json_to_sheet(rows); ws['!cols'] = anchos.map(w => ({ wch: w })); ws['!autofilter'] = { ref: ws['!ref'] }; X.utils.book_append_sheet(wb, ws, nom); };
+  const base = x => ({ 'OV/OC o proyecto': x.origen, Tipo: x.tipo, Pieza: x.nombre, 'Va en': x.dentro, Cantidad: x.cant, Operación: x.op, Proceso: x.proc }), anot = sec.anotar ? { Hecho: '', 'Horas reales': '', Notas: '' } : {};
+  const extra = x => ({ Prioridad: x.prioridad || '', Espera: x.espera.join(' · '), Material: peMat(x.mat), ...(sec.material ? { 'Alcanza el material': x.mat ? (x.matFalta ? 'NO' : 'Sí') : '' } : {}), Observaciones: x.obs });
+  const res = [['Planificación de producción'], [`Del ${peFecha(P.desde)} al ${peFecha(P.hasta)}`], [`Exportado el ${dt(E.nowDT())}`], ...(nota.trim() ? [[], ['Indicaciones'], ...nota.trim().split('\n').map(l => [l])] : []), [], ['Operario', 'Horas planificadas', 'Horas disponibles', 'Horas sin planificar'], ...P.ops.map(o => [o.nombre, n2(o.plan), n2(o.cap), n2(Math.max(0, o.cap - o.plan))])];
+  const wr = X.utils.aoa_to_sheet(res); wr['!cols'] = [{ wch: 44 }, { wch: 18 }, { wch: 18 }, { wch: 20 }]; X.utils.book_append_sheet(wb, wr, 'Resumen');
+  hoja('Calendario', P.ops.map(o => ({ Operario: o.nombre, ...Object.fromEntries(o.dias.filter(x => E.dow(x.d) % 6 !== 0 || x.items.length).map(x => [fDia(x.d), x.items.length ? x.items.map(t => `${t.nombre} (${t.origen}) ${t.h ? n2(t.h) + ' h' : 'sin horas'}`).join('\n') : x.aus || (x.feriado ? 'Feriado' : 'Sin asignar')])) })), [22, ...P.dias.map(() => 38)]);
+  const fila = x => ({ ...base(x), Horas: n2(x.hh), Empieza: dt(x.inicio), Termina: dt(x.fin), 'Viene de antes': x.vieja ? 'Sí' : '', ...anot, ...extra(x) }), anchos = [26, 11, 48, 30, 9, 18, 16, 8, 17, 17, 14, ...(sec.anotar ? [8, 12, 26] : []), 10, 30, 34, ...(sec.material ? [18] : []), 30];
+  hoja('Lista por operario', P.ops.flatMap(o => peTareas(o).map((x, i) => ({ Operario: o.nombre, Orden: i + 1, ...fila(x) }))), [22, 7, ...anchos]);
+  hoja('Lista por operación', peTipos(S, P).flatMap(k => k.l.map((x, i) => ({ 'Tipo de trabajo': k.nombre, Orden: i + 1, Operario: x.con.join(', ') || 'Sin operario', ...fila(x) }))), [20, 7, 24, ...anchos]);
+  if (sec.sobra) hoja('Si sobra tiempo', P.ops.flatMap(o => [...o.sigue.map(x => [x, 'Asignada a él']), ...o.sug.map(x => [x, 'Sin operario'])].map(([x, de], i) => ({ Operario: o.nombre, Orden: i + 1, 'De quién es': de, ...base(x), Horas: n2(x.hh), ...anot, ...extra(x) }))), [22, 7, 14, 26, 11, 48, 30, 9, 18, 16, 8]);
+  if (sec.entregas) { hoja('Entregas', P.entregas.map(x => ({ Entrega: peFecha(x.entrega), Qué: x.nom, Tipo: x.tipo, 'Piezas abiertas': x.faltan, 'Sin planificar': x.sinFecha, 'Fin según el plan': dt(x.fin), 'Días tarde': x.tarde ? E.diffDays(x.entrega, x.fin.slice(0, 10)) : '' })), [12, 56, 12, 14, 14, 18, 11]);
+    hoja('Frenadas', P.frenadas.map(x => ({ ...base(x), Motivo: x.frenada.motivo || '', Nota: x.frenada.nota || '', Desde: dt(x.frenada.desde), Operario: x.con.join(', '), 'Horas que faltan': n2(x.hh) })), [26, 11, 48, 30, 9, 18, 16, 22, 30, 17, 24, 14]); }
+  if (sec.material && P.mat) hoja('Material', [...P.mat.L.map(r => ({ Material: nomIt(r.it), Unidad: uIt(r.it), 'Se necesita': r.nec, 'En stock': r.stock, Libre: r.libre, Situación: r.est === 'falta' ? `Faltan ${fQ(r.nec - r.stock)} ${uIt(r.it)}` : 'Alcanza usando lo reservado', 'Pedido en curso': r.ped ? 'Sí' : '', Para: [...new Set(r.piezas.map(p => p.nombre))].join(' · ') })),
+    ...[...new Set(P.mat.sinDatos.map(p => p.nombre))].map(n => ({ Material: '', Situación: 'Pieza sin ficha de material completa', Para: n }))], [40, 8, 12, 10, 10, 34, 14, 70]);
+  saveFile(`Planificacion ${P.desde} al ${P.hasta}.xlsx`, X.write(wb, { type: 'array', bookType: 'xlsx' }), toast);
+}
+function PlanEquipoDlg({ onClose }) {
+  const { S, V, ui, stock } = useApp(), act = opsAZ(S).filter(o => o.activo), hoy = E.today(), g = prefG('plan-equipo', {});
+  const [f, setF] = useState(() => { if (g.hasta >= hoy) return { desde: g.desde, hasta: g.hasta }; let d = E.addDays(hoy, 1), n = 0; while (!E.isWork(S, d) && n++ < 14) d = E.addDays(d, 1); return { desde: d, hasta: E.addDays(d, 14) }; });
+  const [sec, setSec] = useState({ calOp: true, listaOp: true, listaTipo: true, anotar: true, sobra: true, material: true, entregas: true, ...(g.sec || {}) }), [nota, setNota] = useState(g.nota || ''), [no, setNo] = useState([]);
+  useEffect(() => { guardaG('plan-equipo', { ...f, sec, nota }); }, [f, sec, nota]);
+  const ok = !!f.desde && !!f.hasta && f.hasta >= f.desde && E.diffDays(f.desde, f.hasta) <= 62, ids = act.filter(o => !no.includes(o.id)).map(o => o.id);
+  // los operarios van en el orden alfabético de la app (E.planEquipo respeta el orden de S.operarios)
+  const P = useMemo(() => ok && ids.length ? E.planEquipo({ ...S, operarios: opsAZ(S) }, V, { ...f, ids, items: stock && stock.items }) : null, [S, V, f, no, stock]);
+  const libres = P ? P.ops.filter(o => o.cap - o.plan > 1) : [], sinH = P ? new Set(P.ops.flatMap(o => o.dias.flatMap(d => d.items.filter(x => !x.hh).map(x => x.id)))).size : 0, vac = P && P.ops.every(o => o.dias.every(d => !d.items.length));
+  const imprimir = () => { const t = document.title; document.title = `Planificacion ${f.desde} al ${f.hasta}`; const vuelve = () => { document.title = t; window.removeEventListener('afterprint', vuelve); }; window.addEventListener('afterprint', vuelve);
+    try { window.print(); } catch (e) { vuelve(); ui.toast('Este navegador no deja imprimir desde acá'); } };
+  const tog = id => setNo(l => l.includes(id) ? l.filter(x => x !== id) : [...l, id]);
+  return <Modal title="Exportar planificación" onClose={onClose} full foot={<><span className="sp" /><button className="btn" disabled={!P} onClick={() => exportarPlan(S, P, sec, nota, ui.toast)}>Excel (.xlsx)</button><button className="btn pri-b" disabled={!P} onClick={imprimir}>Imprimir / PDF</button></>}>
+    <div className="pe-form">
+      <label>Primer día<input id="pe-desde" type="date" value={f.desde} onChange={e => setF({ ...f, desde: e.target.value })} /></label>
+      <label>Último día<input id="pe-hasta" type="date" value={f.hasta} onChange={e => setF({ ...f, hasta: e.target.value })} /></label>
+      <div className="pe-chks"><b>Hojas:</b>{PE_HOJAS.map(([k, l]) => <label key={k} className="chk"><input type="checkbox" checked={!!sec[k]} onChange={e => setSec({ ...sec, [k]: e.target.checked })} /> {l}</label>)}</div>
+      <div className="pe-chks"><b>Incluir:</b>{PE_SECS.map(([k, l]) => <label key={k} className="chk"><input type="checkbox" checked={!!sec[k]} onChange={e => setSec({ ...sec, [k]: e.target.checked })} /> {l}</label>)}</div>
+      <label className="pe-an">Indicaciones para el equipo (salen en la primera hoja)<textarea id="pe-nota" rows="3" value={nota} placeholder="Ej.: quién queda a cargo, a quién llamar si falta material, qué no se puede atrasar" onChange={e => setNota(e.target.value)} /></label>
+      <details className="pe-an"><summary>Operarios: {ids.length} de {act.length}</summary><div className="pe-chks">{act.map(o => <label key={o.id} className="chk"><input type="checkbox" checked={!no.includes(o.id)} onChange={() => tog(o.id)} /> {o.nombre}</label>)}</div></details>
+    </div>
+    {!ok && <p className="note bad">Revisá las fechas: el último día tiene que ser igual o posterior al primero, y el período no puede pasar de 2 meses.</p>}
+    {ok && !ids.length && <p className="note bad">Elegí al menos un operario.</p>}
+    {P && <div className="pe-av">
+      {vac && <p className="note bad">No hay nada planificado entre esas fechas.</p>}
+      {libres.length > 0 && <p className="note"><b>Horas sin planificar:</b> {libres.map(o => `${o.nombre} ${fN(o.cap - o.plan)} h`).join(' · ')}</p>}
+      {sinH > 0 && <p className="note">{sinH === 1 ? 'Hay 1 pieza planificada sin horas: sale' : `Hay ${sinH} piezas planificadas sin horas: salen`} solo el día en que empieza{sinH === 1 ? '' : 'n'}.</p>}
+      {P.sinOp.length > 0 && <p className="note bad">{P.sinOp.length === 1 ? 'Hay 1 pieza con fecha en ese período pero sin operario: solo sale' : `Hay ${P.sinOp.length} piezas con fecha en ese período pero sin operario: solo salen`} en la lista por operación: {P.sinOp.slice(0, 5).map(x => x.nombre).join(' · ')}{P.sinOp.length > 5 ? ' …' : ''}</p>}
+      {sec.material && !P.mat && <p className="note">Sin el stock de StockApp no sale la parte de material.</p>}
+    </div>}
+    {P && <><h3>Así salen las hojas</h3><div className="pe-vista"><div className="pe"><PlanHojas P={P} sec={sec} nota={nota} /></div></div>
+      {createPortal(<div className="pe pe-print" aria-hidden="true"><style>{'@page { size: A4 landscape; margin: 10mm; }'}</style><PlanHojas P={P} sec={sec} nota={nota} /></div>, document.body)}</>}
   </Modal>;
 }
 
@@ -5588,6 +5733,7 @@ export function App({ db, ses, S0 }) {
       {modal && modal.k === 'op' && <OperarioPanel id={modal.id} onClose={close} />}
       {modal && modal.k === 'pick' && <Picker {...modal} onClose={close} />}
       {modal && modal.k === 'hoy' && <Hoy onClose={close} />}
+      {modal && modal.k === 'planeq' && <PlanEquipoDlg onClose={close} />}
       {modal && modal.k === 'frenar' && <FrenarDlg id={modal.id} pausa={false} onClose={close} />}
       {modal && modal.k === 'tercerizar' && <TercerizarDlg id={modal.id} ids={modal.ids} onClose={close} />}
       {modal && modal.k === 'cierreLote' && <CierreLoteDlg ids={modal.ids} onClose={close} />}
