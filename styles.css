@@ -2172,3 +2172,8 @@ button.hf { cursor: pointer; } button.hf:not(:disabled):hover, button.hf:focus-v
 
 /* 31/12: elegir el hueco donde empieza la tarea, en el calendario del operario */
 .lug { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; } .lug .hf-det { margin-bottom: 0; } .lug .hue-c small, .lug .hue-c span { white-space: normal; overflow: visible; } .lug .lug-av { color: var(--warn); }
+/* 31/12: ficha de la pieza en el detalle del día de los calendarios */
+.fcal { display: flex; flex-direction: column; gap: 6px; padding: 9px 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); min-width: 0; } .fcal.sup { border: 2px solid var(--bad); background: color-mix(in srgb, var(--bad) 14%, transparent); }
+.fcal-t { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; font-size: 13px; } .fcal-t .tlink { display: block; white-space: normal; text-align: left; font-size: 15px; overflow-wrap: anywhere; } .fcal-t .tlink b { font: inherit; font-weight: 700; }
+.fcal-d { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 6px 12px; } .fcal-d > span { display: flex; flex-direction: column; min-width: 0; } .fcal-d small { color: var(--mut); font-size: 12px; } .fcal .fcal-d b, .fcal .tlink, .fcal .tlink b { color: var(--ink); } .fcal .fcal-d b { font: 600 14px/1.3 var(--f-b, inherit); overflow-wrap: anywhere; }
+.fcal-a { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; } .fcal-a small { flex: 1 1 150px; } .hoygrid.hg-f { align-items: start; grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr)); } .oc-det .al-l { max-height: none; }

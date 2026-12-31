@@ -514,6 +514,13 @@ export function pegadoA(S, ops, turno, sinId, tarea, desdeAhora = false, desde =
   const antes = mias.filter(x => x.fin <= cur), desp = abiertas.filter(x => x.ini >= cur);
   return { ini: cur, base: base0, tras: antes.length ? antes.reduce((a, x) => x.fin > a.fin ? x : a).t : null, chico, viejo, sig: desp.length ? desp.reduce((a, x) => x.ini < a.ini ? x : a).t : null };
 }
+// «Pegar a la anterior» de una tarea ya planificada (31/12, calendarios): la junta con la tarea que tiene justo antes, sin saltar a huecos de días anteriores.
+// Si no tiene ninguna antes, o la de antes ya debía haber terminado, busca como siempre (pegadoA).
+export function pegarDetras(S, id) {
+  const t = S.tareas.find(x => x.id === id); if (!t || !t.ops.length) return null; let f = '';
+  if (t.inicio) S.tareas.forEach(x => { if (x.id === id || !x.inicio || !x.ops.some(o => t.ops.includes(o)) || !choque(x.turno, t.turno) || x.sinFecha || deTerminado(S, x) || !isLeaf(S, x.id) || solapan(S, x, t)) return; const fx = finOf(S, x); if (fx && fx <= t.inicio && fx > f) f = fx; });
+  return pegadoA(S, t.ops, t.turno, id, t, false, f && f >= nowDT() ? f : null);
+}
 // Lugares donde puede empezar una tarea en un día del calendario (31/12): al inicio si está libre, en cada hueco y detrás de la última. No mueve nada.
 // Cuenta lo planificado y lo ya hecho; hoy, desde ahora y después de lo que está en marcha; nunca antes de que terminen sus predecesoras.
 // Devuelve { lugares: [{ ini, fin, h: horas libres desde ahí, entra, tras, ultima, corre: planificadas que se correrían, pisa: hechas o en curso que choca }],
